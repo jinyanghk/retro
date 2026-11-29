@@ -2,6 +2,7 @@
 #include <fstream>
 #include <iostream>
 #include <cstring>
+#include <string>
 
 static void AppendLumpRaw(std::vector<char>& outBuffer,
                           std::vector<LumpDir>& dirs,
@@ -90,15 +91,6 @@ bool PackLumps(const MapData& map,
         AppendLumpRaw(outBuffer, dirs, LUMP_SPAWN, buf);
     }
 
-    // ---- LUMP_SKYNAME ----
-    {
-        std::vector<char> buf;
-        uint32_t len = (uint32_t)map.skyName.size();
-        buf.insert(buf.end(), (char*)&len, (char*)&len + 4);
-        buf.insert(buf.end(), map.skyName.data(), map.skyName.data() + len);
-        AppendLumpRaw(outBuffer, dirs, LUMP_SKYNAME, buf);
-    }   
-
     // ---- LUMP_TRIGGERS ----
     {
         std::vector<TriggerRecord> records;
@@ -118,59 +110,6 @@ bool PackLumps(const MapData& map,
         AppendLumpRaw(outBuffer, dirs, LUMP_TRIGGERS, buf);
     }
 
-    // ---- LUMP_PHYSBOX ----
-    {
-        std::vector<char> buf;
-        uint32_t count = (uint32_t)(physboxBounds.size() / 6);
-        buf.insert(buf.end(), (char*)&count, (char*)&count + 4);
-        buf.insert(buf.end(), (char*)physboxBounds.data(),
-                   (char*)physboxBounds.data() + physboxBounds.size()*4);
-        AppendLumpRaw(outBuffer, dirs, LUMP_PHYSBOX, buf);
-    }
-
-    // ---- LUMP_DOORS ----
-    {
-        std::vector<DoorRecord> records;
-        for (size_t i = 0; i < doorBounds.size() / 12; i++) {
-            DoorRecord r{};
-            r.mins[0]=doorBounds[i*12+0]; r.mins[1]=doorBounds[i*12+1]; r.mins[2]=doorBounds[i*12+2];
-            r.maxs[0]=doorBounds[i*12+3]; r.maxs[1]=doorBounds[i*12+4]; r.maxs[2]=doorBounds[i*12+5];
-            r.dir[0] =doorBounds[i*12+6]; r.dir[1] =doorBounds[i*12+7]; r.dir[2] =doorBounds[i*12+8];
-            r.dist   =doorBounds[i*12+9];
-            r.speed  =doorBounds[i*12+10];
-            r.wait   =doorBounds[i*12+11];
-            std::string n = (i < doorNames.size()) ? doorNames[i] : "";
-            strncpy(r.targetname, n.c_str(), 63);
-            records.push_back(r);
-        }
-        std::vector<char> buf;
-        uint32_t count = (uint32_t)records.size();
-        buf.insert(buf.end(), (char*)&count, (char*)&count + 4);
-        buf.insert(buf.end(), (char*)records.data(),
-                   (char*)records.data() + records.size()*sizeof(DoorRecord));
-        AppendLumpRaw(outBuffer, dirs, LUMP_DOORS, buf);
-    }
-
-    // ---- LUMP_ZOMBIES ----
-    {
-        std::vector<char> buf;
-        uint32_t count = (uint32_t)(zombieSpawns.size() / 3);
-        buf.insert(buf.end(), (char*)&count, (char*)&count + 4);
-        buf.insert(buf.end(), (char*)zombieSpawns.data(),
-                   (char*)zombieSpawns.data() + zombieSpawns.size()*4);
-        AppendLumpRaw(outBuffer, dirs, LUMP_ZOMBIES, buf);
-    }
-
-    // ---- LUMP_BARRELS ----
-    {
-        std::vector<char> buf;
-        uint32_t count = (uint32_t)(barrelSpawns.size() / 3);
-        buf.insert(buf.end(), (char*)&count, (char*)&count + 4);
-        buf.insert(buf.end(), (char*)barrelSpawns.data(),
-                   (char*)barrelSpawns.data() + barrelSpawns.size()*4);
-        AppendLumpRaw(outBuffer, dirs, LUMP_BARRELS, buf);
-    }
-
     // ---- LUMP_ENTITIES (v3) ----
     // 布局: u32 count, 然后 count 次 [EntityRecord + kvJson bytes]
     {
@@ -181,6 +120,15 @@ bool PackLumps(const MapData& map,
         for (const auto& e : map.entities) {
             EntityRecord r{};
             strncpy(r.classname, e.classname.c_str(), 63);
+
+            // 👈 核心：从 properties 里提取模型名字
+            std::string modelName = "";
+            if (e.properties.is_object() && e.properties.contains("model")) {
+                modelName = e.properties["model"].get<std::string>();
+            }
+            // 把这个名字写进二进制结构
+            strncpy(r.modelName, modelName.c_str(), sizeof(r.modelName) - 1);
+
             r.origin[0]=e.origin.x;   r.origin[1]=e.origin.y;   r.origin[2]=e.origin.z;
             r.angles[0]=e.angles.x;   r.angles[1]=e.angles.y;   r.angles[2]=e.angles.z;
             r.bboxMins[0]=e.bboxMins.x; r.bboxMins[1]=e.bboxMins.y; r.bboxMins[2]=e.bboxMins.z;

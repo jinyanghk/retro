@@ -427,7 +427,7 @@ def export_to_json(bsp, out_path):
 
         y_lift = 8.0 if cn == 'info_node' else 0.0
         props = {k: v for k, v in kv.items()
-                 if k in ('targetname', 'target', 'speed', 'lip', '_light', '_distance', 'spawnflags', 'nodeid')}
+                 if k in ('targetname', 'target', 'speed', 'lip', '_light', '_distance', 'spawnflags', 'nodeid', 'model')}
 
         out['entities'].append({
             'id': int(kv.get('hammerid', idx + 1)),

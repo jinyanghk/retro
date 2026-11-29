@@ -4,22 +4,19 @@
 #include <string>
 
 static constexpr uint32_t MAP_MAGIC   = 0x4856424D; // "MBVH"
-static constexpr uint32_t MAP_VERSION = 7; // v7: stride 11 + real UV
+static constexpr uint32_t MAP_VERSION = 9; // 👈 v9: 实体自带 modelName，移除冗余 Lump
 
 enum LumpType : uint32_t {
     LUMP_GEOMETRY   = 1,
     LUMP_COLLISION  = 2,
     LUMP_SPAWN      = 3,
     LUMP_TRIGGERS   = 4,
-    LUMP_PHYSBOX    = 5,
-    LUMP_DOORS      = 6,
-    LUMP_ZOMBIES    = 7,
-    LUMP_BARRELS    = 8,
+    // 5 (PHYSBOX), 6 (DOORS), 7 (ZOMBIES), 8 (BARRELS) 已废弃，全部并入 ENTITIES
     LUMP_ENTITIES   = 9,
     LUMP_NAVGRID    = 10,
-    LUMP_NODEGRAPH  = 11, // v5
-    LUMP_MATERIALS  = 12, // v6: 材质分组（渲染分批用）
-    LUMP_SKYNAME    = 13, // 👈 新增
+    LUMP_NODEGRAPH  = 11, 
+    LUMP_MATERIALS  = 12,
+    // 13 (SKYNAME) 已废弃
 };
 
 #pragma pack(push, 1)
@@ -35,18 +32,10 @@ struct TriggerRecord {
     char  target[64];
 };
 
-struct DoorRecord {
-    float mins[3];
-    float maxs[3];
-    float dir[3];
-    float dist;
-    float speed;
-    float wait;
-    char  targetname[64];
-};
 
 struct EntityRecord {
     char     classname[64];
+    char     modelName[128]; // 👈 新增：直接带上模型路径
     float    origin[3];
     float    angles[3];
     float    bboxMins[3];
