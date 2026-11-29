@@ -53,6 +53,8 @@ struct GameRenderBox {
     float yaw = 0.0f;
     int entityType = 0; // 0 = physbox, 1 = door, 2 = barrel, 3 = zombie
     int animState = 0;  // 0 = IDLE, 1 = CHASE, 2 = ATTACK, 3 = STUNNED, 4 = DEAD
+    // 👈 新增：用于告诉渲染层该画哪个模型
+    char modelName[32] = {0};     
 };
 
 struct GameRenderSnapshot {

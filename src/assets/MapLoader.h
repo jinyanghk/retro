@@ -66,6 +66,7 @@ struct ASSET_API MapData {
         glm::vec3   bboxMins{-32};
         glm::vec3   bboxMaxs{ 32};
         nlohmann::json kv = nlohmann::json::object(); // properties + __connections + __customs
+        std::string modelName;
     };
     std::vector<EntityKV> entities;
 

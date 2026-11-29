@@ -32,8 +32,35 @@ void World::LoadFromMap(const MapData& mapData) {
 
     int spawnedCount = 0;
     for (const auto& rec : mapData.entities) {
+        // 👈 1. 白名单过滤：这些实体引擎暂时不需要在运行时实例化
+        if (rec.classname == "light" || 
+            rec.classname == "light_spot" || 
+            rec.classname == "light_environment" ||
+            rec.classname == "info_node" ||
+            rec.classname == "info_player_start") {
+            continue; // 直接跳过，不生成，不报警
+        }
 
-        std::unique_ptr<Entity> ent = EntityFactory::Instance().Create(rec.classname);
+        std::string factoryKey = rec.classname;
+        
+        if (rec.classname == "prop_physics") {
+            std::string lowerModel = rec.modelName;
+            std::transform(lowerModel.begin(), lowerModel.end(), lowerModel.begin(), ::tolower);
+
+            if (lowerModel.find("explosive") != std::string::npos || lowerModel.find("oildrum") != std::string::npos) {
+                factoryKey = "prop_oildrum"; // 炸药桶
+            } else if (lowerModel.find("crate") != std::string::npos) {
+                factoryKey = "prop_crate"; // 木箱
+            } else {
+                factoryKey = "prop_generic"; // 其他杂物
+            }
+        } else if (rec.classname == "func_door") {
+            factoryKey = "func_door";
+        } else if (rec.classname == "npc_zombie") {
+            factoryKey = "npc_zombie";
+        }
+
+        auto ent = EntityFactory::Instance().Create(factoryKey);
         
         if (!ent) {
             continue;

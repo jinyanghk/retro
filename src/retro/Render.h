@@ -31,6 +31,12 @@ struct RenderAssets {
 
     WeaponModelData weaponModel;
 
+    // 👈 新增：静态模型缓存表
+    std::unordered_map<std::string, std::vector<Mesh>> staticModels;
+    std::unordered_map<std::string, GLuint> propTextures; // 如果贴图是按模型拆分的
+
+    GLuint staticProgram = 0;
+
     int FindAnimIndex(int animState) const {
         std::string target;
         switch (animState) {

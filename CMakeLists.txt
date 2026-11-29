@@ -279,8 +279,8 @@ add_library(game SHARED
     src/game/World.cpp
     src/game/entities/EntityDoor.cpp
     src/game/entities/EntityTrigger.cpp
-    src/game/entities/EntityPhysbox.cpp
-    src/game/entities/EntityBarrel.cpp
+    src/game/entities/EntityFuncPhysbox.cpp
+    src/game/entities/EntityPropPhysics.cpp
     src/game/entities/EntityZombie.cpp
 )
 target_compile_definitions(game PRIVATE GAME_EXPORTS)

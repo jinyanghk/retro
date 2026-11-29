@@ -1,0 +1,28 @@
+#pragma once
+#include "../Entity.h"
+
+class EntityPropPhysics : public Entity {
+public:
+    void Spawn(World& world, const EntitySpawnData& data) override;
+    void Think(World& world, float dt) override;
+    void Destroy(World& world) override;
+    void TakeDamage(World& world, float amount, Entity* attacker, const glm::vec3& force) override;
+    bool CanBePickedUp() const override { return m_canPickup && HasBody(); }
+
+    glm::vec3 GetHalfExtents() const { return m_halfExtents; }
+    const std::string& GetModelName() const { return m_modelName; }
+    bool IsExplosive() const { return m_isExplosive; }
+
+private:
+    void Explode(World& world, Entity* attacker);
+
+    glm::vec3 m_halfExtents{16.0f};
+    std::string m_modelName;
+    bool m_canPickup = true;
+
+    // 爆炸属性直接内置，不需要子类
+    bool m_isExplosive = false;
+    bool m_exploded = false;
+    float m_explodeDamage = 0.0f;
+    float m_explodeRadius = 0.0f;
+};

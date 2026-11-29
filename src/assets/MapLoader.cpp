@@ -107,57 +107,6 @@ bool LoadMap(const char* filename, MapData& outData) {
         }
     }
 
-    // 5) PHYSBOX
-    if (auto d = FindLump(LUMP_PHYSBOX)) {
-        f.seekg(d->offset);
-        uint32_t count = 0; f.read((char*)&count, 4);
-        std::vector<float> buf(count * 6);
-        f.read((char*)buf.data(), count * 6 * 4);
-        for (uint32_t i = 0; i < count; i++) {
-            outData.physboxMins.push_back(glm::vec3(buf[i*6+0], buf[i*6+1], buf[i*6+2]));
-            outData.physboxMaxs.push_back(glm::vec3(buf[i*6+3], buf[i*6+4], buf[i*6+5]));
-        }
-    }
-
-    // 6) DOORS
-    if (auto d = FindLump(LUMP_DOORS)) {
-        f.seekg(d->offset);
-        uint32_t count = 0; f.read((char*)&count, 4);
-        std::vector<DoorRecord> recs(count);
-        f.read((char*)recs.data(), count * sizeof(DoorRecord));
-        for (auto& r : recs) {
-            MapData::DoorInfo di;
-            di.mins     = glm::vec3(r.mins[0], r.mins[1], r.mins[2]);
-            di.maxs     = glm::vec3(r.maxs[0], r.maxs[1], r.maxs[2]);
-            di.openDir  = glm::vec3(r.dir[0],  r.dir[1],  r.dir[2]);
-            di.openDist = r.dist;
-            di.speed    = r.speed;
-            di.waitTime = r.wait;
-            di.targetname = LumpString(r.targetname, 64);
-            outData.doors.push_back(di);
-        }
-    }
-
-    // 7) ZOMBIES
-    if (auto d = FindLump(LUMP_ZOMBIES)) {
-        f.seekg(d->offset);
-        uint32_t count = 0; f.read((char*)&count, 4);
-        std::vector<float> buf(count * 3);
-        f.read((char*)buf.data(), count * 3 * 4);
-        for (uint32_t i = 0; i < count; i++)
-            outData.zombieSpawns.push_back(glm::vec3(buf[i*3+0], buf[i*3+1], buf[i*3+2]));
-    }
-
-    // 8) BARRELS
-    if (auto d = FindLump(LUMP_BARRELS)) {
-        f.seekg(d->offset);
-        uint32_t count = 0; f.read((char*)&count, 4);
-        std::vector<float> buf(count * 3);
-        f.read((char*)buf.data(), count * 3 * 4);
-        for (uint32_t i = 0; i < count; i++)
-            outData.barrelSpawns.push_back(glm::vec3(buf[i*3+0], buf[i*3+1], buf[i*3+2]));
-    }
-
     // 9) ENTITIES (v3) —— 变长记录，顺序读
     if (auto d = FindLump(LUMP_ENTITIES)) {
         f.seekg(d->offset);
@@ -171,6 +120,7 @@ bool LoadMap(const char* filename, MapData& outData) {
 
             MapData::EntityKV e;
             e.classname = LumpString(r.classname, 64);
+            e.modelName = LumpString(r.modelName, 128); // 👈 新增：读出模型名
             e.origin    = glm::vec3(r.origin[0], r.origin[1], r.origin[2]);
             e.angles    = glm::vec3(r.angles[0], r.angles[1], r.angles[2]);
             e.bboxMins  = glm::vec3(r.bboxMins[0], r.bboxMins[1], r.bboxMins[2]);
@@ -183,15 +133,7 @@ bool LoadMap(const char* filename, MapData& outData) {
                 e.kv = nlohmann::json::object();
             }
             outData.entities.push_back(std::move(e));
-        }
-/*
-        // 验证打印（跑通后可删）
-        for (auto& e : outData.entities) {
-            if (e.kv.contains("customs")&&!e.kv["customs"].empty())
-                printf("Entity %s has customs=%s\n",
-                       e.classname.c_str(), e.kv["customs"].dump().c_str());
-        }
-*/                    
+        }                  
     }
 
     // 10) NAVGRID
@@ -232,18 +174,6 @@ bool LoadMap(const char* filename, MapData& outData) {
             }
         }
         printf("[MapLoader] Loaded %u navigation nodes, %u links.\n", nodeCount, linkCount);
-    }
-
-    // 13) SKYNAME
-    if (auto d = FindLump(LUMP_SKYNAME)) {
-        f.seekg(d->offset);
-        uint32_t len = 0; 
-        f.read((char*)&len, 4);
-        if (len > 0 && len < 256) {
-            outData.skyName.resize(len);
-            f.read(&outData.skyName[0], len);
-            printf("[MapLoader] Skybox name: %s\n", outData.skyName.c_str());
-        }
     }
 
     printf("Loaded map: Version=%u, Lumps=%u, Entities=%zu\n",

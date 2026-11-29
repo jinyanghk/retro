@@ -58,4 +58,5 @@ public:
                                     std::unordered_map<std::string, BoneInfo>& boneMap, 
                                     int& boneCounter,
                                     std::vector<Animation>& outAnimations);
+    static std::vector<Mesh> LoadStaticModel(const std::string& path);                                    
 };
