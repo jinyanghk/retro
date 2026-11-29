@@ -263,26 +263,22 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
 
     for (int i = 0; i != snapshot.boxCount; ++i) {
         const GameRenderBox& box = snapshot.boxes[i];
-        //printf("[Render]box.modelName=%s\n",box.modelName);
-        // 👈 加这句看看有没有进入循环
-        if (box.entityType == 2 || box.entityType == 0) {
-            //printf("[RenderBox] Type: %d, Pos: (%.1f, %.1f, %.1f), Model: '%s'\n", 
-            //       box.entityType, box.center.x, box.center.y, box.center.z, box.modelName);
-        }        
-        // 丧尸 (entityType == 3) 直接跳过，下面有专门的骨骼模型渲染循环
+        
+        // 丧尸单独处理，跳过
         if (box.entityType == 3) continue; 
 
         std::string modelName = box.modelName;
         
-        // 1. 👈 检查是否有对应的静态模型（木箱 / 炸药桶）
+        // 检查是否有对应的静态模型
         if (!modelName.empty() && render.staticModels.count(modelName) > 0) {
-            // --- 👈 强行改成 modelProgram，跟丧尸共用管线 ---
+            // --- 画模型 ---
             glUseProgram(render.modelProgram); 
             glDisable(GL_CULL_FACE);
             
+            // 使用正常的缩放，如果大小不对，就调整这里的 vec3(1.0f)
             glm::mat4 box_model = glm::translate(glm::mat4(1.0f), box.center)
                                 * glm::rotate(glm::mat4(1.0f), glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f))
-                                * glm::scale(glm::mat4(1.0f), box.halfExtents / 16.0f); 
+                                * glm::scale(glm::mat4(1.0f), glm::vec3(1.0f)); 
 
             glm::mat4 mvp = projection * view * box_model;
             
@@ -298,11 +294,11 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
             glUniform3fv(glGetUniformLocation(render.modelProgram, "uAmbient"),  1, &ambient[0]);
             glUniform3fv(glGetUniformLocation(render.modelProgram, "uCameraPos"),1, &eyePos[0]);
 
-            // 传空骨骼矩阵
+            // 空骨骼矩阵
             std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
             glUniformMatrix4fv(glGetUniformLocation(render.modelProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(boneMatrices[0]));
 
-            // 绘制所有网格
+            // 绘制网格
             for (const auto& mesh : render.staticModels.at(modelName)) {
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : render.whiteTex);
@@ -315,6 +311,23 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
                 glBindVertexArray(mesh.VAO);
                 glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
             }
+            
+            // 切回实体 Shader 为下一个物体做准备
+            glUseProgram(render.entityProgram);
+            glBindVertexArray(render.boxVAO);
+        } else {
+            // --- 兜底：没有模型或者没有加载成功的，画纯色方块 ---
+            glUseProgram(render.entityProgram);
+            glBindVertexArray(render.boxVAO);
+            
+            glUniform3f(entColorLoc, box.color.r, box.color.g, box.color.b);
+            glm::mat4 box_model = glm::translate(glm::mat4(1.0f), box.center)
+                                * glm::rotate(glm::mat4(1.0f), glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f))
+                                * glm::scale(glm::mat4(1.0f), box.halfExtents);
+                                
+            glUniformMatrix4fv(entMvpLoc, 1, GL_FALSE, glm::value_ptr(projection * view * box_model));
+            glUniformMatrix4fv(entModelLoc, 1, GL_FALSE, glm::value_ptr(box_model));
+            glDrawElements(GL_TRIANGLES, render.boxIndexCount, GL_UNSIGNED_INT, 0);
         }
     }
 

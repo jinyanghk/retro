@@ -7,60 +7,58 @@
 
 // 👈 统一接管所有 HL2 的物理道具
 REGISTER_ENTITY("prop_physics", EntityPropPhysics);
-REGISTER_ENTITY("prop_physics_multiplayer", EntityPropPhysics);
-REGISTER_ENTITY("prop_physics_override", EntityPropPhysics);
+REGISTER_ENTITY("prop_crate", EntityPropPhysics); // 👈 必须加上
+REGISTER_ENTITY("prop_oildrum", EntityPropPhysics); // 👈 必须加上
+REGISTER_ENTITY("prop_generic", EntityPropPhysics); // 👈 必须加上
 
 void EntityPropPhysics::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
 
-    // 1. 读取模型名字
-    m_modelName = data.GetString("model", "");
-    std::string lowerModel = m_modelName;
-    std::transform(lowerModel.begin(), lowerModel.end(), lowerModel.begin(), ::tolower);
-
-    // 2. 暴力识别（保留你之前的猜测逻辑）
-    if (m_modelName.empty() || m_modelName == "NULL") {
-        // 👈 强行把所有没名字的物理道具变成木箱
-        m_modelName = "woodcrate";
-        m_isExplosive = false;
-        //printf("[EntityProp] Guessed model: woodcrate from BBox\n");
-    } else {
-        m_isExplosive = (lowerModel.find("explosive") != std::string::npos) || 
-                        (lowerModel.find("oildrum") != std::string::npos);
+    // 1. 直接用 record 里的真实原点
+    glm::vec3 spawnPos = m_position; 
+    if (data.record) {
+        m_modelName = data.record->modelName;
+        spawnPos = data.record->origin; // 👈 强制用地图的绝对坐标
     }
 
-    if (m_isExplosive) {
-        if (m_health <= 0.0f) m_health = 30.0f;
-        m_explodeDamage = data.GetFloat("ExplodeDamage", 120.0f);
-        m_explodeRadius = data.GetFloat("ExplodeRadius", 250.0f);
-    } else {
-        if (m_health <= 0.0f) m_health = 100.0f;
-    }
-
-    // 3. 👈 核心修复：直接使用地图里读出来的真实坐标！
-    glm::vec3 spawnCenter = m_position; 
-    
-    // 如果地图里坐标真的是 0，用包围盒中心兜底
-    if (glm::length(spawnCenter) < 0.1f) {
-        spawnCenter = (m_bboxMins + m_bboxMaxs) * 0.5f;
-    }
-    m_position = spawnCenter;
-
-    // 4. 计算大小
+    // 2. 读取物理尺寸
     glm::vec3 size = m_bboxMaxs - m_bboxMins;
+    
+    // 👈 如果 BBox 算出来是 0（因为地图没导），我们按模型名字强行指定尺寸
     if (glm::length(size) < 1.0f) {
-        if (m_isExplosive) size = glm::vec3(28.0f, 44.0f, 28.0f);
-        else size = glm::vec3(32.0f, 32.0f, 32.0f);
+        std::string lower = m_modelName;
+        std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+
+        if (lower.find("crate") != std::string::npos) {
+            size = glm::vec3(32.0f, 32.0f, 32.0f); // 木箱
+        } else if (lower.find("oildrum") != std::string::npos) {
+            size = glm::vec3(28.0f, 48.0f, 28.0f); // 油桶
+        } else if (lower.find("barrel") != std::string::npos) {
+            size = glm::vec3(32.0f, 48.0f, 32.0f); // 普通桶
+        } else if (lower.find("pallet") != std::string::npos) {
+            size = glm::vec3(48.0f, 16.0f, 48.0f); // 木托盘
+        } else if (lower.find("sawblade") != std::string::npos) {
+            size = glm::vec3(32.0f, 32.0f, 8.0f);  // 锯片（薄）
+        } else if (lower.find("propane_tank") != std::string::npos) {
+            size = glm::vec3(24.0f, 24.0f, 48.0f); // 丙烷罐
+        } else if (lower.find("car") != std::string::npos) {
+            size = glm::vec3(128.0f, 72.0f, 64.0f); // 汽车（巨大）
+        } else if (lower.find("paintcan") != std::string::npos) {
+            size = glm::vec3(16.0f, 24.0f, 16.0f); // 油漆桶
+        } else {
+            size = glm::vec3(32.0f, 32.0f, 32.0f); // 其他杂物默认
+        }
     }
     m_halfExtents = size * 0.5f;
+    m_position = spawnPos;
 
-    // 5. 创建物理刚体
-    JPH::BodyID id = CreatePhysBox(spawnCenter.x, spawnCenter.y, spawnCenter.z,
+    // 3. 创建物理刚体
+    JPH::BodyID id = CreatePhysBox(spawnPos.x, spawnPos.y, spawnPos.z,
                                    m_halfExtents.x, m_halfExtents.y, m_halfExtents.z);
     world.RegisterBody(id, this);
-    
+
     //printf("[EntityProp] Spawned %s at (%.1f, %.1f, %.1f)\n", 
-    //       m_modelName.c_str(), spawnCenter.x, spawnCenter.y, spawnCenter.z);
+    //       m_modelName.c_str(), spawnPos.x, spawnPos.y, spawnPos.z);
 }
 
 void EntityPropPhysics::Think(World& world, float dt) {
