@@ -4,8 +4,8 @@
 #include "Player.h"
 #include "Physics.h"
 #include "entities/EntityDoor.h"
-#include "entities/EntityPhysbox.h"
-#include "entities/EntityBarrel.h"
+#include "entities/EntityFuncPhysbox.h"
+#include "entities/EntityPropPhysics.h"
 #include "entities/EntityZombie.h"
 #include <cstring>
 #include <algorithm>
@@ -63,22 +63,28 @@ namespace {
                 box.yaw = 0.0f;
                 box.entityType = 1;
             } 
-            // 3. 爆炸桶
-            else if (const auto* barrel = dynamic_cast<const EntityBarrel*>(ent)) {
-                box.center = barrel->GetPosition();
-                box.halfExtents = barrel->GetHalfExtents();
-                box.color = barrel->IsExplosive() ? glm::vec3(0.85f, 0.15f, 0.15f) : glm::vec3(0.35f, 0.55f, 0.75f);
+            // 3. 物理道具 (木箱、炸药桶、杂物)
+            else if (const auto* prop = dynamic_cast<const EntityPropPhysics*>(ent)) {
+                box.center = prop->GetPosition();
+                box.halfExtents = prop->GetHalfExtents();
                 box.yaw = 0.0f;
                 box.entityType = 2;
-            } 
-            // 4. 物理箱子
-            else if (const auto* phys = dynamic_cast<const EntityPhysbox*>(ent)) {
+
+                if (prop->IsExplosive()) {
+                    strncpy(box.modelName, "explosive_barrel", sizeof(box.modelName) - 1);
+                } else {
+                    strncpy(box.modelName, "wood_crate", sizeof(box.modelName) - 1);
+                }
+            }
+            // 3. 纯几何物理块
+            else if (const auto* phys = dynamic_cast<const EntityFuncPhysbox*>(ent)) {
                 box.center = phys->GetPosition();
                 box.halfExtents = phys->GetHalfExtents();
                 box.color = glm::vec3(0.60f, 0.50f, 0.35f);
                 box.yaw = 0.0f;
                 box.entityType = 0;
-            } 
+                box.modelName[0] = '\0'; 
+            }
             else {
                 continue;
             }

@@ -124,12 +124,28 @@ std::vector<Mesh> ModelLoader::LoadModel(const std::string& path,
         }
 
         if (aMesh->mMaterialIndex >= 0) {
-            std::string texPath = dir + "Zombie_Classic_sheet.png"; 
-            mesh.textureID = TextureCache::GetTextureByPath(texPath);
-
-            // 👈 新增：法线贴图
-            std::string normalPath = dir + "Zombie_Classic_sheet_normal.png";
-            mesh.normalMapID = TextureCache::GetTextureByPath(normalPath);            
+            // 👈 直接根据文件夹路径判断，写死贴图名字！
+            if (dir.find("zombie") != std::string::npos) {
+                // 丧尸贴图
+                std::string texPath = "materials/models/zombie_classic/Zombie_Classic_sheet.png";
+                mesh.textureID = TextureCache::GetTextureByPath(texPath);
+                std::string normalPath = "materials/models/zombie_classic/Zombie_Classic_sheet_normal.png";
+                mesh.normalMapID = TextureCache::GetTextureByPath(normalPath);
+            } 
+            else if (dir.find("woodcrate") != std::string::npos) {
+                // 木箱贴图
+                std::string texPath = "materials/props/woodcrate001a.png";
+                mesh.textureID = TextureCache::GetTextureByPath(texPath);
+                mesh.normalMapID = 0; // 木箱可能没有法线
+            }
+            else if (dir.find("oildrum") != std::string::npos) {
+                // 油桶贴图（就是你截图里的那个带 a 的）
+                std::string texPath = "materials/models/props_c17/oil_drum001a.png";
+                mesh.textureID = TextureCache::GetTextureByPath(texPath);
+                
+                std::string normalPath = "materials/models/props_c17/oil_drum001a_normal.png";
+                mesh.normalMapID = TextureCache::GetTextureByPath(normalPath);
+            }
         }
 
         glGenVertexArrays(1, &mesh.VAO);
@@ -203,4 +219,12 @@ std::vector<Mesh> ModelLoader::LoadModel(const std::string& path,
     }
 
     return meshes;
+}
+
+std::vector<Mesh> ModelLoader::LoadStaticModel(const std::string& path) {
+    std::unordered_map<std::string, BoneInfo> dummyBoneMap;
+    int dummyBoneCounter = 0;
+    std::vector<Animation> dummyAnims;
+    // 直接复用原来的 LoadModel，把空的骨骼和动画参数传进去就行
+    return LoadModel(path, dummyBoneMap, dummyBoneCounter, dummyAnims);
 }

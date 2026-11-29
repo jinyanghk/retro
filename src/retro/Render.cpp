@@ -56,6 +56,9 @@ void InitRender(RenderAssets& render, const MapData& mapData) {
     render.skyboxProgram = link_program(Shaders::skybox_vert, Shaders::skybox_frag);
     render.modelProgram = link_program(Shaders::entity_skinned_vert, Shaders::entity_model_frag);
 
+        // 编译静态模型 Shader
+    render.staticProgram = link_program(Shaders::game_common_vert, Shaders::static_model_frag);
+
     // Box Geometry
     std::vector<float> box_verts = {
         -1,-1,-1, 0,0,-1,   1,-1,-1, 0,0,-1,   1, 1,-1, 0,0,-1,  -1, 1,-1, 0,0,-1,
@@ -145,6 +148,12 @@ void InitRender(RenderAssets& render, const MapData& mapData) {
     };
     render.skyboxTex = TextureCache::GetCubemap(faces);
 
+    // 👈 把木箱和油桶的加载放到丧尸前面！
+    std::string cratePath = "models/woodcrate/woodcrate.gltf";
+    std::string barrelPath = "models/oildrum/oildrum.gltf";
+    render.staticModels["wood_crate"] = ModelLoader::LoadStaticModel(cratePath);
+    render.staticModels["explosive_barrel"] = ModelLoader::LoadStaticModel(barrelPath);    
+
     // 加载丧尸模型
     std::string modelPath = "models/zombie/zombie.gltf";
     // 清空骨骼数据并加载
@@ -154,7 +163,7 @@ void InitRender(RenderAssets& render, const MapData& mapData) {
     render.zombieModel = ModelLoader::LoadModel(modelPath, render.boneMap, render.boneCounter, render.zombieAnims);
     printf("[Render] Loaded model with %d bones.\n", render.boneCounter);
 
-    render.weaponModel = LoadWeaponModel("models/weapon/scene.gltf");
+    render.weaponModel = LoadWeaponModel("models/weapon/scene.gltf"); 
 }
 
 void ShutdownRender(RenderAssets& render) {
@@ -252,19 +261,61 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
     GLint entMvpLoc   = glGetUniformLocation(render.entityProgram, "uMVP");
     GLint entModelLoc = glGetUniformLocation(render.entityProgram, "uModel");
 
-    glBindVertexArray(render.boxVAO);
-
     for (int i = 0; i != snapshot.boxCount; ++i) {
         const GameRenderBox& box = snapshot.boxes[i];
-        if (box.entityType == 3) continue; // 丧尸下面用骨骼模型渲染
+        //printf("[Render]box.modelName=%s\n",box.modelName);
+        // 👈 加这句看看有没有进入循环
+        if (box.entityType == 2 || box.entityType == 0) {
+            //printf("[RenderBox] Type: %d, Pos: (%.1f, %.1f, %.1f), Model: '%s'\n", 
+            //       box.entityType, box.center.x, box.center.y, box.center.z, box.modelName);
+        }        
+        // 丧尸 (entityType == 3) 直接跳过，下面有专门的骨骼模型渲染循环
+        if (box.entityType == 3) continue; 
 
-        glUniform3f(entColorLoc, box.color.r, box.color.g, box.color.b);
-        glm::mat4 box_model = glm::translate(glm::mat4(1.0f), box.center)
-                            * glm::rotate(glm::mat4(1.0f), glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f))
-                            * glm::scale(glm::mat4(1.0f), box.halfExtents);
-        glUniformMatrix4fv(entMvpLoc, 1, GL_FALSE, glm::value_ptr(projection * view * box_model));
-        glUniformMatrix4fv(entModelLoc, 1, GL_FALSE, glm::value_ptr(box_model));
-        glDrawElements(GL_TRIANGLES, render.boxIndexCount, GL_UNSIGNED_INT, 0);
+        std::string modelName = box.modelName;
+        
+        // 1. 👈 检查是否有对应的静态模型（木箱 / 炸药桶）
+        if (!modelName.empty() && render.staticModels.count(modelName) > 0) {
+            // --- 👈 强行改成 modelProgram，跟丧尸共用管线 ---
+            glUseProgram(render.modelProgram); 
+            glDisable(GL_CULL_FACE);
+            
+            glm::mat4 box_model = glm::translate(glm::mat4(1.0f), box.center)
+                                * glm::rotate(glm::mat4(1.0f), glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f))
+                                * glm::scale(glm::mat4(1.0f), box.halfExtents / 16.0f); 
+
+            glm::mat4 mvp = projection * view * box_model;
+            
+            glUniformMatrix4fv(glGetUniformLocation(render.modelProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
+            glUniformMatrix4fv(glGetUniformLocation(render.modelProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(box_model));
+            
+            // 传光照参数
+            glm::vec3 sunDir   = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
+            glm::vec3 sunColor = glm::vec3(0.55f, 0.65f, 0.85f);
+            glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f);
+            glUniform3fv(glGetUniformLocation(render.modelProgram, "uSunDir"),   1, &sunDir[0]);
+            glUniform3fv(glGetUniformLocation(render.modelProgram, "uSunColor"), 1, &sunColor[0]);
+            glUniform3fv(glGetUniformLocation(render.modelProgram, "uAmbient"),  1, &ambient[0]);
+            glUniform3fv(glGetUniformLocation(render.modelProgram, "uCameraPos"),1, &eyePos[0]);
+
+            // 传空骨骼矩阵
+            std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
+            glUniformMatrix4fv(glGetUniformLocation(render.modelProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(boneMatrices[0]));
+
+            // 绘制所有网格
+            for (const auto& mesh : render.staticModels.at(modelName)) {
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : render.whiteTex);
+                glUniform1i(glGetUniformLocation(render.modelProgram, "uTex"), 0);
+
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_2D, mesh.normalMapID ? mesh.normalMapID : render.whiteTex);
+                glUniform1i(glGetUniformLocation(render.modelProgram, "uNormalMap"), 1);
+
+                glBindVertexArray(mesh.VAO);
+                glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
+            }
+        }
     }
 
     // 重力光束
