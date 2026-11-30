@@ -73,7 +73,6 @@ bool LoadMap(const char* filename, MapData& outData) {
 
             MapData::EntityKV e;
             e.classname = LumpString(r.classname, 64);
-            e.modelName = LumpString(r.modelName, 128); // 👈 新增：读出模型名
             e.origin    = glm::vec3(r.origin[0], r.origin[1], r.origin[2]);
             e.angles    = glm::vec3(r.angles[0], r.angles[1], r.angles[2]);
             e.bboxMins  = glm::vec3(r.bboxMins[0], r.bboxMins[1], r.bboxMins[2]);
@@ -153,8 +152,8 @@ bool LoadMap(const char* filename, MapData& outData) {
         uint32_t count = 0;
         f.read((char *)&count, 4);
 
-        std::vector<LogicNodeRcord> recs(count);
-        f.read((char *)recs.data(), count * sizeof(LogicNodeRcord));
+        std::vector<LogicNodeRecord> recs(count);
+        f.read((char *)recs.data(), count * sizeof(LogicNodeRecord));
 
         outData.logicNodes.reserve(count);
         for (const auto& r: recs) {
@@ -164,6 +163,8 @@ bool LoadMap(const char* filename, MapData& outData) {
             node.inputName = LumpString(r.inputName, 64);
             node.delay = r.delay;
             node.repeatCount = r.repeatCount;
+
+            outData.logicNodes.push_back(std::move(node));
         }
         printf("[MapLoader] Loaded %u logic nodes.\n", count);
     }

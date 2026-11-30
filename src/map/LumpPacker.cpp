@@ -87,14 +87,6 @@ bool PackLumps(const MapData& map,
             EntityRecord r{};
             strncpy(r.classname, e.classname.c_str(), 63);
 
-            // 👈 核心：从 properties 里提取模型名字
-            std::string modelName = "";
-            if (e.properties.is_object() && e.properties.contains("model")) {
-                modelName = e.properties["model"].get<std::string>();
-            }
-            // 把这个名字写进二进制结构
-            strncpy(r.modelName, modelName.c_str(), sizeof(r.modelName) - 1);
-
             r.origin[0]=e.origin.x;   r.origin[1]=e.origin.y;   r.origin[2]=e.origin.z;
             r.angles[0]=e.angles.x;   r.angles[1]=e.angles.y;   r.angles[2]=e.angles.z;
             r.bboxMins[0]=e.bboxMins.x; r.bboxMins[1]=e.bboxMins.y; r.bboxMins[2]=e.bboxMins.z;
@@ -149,14 +141,14 @@ bool PackLumps(const MapData& map,
         buf.insert(buf.end(), (char *)&count, (char *)&count + 4);
 
         for(const auto& node : map.logicNodes) {
-            LogicNodeRecord rec {};
-            strncpy(rec.eventName, node.eventName.c_str(), 63);
-            strncpy(rec.targetName, node.targetName.c_str(), 63);
-            strncpy(rec.inputName, node.inputName.c_str(), 63);
+            LogicNodeRecord rec{};
+            strncpy(rec.eventName, node.eventName, 63);
+            strncpy(rec.targetName, node.targetName, 63);
+            strncpy(rec.inputName, node.inputName, 63);
             rec.delay = node.delay;
             rec.repeatCount = node.repeatCount;
 
-            buf.insert(buf.end(), (char *)&rec, (char *)rec + sizeof(LogicNodeRecord));
+            buf.insert(buf.end(), (char*)&rec, (char*)&rec + sizeof(LogicNodeRecord));
         }
 
         AppendLumpRaw(outBuffer, dirs, LUMP_LOGIC, buf);

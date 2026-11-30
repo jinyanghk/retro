@@ -58,9 +58,6 @@ int main(int argc, char** argv) {
 
     // 👈 打包时传入 nodeRecs 和 nodeLinks
     if (!PackLumps(map, renderMesh, collisionMesh,
-                   triggerBounds, triggerTargets,
-                   physboxBounds, doorBounds, doorNames,
-                   zombieSpawns, barrelSpawns,
                    navGrid, 
                    nodeRecs, nodeLinks,
                    outPath.c_str()))

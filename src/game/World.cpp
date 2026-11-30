@@ -41,14 +41,14 @@ void World::LoadFromMap(const MapData& mapData) {
         }
 
         if (rec.classname == "info_player_start") {
-            // set player spawn here
+            m_playerPos = rec.origin;
             continue; 
         }        
 
         std::string factoryKey = rec.classname;
         
         if (rec.classname == "prop_physics") {
-            std::string lowerModel = rec.modelName;
+            std::string lowerModel = rec.kv["properties"]["model"];
             std::transform(lowerModel.begin(), lowerModel.end(), lowerModel.begin(), ::tolower);
 
             if (lowerModel.find("explosive") != std::string::npos || lowerModel.find("oildrum") != std::string::npos) {

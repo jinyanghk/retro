@@ -37,7 +37,6 @@ struct ASSET_API MapData {
         glm::vec3   bboxMins{-32};
         glm::vec3   bboxMaxs{ 32};
         nlohmann::json kv = nlohmann::json::object(); // properties
-        std::string modelName;
     };
     std::vector<EntityKV> entities;
 
@@ -64,7 +63,14 @@ struct ASSET_API MapData {
 
     std::string skyName = "sky_wasteland02"; // 👈 新增
 
-    std::vector<LogicNodeRecord> logicNodes;
+    struct LogicNode {
+        std::string eventName;
+        std::string targetName;
+        std::string inputName;
+        float delay = 0.0f;
+        int repeatCount = -1;
+    };
+    std::vector<LogicNode> logicNodes;
 };
 
 ASSET_API bool LoadMap(const char* filename, MapData& outData);

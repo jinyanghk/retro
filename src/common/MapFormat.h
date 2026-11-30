@@ -32,7 +32,6 @@ struct TriggerRecord {
 
 struct EntityRecord {
     char     classname[64];
-    char     modelName[128]; // 👈 新增：直接带上模型路径
     float    origin[3];
     float    angles[3];
     float    bboxMins[3];
@@ -53,8 +52,8 @@ struct LogicNodeRecord {
     char targetName[64];
     char inputName[64];
     float delay = 0.0f;
-    int repeatCount = -1;
-}
+    uint32_t repeatCount = -1;
+};
 
 struct NodeRecord {
     float pos[3];
