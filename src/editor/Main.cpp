@@ -13,6 +13,7 @@
 #include "Layout.h"
 #include "Panels.h"
 #include "View2D.h"
+#include "Graph.h"
 #include "MapIO.h"
 #include "MapLoader.h"
 #include "TextureCache.h"
@@ -201,6 +202,7 @@ int main(int argc, char** argv) {
         Draw3DView(g_bLeftMouseDown, g_bRightMouseDown, g_bMiddleMouseDown);
         Draw2DViews(panelRes);
         DrawCompileOptionsWindow(); DrawMaterialBrowserWindow();
+        if(g_bShowGraph)DrawGraphEditorPanel();
 
         if (panelRes.bRequestNew) {
             UndoStack::Instance().PushSnapshot("New Brush");

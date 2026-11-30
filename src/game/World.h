@@ -94,6 +94,9 @@ public:
         return next;
     }
 
+    glm::vec3 GetPlayerStartPos() const { return m_playerStartPos; }
+    glm::vec3 GetPlayerStartAngles() const { return m_playerStartAngles; }
+
 private:
     void ProcessIOEvents(float dt);
     void SweepDestroyedEntities();
@@ -111,4 +114,7 @@ private:
     const MapData* m_mapData = nullptr;
 
     std::vector<MapData::NodeData> m_filteredNavNodes;
+
+    glm::vec3 m_playerStartPos{0.0f};
+    glm::vec3 m_playerStartAngles{0.0f};
 };

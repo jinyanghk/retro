@@ -48,15 +48,21 @@ void World::LoadFromMap(const MapData& mapData) {
         std::string factoryKey = rec.classname;
         
         if (rec.classname == "prop_physics") {
-            std::string lowerModel = rec.kv["properties"]["model"];
-            std::transform(lowerModel.begin(), lowerModel.end(), lowerModel.begin(), ::tolower);
+            std::string lowerModel = "";
+            // 👈 极其安全的读取方式：依次检查，防止断言崩溃
+            if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
+                if (rec.kv["properties"].contains("model") && rec.kv["properties"]["model"].is_string()) {
+                    lowerModel = rec.kv["properties"]["model"].get<std::string>();
+                    std::transform(lowerModel.begin(), lowerModel.end(), lowerModel.begin(), ::tolower);
+                }
+            }
 
             if (lowerModel.find("explosive") != std::string::npos || lowerModel.find("oildrum") != std::string::npos) {
-                factoryKey = "prop_oildrum"; // 炸药桶
+                factoryKey = "prop_oildrum";
             } else if (lowerModel.find("crate") != std::string::npos) {
-                factoryKey = "prop_crate"; // 木箱
+                factoryKey = "prop_crate";
             } else {
-                factoryKey = "prop_generic"; // 其他杂物
+                factoryKey = "prop_generic";
             }
         } else if (rec.classname == "func_door") {
             factoryKey = "func_door";

@@ -135,5 +135,18 @@ bool ParseJson(const char* path, MapData& out) {
             out.entities.push_back(std::move(e));
         }
     }
+
+    // ================= 2. 解析 Entities =================
+    if (data.contains("logic") && data["logic"].is_array()) {
+        for (const auto& jl : data["logic"]) {
+            LogicNodeRecord node{};
+            strncpy(node.eventName, jl.value("event", "").c_str(), 63);
+            strncpy(node.targetName, jl.value("target", "").c_str(), 63);
+            strncpy(node.inputName, jl.value("input", "").c_str(), 63);
+            node.delay = jl.value("delay", 0.0f);
+            out.logicNodes.push_back(node);
+        }
+    }
+
     return true;
 }

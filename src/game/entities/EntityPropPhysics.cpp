@@ -17,8 +17,13 @@ void EntityPropPhysics::Spawn(World& world, const EntitySpawnData& data) {
     // 1. 直接用 record 里的真实原点
     glm::vec3 spawnPos = m_position; 
     if (data.record) {
-        m_modelName = data.record->modelName;
-        spawnPos = data.record->origin; // 👈 强制用地图的绝对坐标
+        // 👈 从 JSON properties 中提取模型路径
+        if (data.record->kv.contains("properties") && data.record->kv["properties"].is_object()) {
+            if (data.record->kv["properties"].contains("model")) {
+                m_modelName = data.record->kv["properties"]["model"].get<std::string>();
+            }
+        }
+        spawnPos = data.record->origin;
     }
 
     // 2. 读取物理尺寸

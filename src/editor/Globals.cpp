@@ -34,7 +34,7 @@ bool g_bShowNav = false;
 bool g_bFlyMode = false;
 
 bool g_bRenderTexture = true;
-
+bool g_bShowGraph = false;
 bool g_bShowBrushes = true;
 bool g_bShowEntities = true;
 

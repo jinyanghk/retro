@@ -3,6 +3,7 @@
 #include "Globals.h"
 #include "Panels.h"
 #include "Log.h"
+#include "Graph.h"
 #include "FileSystem.h"
 
 #include <map> // for gcc13 + nlohmann_json
@@ -124,7 +125,12 @@ bool ExportMapJson(const std::string& path)
     }
     root["groups"] = groups;
 
-    // ================= 4. 写文件 =================
+    // ================= 4. 导出 Logic =================
+    nlohmann::json logicArray;
+    g_logicGraph.SaveToJson(logicArray);
+    root["logic"] = logicArray;
+
+    // ================= 5. 写文件 =================
     std::ofstream f(path);
     if (!f.is_open()) {
         char b[256]; snprintf(b, sizeof(b), "[MAP] FAILED to open %s", path.c_str()); LogAdd(b);
@@ -298,6 +304,11 @@ bool ImportMapJson(const std::string& path)
             }
             g_brushGroups.push_back(grp);
         }
+    }
+
+    // ================= 导入 logic =================
+    if (root.contains("logic") && root["logic"].is_array()) {
+        g_logicGraph.LoadFromJson(root["logic"]);
     }
 
     // 确保可见性数组和物体数量一致

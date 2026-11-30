@@ -2,6 +2,7 @@
 #include "Globals.h"
 #include "UndoStack.h"
 #include "Property.h"
+#include "Graph.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <algorithm>
@@ -485,6 +486,13 @@ void DrawScenePanel(int* pSelEntity, int* pSelBrush, PanelResult& out)
         ImGui::TextColored(ImVec4(1,1,0,1), "Selected: %s", e.m_szName.c_str());
         ImGui::TextDisabled("ID: %llu", e.m_id);
         
+        // 👈 在这里加按钮
+        ImGui::SameLine(0, 20.0f);
+        if (ImGui::Button("Add to Logic Graph")) {
+            g_logicGraph.AddEntityNode(*pSelEntity);
+        }
+        ImGui::Separator();
+
         glm::vec3 prevPos = e.m_vecPos;
         if (ImGui::DragFloat3("Position", glm::value_ptr(e.m_vecPos), 1.0f)) {
             e.m_vecBBoxMins += (e.m_vecPos - prevPos);

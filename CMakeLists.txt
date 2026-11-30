@@ -237,7 +237,7 @@ add_executable(editor
     src/editor/View2D.cpp src/editor/MapIO.cpp src/editor/Menu.cpp
     src/editor/GL.cpp src/editor/Picking.cpp src/editor/Gizmo.cpp
     src/editor/Viewport.cpp src/editor/Input.cpp
-    src/editor/Common.cpp src/editor/Scene.cpp
+    src/editor/Common.cpp src/editor/Scene.cpp src/editor/Graph.cpp
 )
 add_dependencies(editor shaders_gen)
 add_custom_command(TARGET editor POST_BUILD
