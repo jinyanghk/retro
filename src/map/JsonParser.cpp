@@ -122,10 +122,6 @@ bool ParseJson(const char* path, MapData& out) {
 
             if (je.contains("properties") && je["properties"].is_object())
                 e.properties = je["properties"];
-            if (je.contains("customs") && je["customs"].is_object())
-                e.customs = je["customs"];                
-            if (je.contains("connections") && je["connections"].is_array())
-                e.connections = je["connections"];
 
             if (e.classname == "info_player_start") {
                 out.spawnPos[0]    = e.origin.x;
@@ -136,68 +132,8 @@ bool ParseJson(const char* path, MapData& out) {
                 out.spawnAngles[2] = e.angles.z;
             }
 
-            if (e.classname == "trigger_multiple" || e.classname == "trigger_once") {
-                if (e.connections.is_array() && !e.connections.empty())
-                    e.target = e.connections[0].value("target", "");
-                else if (e.properties.contains("target"))
-                    e.target = e.properties["target"].get<std::string>();
-            }
-
-            if (e.classname == "func_door" && e.properties.is_object()) {
-                auto readFloat = [&](const char* k, float& dst) {
-                    if (e.properties.contains(k) && e.properties[k].is_string()) {
-                        try { dst = std::stof(e.properties[k].get<std::string>()); } catch (...) {}
-                    }
-                };
-                readFloat("angle", e.angleDeg);
-                readFloat("lip",   e.lip);
-                readFloat("speed", e.speed);
-                readFloat("wait",  e.wait);
-                if (e.properties.contains("targetname"))
-                    e.targetname = e.properties["targetname"].get<std::string>();
-            }
-
             out.entities.push_back(std::move(e));
         }
     }
     return true;
-}
-
-void CollectEntities(const MapData& map,
-                     std::vector<float>& triggerBounds,
-                     std::vector<std::string>& triggerTargets,
-                     std::vector<float>& physboxBounds,
-                     std::vector<float>& doorBounds,
-                     std::vector<std::string>& doorNames,
-                     std::vector<float>& zombieSpawns,
-                     std::vector<float>& barrelSpawns)
-{
-    for (const auto& e : map.entities) {
-        if (e.classname == "trigger_multiple" || e.classname == "trigger_once") {
-            triggerBounds.insert(triggerBounds.end(),
-                { e.bboxMins.x, e.bboxMins.y, e.bboxMins.z,
-                  e.bboxMaxs.x, e.bboxMaxs.y, e.bboxMaxs.z });
-            triggerTargets.push_back(e.target);
-        }
-        else if (e.classname == "func_physbox") {
-            physboxBounds.insert(physboxBounds.end(),
-                { e.bboxMins.x, e.bboxMins.y, e.bboxMins.z,
-                  e.bboxMaxs.x, e.bboxMaxs.y, e.bboxMaxs.z });
-        }
-        else if (e.classname == "npc_zombie") {
-            zombieSpawns.insert(zombieSpawns.end(), { e.origin.x, e.origin.y, e.origin.z });
-        }
-        else if (e.classname == "prop_physics") {
-            barrelSpawns.insert(barrelSpawns.end(), { e.origin.x, e.origin.y, e.origin.z });
-        }
-        else if (e.classname == "func_door") {
-            float rad = e.angleDeg * 3.14159265f / 180.0f;
-            float dirX = std::cos(rad), dirY = 0.0f, dirZ = std::sin(rad);
-            doorBounds.insert(doorBounds.end(),
-                { e.bboxMins.x, e.bboxMins.y, e.bboxMins.z,
-                  e.bboxMaxs.x, e.bboxMaxs.y, e.bboxMaxs.z,
-                  dirX, dirY, dirZ, e.lip, e.speed, e.wait });
-            doorNames.push_back(e.targetname);
-        }
-    }
 }

@@ -36,10 +36,14 @@ void World::LoadFromMap(const MapData& mapData) {
         if (rec.classname == "light" || 
             rec.classname == "light_spot" || 
             rec.classname == "light_environment" ||
-            rec.classname == "info_node" ||
-            rec.classname == "info_player_start") {
+            rec.classname == "info_node") {
             continue; // 直接跳过，不生成，不报警
         }
+
+        if (rec.classname == "info_player_start") {
+            // set player spawn here
+            continue; 
+        }        
 
         std::string factoryKey = rec.classname;
         
@@ -72,23 +76,6 @@ void World::LoadFromMap(const MapData& mapData) {
         if (rec.kv.is_object()) {
             if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
                 spawnData.properties = rec.kv["properties"];
-            }
-            if (rec.kv.contains("customs") && rec.kv["customs"].is_object()) {
-                spawnData.customs = rec.kv["customs"];
-            }
-            if (rec.kv.contains("connections") && rec.kv["connections"].is_array()) {
-                for (const auto& c : rec.kv["connections"]) {
-                    EntityConnection conn;
-                    conn.output = c.value("output", "");
-                    conn.target = c.value("target", "");
-                    conn.input  = c.value("input", "");
-                    conn.param  = c.value("param", "");
-                    conn.delay  = c.value("delay", 0.0f);
-                    conn.once   = c.value("once", false);
-                    if (!conn.output.empty() && !conn.target.empty()) {
-                        ent->m_connections.push_back(std::move(conn));
-                    }
-                }
             }
         }
 

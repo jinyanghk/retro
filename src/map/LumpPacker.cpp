@@ -21,13 +21,6 @@ static void AppendLumpRaw(std::vector<char>& outBuffer,
 bool PackLumps(const MapData& map,
                const MeshBuffers& renderMesh,
                const MeshBuffers& collisionMesh,
-               const std::vector<float>& triggerBounds,
-               const std::vector<std::string>& triggerTargets,
-               const std::vector<float>& physboxBounds,
-               const std::vector<float>& doorBounds,
-               const std::vector<std::string>& doorNames,
-               const std::vector<float>& zombieSpawns,
-               const std::vector<float>& barrelSpawns,
                const NavGrid& navGrid,
                const std::vector<NodeRecord>& nodeRecs, 
                const std::vector<uint32_t>& nodeLinks,                
@@ -83,33 +76,6 @@ bool PackLumps(const MapData& map,
         AppendLumpRaw(outBuffer, dirs, LUMP_COLLISION, buf);
     }
 
-    // ---- LUMP_SPAWN ----
-    {
-        std::vector<char> buf;
-        buf.insert(buf.end(), (char*)map.spawnPos,    (char*)map.spawnPos + 12);
-        buf.insert(buf.end(), (char*)map.spawnAngles, (char*)map.spawnAngles + 12);
-        AppendLumpRaw(outBuffer, dirs, LUMP_SPAWN, buf);
-    }
-
-    // ---- LUMP_TRIGGERS ----
-    {
-        std::vector<TriggerRecord> records;
-        for (size_t i = 0; i < triggerBounds.size() / 6; i++) {
-            TriggerRecord r{};
-            r.mins[0]=triggerBounds[i*6+0]; r.mins[1]=triggerBounds[i*6+1]; r.mins[2]=triggerBounds[i*6+2];
-            r.maxs[0]=triggerBounds[i*6+3]; r.maxs[1]=triggerBounds[i*6+4]; r.maxs[2]=triggerBounds[i*6+5];
-            std::string t = (i < triggerTargets.size()) ? triggerTargets[i] : "";
-            strncpy(r.target, t.c_str(), 63);
-            records.push_back(r);
-        }
-        std::vector<char> buf;
-        uint32_t count = (uint32_t)records.size();
-        buf.insert(buf.end(), (char*)&count, (char*)&count + 4);
-        buf.insert(buf.end(), (char*)records.data(),
-                   (char*)records.data() + records.size()*sizeof(TriggerRecord));
-        AppendLumpRaw(outBuffer, dirs, LUMP_TRIGGERS, buf);
-    }
-
     // ---- LUMP_ENTITIES (v3) ----
     // 布局: u32 count, 然后 count 次 [EntityRecord + kvJson bytes]
     {
@@ -134,11 +100,9 @@ bool PackLumps(const MapData& map,
             r.bboxMins[0]=e.bboxMins.x; r.bboxMins[1]=e.bboxMins.y; r.bboxMins[2]=e.bboxMins.z;
             r.bboxMaxs[0]=e.bboxMaxs.x; r.bboxMaxs[1]=e.bboxMaxs.y; r.bboxMaxs[2]=e.bboxMaxs.z;
 
-            // 把 properties + customs + connections 合并成一个 JSON 对象
+            // properties
             nlohmann::json kv = nlohmann::json::object();
             if (e.properties.is_object()) kv.update(e.properties);
-            if (e.customs.is_object() && !e.customs.empty()) kv["customs"] = e.customs;
-            if (e.connections.is_array() && !e.connections.empty()) kv["connections"] = e.connections;
             std::string s = kv.dump();
             r.kvJsonSize = (uint32_t)s.size();
 
@@ -164,7 +128,7 @@ bool PackLumps(const MapData& map,
         AppendLumpRaw(outBuffer, dirs, LUMP_NAVGRID, buf);
     }
 
-    // 👈 新增 LUMP_NODEGRAPH 打包
+    // ---- LUMP_NODEGRAPH ----
     if (!nodeRecs.empty()) {
         std::vector<char> buf;
         uint32_t nodeCount = (uint32_t)nodeRecs.size();
@@ -177,6 +141,26 @@ bool PackLumps(const MapData& map,
         
         AppendLumpRaw(outBuffer, dirs, LUMP_NODEGRAPH, buf);
     }  
+
+    // ---- LUMP_LOGIC ----
+    if(!map.logicNodes.empty()) {
+        std::vector<char> buf;
+        uint32_t count = (uint32_t)map.logicNodes.size();
+        buf.insert(buf.end(), (char *)&count, (char *)&count + 4);
+
+        for(const auto& node : map.logicNodes) {
+            LogicNodeRecord rec {};
+            strncpy(rec.eventName, node.eventName.c_str(), 63);
+            strncpy(rec.targetName, node.targetName.c_str(), 63);
+            strncpy(rec.inputName, node.inputName.c_str(), 63);
+            rec.delay = node.delay;
+            rec.repeatCount = node.repeatCount;
+
+            buf.insert(buf.end(), (char *)&rec, (char *)rec + sizeof(LogicNodeRecord));
+        }
+
+        AppendLumpRaw(outBuffer, dirs, LUMP_LOGIC, buf);
+    }
 
     // ---- 回填头部 ----
     uint32_t lumpCount = (uint32_t)dirs.size();

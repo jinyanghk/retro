@@ -79,21 +79,6 @@ bool ExportMapJson(const std::string& path)
         for (const auto& kv : e.m_properties) props[kv.first] = kv.second;
         je["properties"] = props;
 
-        json customs = json::object();
-        for (const auto& kv : e.m_customProperties) customs[kv.first] = kv.second;
-        je["customs"] = customs;
-
-        json connections = json::array();
-        for (const auto& conn : e.m_connections) {
-            json jo;
-            jo["name"]  = conn.connectionName;
-            jo["target"]  = conn.targetName;
-            jo["input"]   = conn.inputName;
-            jo["param"]   = conn.parameter;
-            jo["delay"]   = conn.delay;
-            connections.push_back(jo);
-        }
-        je["connections"] = connections;
         entities.push_back(je);
     }
     root["entities"] = entities;
@@ -283,23 +268,6 @@ bool ImportMapJson(const std::string& path)
             if (je.contains("properties") && je["properties"].is_object()) {
                 for (auto it = je["properties"].begin(); it != je["properties"].end(); ++it)
                     e.m_properties[it.key()] = it.value().get<std::string>();
-            }
-
-            if (je.contains("customs") && je["customs"].is_object()) {
-                for (auto it = je["customs"].begin(); it != je["customs"].end(); ++it)
-                    e.m_customProperties[it.key()] = it.value().get<std::string>();
-            }
-
-            if (je.contains("connections") && je["connections"].is_array()) {
-                for (const auto& jo : je["connections"]) {
-                    EntityConnection conn;
-                    conn.connectionName = jo.value("name", "");
-                    conn.targetName = jo.value("target", "");
-                    conn.inputName  = jo.value("input", "");
-                    conn.parameter  = jo.value("param", "");
-                    conn.delay      = jo.value("delay", 0.0f);
-                    e.m_connections.push_back(conn);
-                }
             }
             
             if (!je.contains("bbox_mins")) UpdateEntityBBox(e);

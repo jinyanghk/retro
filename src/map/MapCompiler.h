@@ -40,8 +40,6 @@ struct Entity {
     float angleDeg = 0.f, lip = 128.f, speed = 100.f, wait = 4.f;
     std::string target;
     nlohmann::json properties = nlohmann::json::object();
-    nlohmann::json customs = nlohmann::json::object();
-    nlohmann::json connections    = nlohmann::json::array();
 };
 
 struct MapData {
@@ -49,7 +47,8 @@ struct MapData {
     std::vector<Entity> entities;
     float spawnPos[3]    = {0.f, 32.f, 0.f};
     float spawnAngles[3] = {0.f, 0.f, 0.f};
-    std::string skyName = "sky_wasteland02"; // 👈 新增
+    std::vector<LogicNodeRecord> logicNodes;
+    std::string skyName = "sky_wasteland02";
 };
 
 struct MeshBuffers {
@@ -82,15 +81,6 @@ struct NavGrid {
 
 bool ParseJson(const char* path, MapData& out);
 
-void CollectEntities(const MapData& map,
-                     std::vector<float>& triggerBounds,
-                     std::vector<std::string>& triggerTargets,
-                     std::vector<float>& physboxBounds,
-                     std::vector<float>& doorBounds,
-                     std::vector<std::string>& doorNames,
-                     std::vector<float>& zombieSpawns,
-                     std::vector<float>& barrelSpawns);
-
 void BuildBrushMeshes(const std::vector<Brush>& brushes,
                       MeshBuffers& renderMesh,
                       MeshBuffers& collisionMesh);
@@ -112,14 +102,7 @@ void BuildNodeGraph(const MapData& map, const MeshBuffers& collisionMesh,
 bool PackLumps(const MapData& map,
                const MeshBuffers& renderMesh,
                const MeshBuffers& collisionMesh,
-               const std::vector<float>& triggerBounds,
-               const std::vector<std::string>& triggerTargets,
-               const std::vector<float>& physboxBounds,
-               const std::vector<float>& doorBounds,
-               const std::vector<std::string>& doorNames,
-               const std::vector<float>& zombieSpawns,
-               const std::vector<float>& barrelSpawns,
                const NavGrid& navGrid,
-               const std::vector<NodeRecord>& nodeRecs,   // 👈 新增
-               const std::vector<uint32_t>& nodeLinks,    // 👈 新增
+               const std::vector<NodeRecord>& nodeRecs,
+               const std::vector<uint32_t>& nodeLinks,
                const char* outPath);

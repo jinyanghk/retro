@@ -9,9 +9,6 @@ std::string EntitySpawnData::GetString(const std::string& key, const std::string
         if (val.is_number_integer()) return std::to_string(val.get<int>());
         if (val.is_number_float()) return std::to_string(val.get<float>());
     }
-    if (customs.contains(key) && customs[key].is_string()) {
-        return customs[key].get<std::string>();
-    }
     return def;
 }
 
@@ -23,9 +20,6 @@ float EntitySpawnData::GetFloat(const std::string& key, float def) const {
             try { return std::stof(val.get<std::string>()); } catch (...) {}
         }
     }
-    if (customs.contains(key) && customs[key].is_number()) {
-        return customs[key].get<float>();
-    }
     return def;
 }
 
@@ -36,9 +30,6 @@ int EntitySpawnData::GetInt(const std::string& key, int def) const {
         if (val.is_string()) {
             try { return std::stoi(val.get<std::string>()); } catch (...) {}
         }
-    }
-    if (customs.contains(key) && customs[key].is_number()) {
-        return customs[key].get<int>();
     }
     return def;
 }
