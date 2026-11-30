@@ -36,6 +36,5 @@ bool InputTextString(const char* label, std::string& value) {
 std::string GetEntitySearchString(const CEntity& e) {
     std::string result = e.m_szName + " " + std::to_string(e.m_id);
     for (const auto& kv : e.m_properties) result += " " + kv.first + "=" + kv.second;
-    for (const auto& kv : e.m_customProperties) result += " " + kv.first + "=" + kv.second;
     return result;
 }

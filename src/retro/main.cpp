@@ -21,7 +21,7 @@ int main(int argc, char* argv[]) {
                 << ", commit: " << Version::GIT_HASH << ", "
                 << Version::CMAKE_BUILD_TYPE << std::endl;
 
-    std::set_terminate(MyTerminate);
+    //std::set_terminate(MyTerminate);
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "+map") == 0 && i + 1 < argc) {
@@ -88,10 +88,16 @@ int main(int argc, char* argv[]) {
         mapData.cnv, mapData.cni, mapData.cni % 3);
 
     PlayerState player;
-    player.pos = glm::make_vec3(mapData.spawnPos) + glm::vec3(0.0f, 36.0f, 0.0f);
+    // 👈 初始化一个默认值（防止在地图加载前崩溃）
+    player.pos = glm::vec3(0.0f, 100.0f, 0.0f); 
     player.camYaw = 0;
     player.health = 100.0f;
 
+    // 注意：这里需要先让 World 加载地图，拿到出生点，才能创建玩家刚体
+    // 但 InitLevel 里会调用 LoadFromMap，所以我们需要在这之后重新定位玩家
+    InitLevel(mapData, player);
+
+    // 👈 此时 player.pos 已经被 InitLevel 从 World 里拿到的出生点覆盖了
     JPH::BodyID player_body = CreatePlayerBody(player.pos.x, player.pos.y, player.pos.z);
 
     InitLevel(mapData, player);
@@ -139,7 +145,7 @@ int main(int argc, char* argv[]) {
                     levelInput.useJustPressed = true;
                 } else if (sc == SDL_SCANCODE_R) {
                     player.health = 100.0f;
-                    player.pos = glm::make_vec3(mapData.spawnPos) + glm::vec3(0.0f, 36.0f, 0.0f);
+                    player.pos = glm::vec3(0.0f, 100.0f, 0.0f); 
                     player.camYaw = 0.0f;
                     player.vel = glm::vec3(0.0f);
                 }
@@ -200,7 +206,7 @@ int main(int argc, char* argv[]) {
         if (player.health <= 0.0f) {
             player.health = 100.0f;
             player.health = 100.0f;
-            player.pos = glm::make_vec3(mapData.spawnPos) + glm::vec3(0.0f, 36.0f, 0.0f);
+            player.pos = glm::vec3(0.0f, 100.0f, 0.0f); 
             player.camYaw = 0.0f;
             player.vel = glm::vec3(0.0f);
         }
@@ -321,7 +327,7 @@ int main(int argc, char* argv[]) {
             CreateStaticMesh(mapData.GetCollisionMeshView());
 
             InitRender(render, mapData);
-            player.pos = glm::make_vec3(mapData.spawnPos) + glm::vec3(0.0f, 36.0f, 0.0f);
+            player.pos = glm::vec3(0.0f, 100.0f, 0.0f); 
             player.camYaw = 0;
             player.vel = glm::vec3(0.0f);
             player_body = CreatePlayerBody(player.pos.x, player.pos.y, player.pos.z);

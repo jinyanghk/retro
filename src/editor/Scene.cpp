@@ -2,6 +2,7 @@
 #include "Globals.h"
 #include "UndoStack.h"
 #include "Property.h"
+#include "Graph.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <algorithm>
@@ -485,6 +486,13 @@ void DrawScenePanel(int* pSelEntity, int* pSelBrush, PanelResult& out)
         ImGui::TextColored(ImVec4(1,1,0,1), "Selected: %s", e.m_szName.c_str());
         ImGui::TextDisabled("ID: %llu", e.m_id);
         
+        // 👈 在这里加按钮
+        ImGui::SameLine(0, 20.0f);
+        if (ImGui::Button("Add to Logic Graph")) {
+            g_logicGraph.AddEntityNode(*pSelEntity);
+        }
+        ImGui::Separator();
+
         glm::vec3 prevPos = e.m_vecPos;
         if (ImGui::DragFloat3("Position", glm::value_ptr(e.m_vecPos), 1.0f)) {
             e.m_vecBBoxMins += (e.m_vecPos - prevPos);
@@ -561,47 +569,7 @@ void DrawScenePanel(int* pSelEntity, int* pSelBrush, PanelResult& out)
                 if (!kv.longDesc.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kv.longDesc.c_str());
                 ImGui::PopID();
             }
-        }
-
-        ImGui::Separator();
-        if (ImGui::CollapsingHeader("Custom Properties", ImGuiTreeNodeFlags_DefaultOpen)) {
-            std::string keyToDelete;
-            for (auto& pair : e.m_customProperties) {
-                ImGui::PushID(pair.first.c_str());
-                ImGui::Text("%s", pair.first.c_str());
-                ImGui::SameLine(140.0f);
-                ImGui::SetNextItemWidth(-60.0f);
-                std::string val = pair.second;
-                if (InputTextString("##val", val)) {
-                    if (ImGui::IsItemActivated()) UndoStack::Instance().PushSnapshot("Custom KV Value");
-                    pair.second = val;
-                }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("Del")) keyToDelete = pair.first;
-                ImGui::PopID();
-            }
-            if (!keyToDelete.empty()) {
-                UndoStack::Instance().PushSnapshot("Delete Custom KV");
-                e.m_customProperties.erase(keyToDelete);
-            }
-            ImGui::Spacing();
-            ImGui::TextDisabled("Add New Property:");
-            static char s_newKey[64] = "";
-            static char s_newValue[256] = "";
-            ImGui::SetNextItemWidth(130.0f);
-            ImGui::InputTextWithHint("##NewKey", "Key", s_newKey, sizeof(s_newKey));
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-60.0f);
-            ImGui::InputTextWithHint("##NewValue", "Value", s_newValue, sizeof(s_newValue));
-            ImGui::SameLine();
-            if (ImGui::Button("Add", ImVec2(50, 0))) {
-                if (strlen(s_newKey) > 0) {
-                    UndoStack::Instance().PushSnapshot("Add Custom KV");
-                    e.m_customProperties[s_newKey] = s_newValue;
-                    s_newKey[0] = '\0'; s_newValue[0] = '\0';
-                }
-            }
-        }        
+        }    
     } 
     else if (*pSelBrush >= 0 && *pSelBrush < (int)g_brushes.size()) {
         CBrush& b = g_brushes[*pSelBrush];

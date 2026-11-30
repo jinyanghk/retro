@@ -28,6 +28,17 @@ pacman -S   mingw-w64-ucrt-x86_64-toolchain \
             mingw-w64-ucrt-x86_64-assimp
 ```
 
+#### imgui and ImGuizmo
+
+`imgui` and `ImGuizmo` need to be sibling to `retro` folder
+
+```sh
+git clone https://github.com/CedricGuillemet/ImGuizmo
+git clone https://github.com/ocornut/imgui
+cd imgui
+git checkout docking
+```
+
 #### use cmake + ninja
 
 ```sh
@@ -58,6 +69,17 @@ sudo apt install nlohmann-json3-dev \
 #### Jolt Physics
 
 on linux, jolt physics must be build from source
+
+#### imgui and ImGuizmo
+
+`imgui` and `ImGuizmo` need to be sibling to `retro` folder
+
+```sh
+git clone https://github.com/CedricGuillemet/ImGuizmo
+git clone https://github.com/ocornut/imgui
+cd imgui
+git checkout docking
+```
 
 ```sh
 git clone https://github.com/jrouwe/JoltPhysics.git

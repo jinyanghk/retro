@@ -25,7 +25,6 @@ struct EntityConnection {
 struct EntitySpawnData {
     const MapData::EntityKV* record = nullptr;
     nlohmann::json properties = nlohmann::json::object();
-    nlohmann::json customs = nlohmann::json::object();
 
     std::string GetString(const std::string& key, const std::string& def = "") const;
     float GetFloat(const std::string& key, float def = 0.0f) const;

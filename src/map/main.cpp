@@ -29,12 +29,6 @@ int main(int argc, char** argv) {
     MapData map;
     if (!ParseJson(inPath.c_str(), map)) return 1;
 
-    // 各类实体收集
-    std::vector<float> triggerBounds, physboxBounds, doorBounds, zombieSpawns, barrelSpawns;
-    std::vector<std::string> triggerTargets, doorNames;
-    CollectEntities(map, triggerBounds, triggerTargets, physboxBounds,
-                    doorBounds, doorNames, zombieSpawns, barrelSpawns);
-
     // 构建渲染 / 碰撞网格
     MeshBuffers renderMesh, collisionMesh;
     BuildBrushMeshes(map.brushes, renderMesh, collisionMesh);
@@ -64,11 +58,8 @@ int main(int argc, char** argv) {
 
     // 👈 打包时传入 nodeRecs 和 nodeLinks
     if (!PackLumps(map, renderMesh, collisionMesh,
-                   triggerBounds, triggerTargets,
-                   physboxBounds, doorBounds, doorNames,
-                   zombieSpawns, barrelSpawns,
                    navGrid, 
-                   nodeRecs, nodeLinks, // 👈 新增
+                   nodeRecs, nodeLinks,
                    outPath.c_str()))
         return 1;
     return 0;

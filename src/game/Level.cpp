@@ -131,7 +131,14 @@ void InitLevel(const MapData& mapData, PlayerState& outPlayer) {
 
     g_world.LoadFromMap(mapData);
 
-    outPlayer.pos = glm::make_vec3(mapData.spawnPos) + glm::vec3(0.0f, 36.0f, 0.0f);
+    // 👈 从 World 获取刚刚解析好的出生点
+    glm::vec3 spawnPos = g_world.GetPlayerStartPos();
+    glm::vec3 spawnAngles = g_world.GetPlayerStartAngles();
+    
+    outPlayer.pos = spawnPos + glm::vec3(0.0f, 36.0f, 0.0f);
+    outPlayer.camYaw = spawnAngles.y; 
+    outPlayer.camPitch = 0.0f;
+    
     outPlayer.camYaw = 0.0f;
     outPlayer.camPitch = 0.0f;
     outPlayer.vel = glm::vec3(0.0f);

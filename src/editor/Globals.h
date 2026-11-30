@@ -67,6 +67,7 @@ extern bool g_bRenderTexture;
 // 全局开关
 extern bool g_bShowBrushes;
 extern bool g_bShowEntities;
+extern bool g_bShowGraph;
 
 extern std::vector<BrushGroup> g_brushGroups;
 extern std::vector<uint8_t> g_brushVisible;

@@ -36,23 +36,33 @@ void World::LoadFromMap(const MapData& mapData) {
         if (rec.classname == "light" || 
             rec.classname == "light_spot" || 
             rec.classname == "light_environment" ||
-            rec.classname == "info_node" ||
-            rec.classname == "info_player_start") {
+            rec.classname == "info_node") {
             continue; // 直接跳过，不生成，不报警
         }
+
+        if (rec.classname == "info_player_start") {
+            m_playerPos = rec.origin;
+            continue; 
+        }        
 
         std::string factoryKey = rec.classname;
         
         if (rec.classname == "prop_physics") {
-            std::string lowerModel = rec.modelName;
-            std::transform(lowerModel.begin(), lowerModel.end(), lowerModel.begin(), ::tolower);
+            std::string lowerModel = "";
+            // 👈 极其安全的读取方式：依次检查，防止断言崩溃
+            if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
+                if (rec.kv["properties"].contains("model") && rec.kv["properties"]["model"].is_string()) {
+                    lowerModel = rec.kv["properties"]["model"].get<std::string>();
+                    std::transform(lowerModel.begin(), lowerModel.end(), lowerModel.begin(), ::tolower);
+                }
+            }
 
             if (lowerModel.find("explosive") != std::string::npos || lowerModel.find("oildrum") != std::string::npos) {
-                factoryKey = "prop_oildrum"; // 炸药桶
+                factoryKey = "prop_oildrum";
             } else if (lowerModel.find("crate") != std::string::npos) {
-                factoryKey = "prop_crate"; // 木箱
+                factoryKey = "prop_crate";
             } else {
-                factoryKey = "prop_generic"; // 其他杂物
+                factoryKey = "prop_generic";
             }
         } else if (rec.classname == "func_door") {
             factoryKey = "func_door";
@@ -72,23 +82,6 @@ void World::LoadFromMap(const MapData& mapData) {
         if (rec.kv.is_object()) {
             if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
                 spawnData.properties = rec.kv["properties"];
-            }
-            if (rec.kv.contains("customs") && rec.kv["customs"].is_object()) {
-                spawnData.customs = rec.kv["customs"];
-            }
-            if (rec.kv.contains("connections") && rec.kv["connections"].is_array()) {
-                for (const auto& c : rec.kv["connections"]) {
-                    EntityConnection conn;
-                    conn.output = c.value("output", "");
-                    conn.target = c.value("target", "");
-                    conn.input  = c.value("input", "");
-                    conn.param  = c.value("param", "");
-                    conn.delay  = c.value("delay", 0.0f);
-                    conn.once   = c.value("once", false);
-                    if (!conn.output.empty() && !conn.target.empty()) {
-                        ent->m_connections.push_back(std::move(conn));
-                    }
-                }
             }
         }
 

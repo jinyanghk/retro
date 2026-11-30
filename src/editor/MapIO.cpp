@@ -3,6 +3,7 @@
 #include "Globals.h"
 #include "Panels.h"
 #include "Log.h"
+#include "Graph.h"
 #include "FileSystem.h"
 
 #include <map> // for gcc13 + nlohmann_json
@@ -79,21 +80,6 @@ bool ExportMapJson(const std::string& path)
         for (const auto& kv : e.m_properties) props[kv.first] = kv.second;
         je["properties"] = props;
 
-        json customs = json::object();
-        for (const auto& kv : e.m_customProperties) customs[kv.first] = kv.second;
-        je["customs"] = customs;
-
-        json connections = json::array();
-        for (const auto& conn : e.m_connections) {
-            json jo;
-            jo["name"]  = conn.connectionName;
-            jo["target"]  = conn.targetName;
-            jo["input"]   = conn.inputName;
-            jo["param"]   = conn.parameter;
-            jo["delay"]   = conn.delay;
-            connections.push_back(jo);
-        }
-        je["connections"] = connections;
         entities.push_back(je);
     }
     root["entities"] = entities;
@@ -139,7 +125,12 @@ bool ExportMapJson(const std::string& path)
     }
     root["groups"] = groups;
 
-    // ================= 4. 写文件 =================
+    // ================= 4. 导出 Logic =================
+    nlohmann::json logicArray;
+    g_logicGraph.SaveToJson(logicArray);
+    root["logic"] = logicArray;
+
+    // ================= 5. 写文件 =================
     std::ofstream f(path);
     if (!f.is_open()) {
         char b[256]; snprintf(b, sizeof(b), "[MAP] FAILED to open %s", path.c_str()); LogAdd(b);
@@ -284,23 +275,6 @@ bool ImportMapJson(const std::string& path)
                 for (auto it = je["properties"].begin(); it != je["properties"].end(); ++it)
                     e.m_properties[it.key()] = it.value().get<std::string>();
             }
-
-            if (je.contains("customs") && je["customs"].is_object()) {
-                for (auto it = je["customs"].begin(); it != je["customs"].end(); ++it)
-                    e.m_customProperties[it.key()] = it.value().get<std::string>();
-            }
-
-            if (je.contains("connections") && je["connections"].is_array()) {
-                for (const auto& jo : je["connections"]) {
-                    EntityConnection conn;
-                    conn.connectionName = jo.value("name", "");
-                    conn.targetName = jo.value("target", "");
-                    conn.inputName  = jo.value("input", "");
-                    conn.parameter  = jo.value("param", "");
-                    conn.delay      = jo.value("delay", 0.0f);
-                    e.m_connections.push_back(conn);
-                }
-            }
             
             if (!je.contains("bbox_mins")) UpdateEntityBBox(e);
             g_entities.push_back(e);
@@ -330,6 +304,11 @@ bool ImportMapJson(const std::string& path)
             }
             g_brushGroups.push_back(grp);
         }
+    }
+
+    // ================= 导入 logic =================
+    if (root.contains("logic") && root["logic"].is_array()) {
+        g_logicGraph.LoadFromJson(root["logic"]);
     }
 
     // 确保可见性数组和物体数量一致

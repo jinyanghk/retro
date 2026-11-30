@@ -291,7 +291,7 @@ def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
 
 
 def export_to_json(bsp, out_path):
-    out = {'brushes': [], 'entities': [], 'format': 'retro_map_v2', 'nav_nodes': [], 'nav_links': []}
+    out = {'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
 
     world_model = bsp['models'][0]
     first_face = world_model['firstface']
@@ -426,8 +426,11 @@ def export_to_json(bsp, out_path):
             primary_spawn_added = True
 
         y_lift = 8.0 if cn == 'info_node' else 0.0
-        props = {k: v for k, v in kv.items()
-                 if k in ('targetname', 'target', 'speed', 'lip', '_light', '_distance', 'spawnflags', 'nodeid', 'model')}
+        # 👈 黑名单：过滤掉引擎不需要单独存储的底层坐标/几何/类名
+        blacklist = {'origin', 'angles', 'classname', 'bbox_mins', 'bbox_maxs'}
+        
+        # 其他所有属性全部保留（包括 targetname, speed, _light 等等）
+        props = {k: v for k, v in kv.items() if k.lower() not in blacklist}
 
         out['entities'].append({
             'id': int(kv.get('hammerid', idx + 1)),
@@ -437,8 +440,6 @@ def export_to_json(bsp, out_path):
             'bbox_mins': bbox_mins,
             'bbox_maxs': bbox_maxs,
             'properties': props,
-            'customs': {},
-            'connections': [],
         })
 
     for lk in node_links_raw:

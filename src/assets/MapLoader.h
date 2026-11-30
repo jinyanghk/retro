@@ -29,35 +29,6 @@ struct ASSET_API MapData {
         return { collisionVerts.data(), collisionIndices.data(), cnv, cni };
     }
 
-    // 出生点
-    float spawnPos[3] = { 0, 128, -400 };
-    float spawnAngles[3] = { 0, 0, 0 };
-
-    // Triggers
-    std::vector<glm::vec3> triggerMins, triggerMaxs;
-    std::vector<std::string> triggerTargets;
-
-    // Physbox
-    std::vector<glm::vec3> physboxMins, physboxMaxs;
-
-    // Doors
-    struct DoorInfo {
-        glm::vec3 mins, maxs;
-        glm::vec3 openDir;
-        float openDist = 128.0f;
-        float speed = 100.0f;
-        float waitTime = 4.0f;
-        float openAmount = 0.0f;
-        bool isOpening = false;
-        float waitTimer = 0.0f;
-        std::string targetname;
-    };
-    std::vector<DoorInfo> doors;
-
-    // 敌人与桶
-    std::vector<glm::vec3> zombieSpawns;
-    std::vector<glm::vec3> barrelSpawns;
-
     // v3: 实体 KV 透传
     struct EntityKV {
         std::string classname;
@@ -65,8 +36,7 @@ struct ASSET_API MapData {
         glm::vec3   angles{0};
         glm::vec3   bboxMins{-32};
         glm::vec3   bboxMaxs{ 32};
-        nlohmann::json kv = nlohmann::json::object(); // properties + __connections + __customs
-        std::string modelName;
+        nlohmann::json kv = nlohmann::json::object(); // properties
     };
     std::vector<EntityKV> entities;
 
@@ -92,6 +62,15 @@ struct ASSET_API MapData {
     std::vector<MaterialGroup> materialGroups;    
 
     std::string skyName = "sky_wasteland02"; // 👈 新增
+
+    struct LogicNode {
+        std::string eventName;
+        std::string targetName;
+        std::string inputName;
+        float delay = 0.0f;
+        int repeatCount = -1;
+    };
+    std::vector<LogicNode> logicNodes;
 };
 
 ASSET_API bool LoadMap(const char* filename, MapData& outData);

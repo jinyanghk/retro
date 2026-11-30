@@ -44,12 +44,20 @@ void DrawMenuBar()
                 UndoStack::Instance().Redo();
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Graph")) {
+            ImGui::MenuItem("Show Graph Panel", nullptr, &g_bShowGraph);
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Lighting")) {
+
+            ImGui::EndMenu();
+        }        
         if (ImGui::BeginMenu("Material")) {
             ImGui::MenuItem("Render Textures", nullptr, &g_bRenderTexture);
             
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Nav")) {
+        if (ImGui::BeginMenu("Navigation")) {
             ImGui::MenuItem("Show Nav Nodes", nullptr, &g_bShowNav);
             if (ImGui::MenuItem("Check Nav Collisions")) {
                 CheckNavCollisions();
