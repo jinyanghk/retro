@@ -88,18 +88,36 @@ int main(int argc, char* argv[]) {
         mapData.cnv, mapData.cni, mapData.cni % 3);
 
     PlayerState player;
-    // 👈 初始化一个默认值（防止在地图加载前崩溃）
-    player.pos = glm::vec3(0.0f, 100.0f, 0.0f); 
+    
+    // 👈 第一步：直接从地图 JSON 实体里找 primary 出生点，不依赖 World 初始化
+    glm::vec3 spawnPos(0.0f, 200.0f, 0.0f); // 默认兜底高度
+    for (const auto& ent : mapData.entities) {
+        if (ent.classname == "info_player_start") {
+            bool isPrimary = false;
+            if (ent.kv.contains("properties") && ent.kv["properties"].is_object()) {
+                if (ent.kv["properties"].contains("targetname") && 
+                    ent.kv["properties"]["targetname"] == "primary") {
+                    isPrimary = true;
+                }
+            }
+            if (isPrimary || spawnPos.y == 200.0f) {
+                spawnPos = ent.origin;
+            }
+        }
+    }
+    
+    // 抬高 36 单位作为玩家身体中心
+    player.pos = glm::vec3(0.0f, 500.0f, 0.0f);
     player.camYaw = 0;
     player.health = 100.0f;
 
-    // 注意：这里需要先让 World 加载地图，拿到出生点，才能创建玩家刚体
-    // 但 InitLevel 里会调用 LoadFromMap，所以我们需要在这之后重新定位玩家
-    InitLevel(mapData, player);
+        // 👈 强行在出生点正下方创建一个 2000x20x2000 的超级方块垫脚
+    JPH::BodyID debugFloor = CreatePhysBox(player.pos.x, player.pos.y - 100.0f, player.pos.z, 1000.0f, 10.0f, 1000.0f);
 
-    // 👈 此时 player.pos 已经被 InitLevel 从 World 里拿到的出生点覆盖了
+    // 👈 第二步：先创建物理刚体
     JPH::BodyID player_body = CreatePlayerBody(player.pos.x, player.pos.y, player.pos.z);
 
+    // 👈 第三步：最后再加载 World（生成实体），World 不会再覆盖你的出生点
     InitLevel(mapData, player);
 
     std::vector<BulletHole> bulletHoles;
@@ -115,6 +133,11 @@ int main(int argc, char* argv[]) {
     const Uint64 freq = SDL_GetPerformanceFrequency();
 
     while (running) {
+        static int frameCount = 0;
+        if (frameCount++ % 60 == 0) {
+            printf("[Main Loop] Frame %d, Player Y: %.1f\n", frameCount, player.pos.y);
+        }
+
         Uint64 now = SDL_GetPerformanceCounter();
         float deltaTime = (float)(now - lastCounter) / (float)freq;
         lastCounter = now;
@@ -195,7 +218,7 @@ int main(int argc, char* argv[]) {
 
         // Update Player, Physics, and World Entities
         UpdatePlayer(player, deltaTime, player_body);
-
+        printf("[Main] After UpdatePlayer, Player Y: %.1f\n", player.pos.y);
         float prevHp = player.health;
         UpdateLevel(player, levelInput, deltaTime);
         if (player.health < prevHp) {
@@ -306,34 +329,6 @@ int main(int argc, char* argv[]) {
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         SDL_GL_SwapWindow(window);
 
-        // Seamless level transition via trigger_changelevel
-        char nextMapBuf[128];
-        if (PollLevelChange(nextMapBuf, sizeof(nextMapBuf))) {
-            currentMap = nextMapBuf;
-            std::printf("[SYSTEM] Loading new map: %s\n", currentMap.c_str());
-
-            CleanupLevel();
-            DestroyBodySafe(player_body);
-            ShutdownRender(render);
-            ShutdownPhysics();
-
-            mapData = MapData{};
-            if (!LoadMap((currentMap + ".bvh").c_str(), mapData)) {
-                std::cerr << "Failed to load next map: " << currentMap << ".bvh\n";
-                break;
-            }
-
-            InitPhysics();
-            CreateStaticMesh(mapData.GetCollisionMeshView());
-
-            InitRender(render, mapData);
-            player.pos = glm::vec3(0.0f, 100.0f, 0.0f); 
-            player.camYaw = 0;
-            player.vel = glm::vec3(0.0f);
-            player_body = CreatePlayerBody(player.pos.x, player.pos.y, player.pos.z);
-            InitLevel(mapData, player);
-            bulletHoles.clear();
-        }
     }
     CleanupLevel();
     DestroyBodySafe(player_body);

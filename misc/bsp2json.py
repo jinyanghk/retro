@@ -384,17 +384,13 @@ def export_to_json(bsp, out_path):
     raw_ents = parse_entities_text(bsp['ent_text'])
     nodeid_to_idx = {}
     node_links_raw = []
-    primary_spawn_added = False
 
     for idx, kv in enumerate(raw_ents):
         cn = kv.get('classname', '')
+        
+        # 👈 除了 info_node_link 需要单独处理（因为要建连线），其他所有实体一律全抓！
         if cn == 'info_node_link':
             node_links_raw.append(kv)
-            continue
-
-        if cn not in ('info_player_start', 'info_node', 'npc_zombie', 'func_door',
-                      'trigger_multiple', 'trigger_once', 'light', 'light_spot',
-                      'prop_physics', 'func_physbox', 'light_environment'):
             continue
 
         o_parts = [float(x) for x in kv.get('origin', '0 0 0').split()]
@@ -414,20 +410,17 @@ def export_to_json(bsp, out_path):
                 bbox_mins = [mn[0] - origin[0], mn[2] - origin[2], -(mx[1] - origin[1])]
                 bbox_maxs = [mx[0] - origin[0], mx[2] - origin[2], -(mn[1] - origin[1])]
 
+        # 处理导路节点
         if cn == 'info_node':
             node_idx = len(out['nav_nodes'])
             if 'nodeid' in kv:
                 nodeid_to_idx[kv['nodeid']] = node_idx
             out['nav_nodes'].append(conv_pt(origin[0], origin[1], origin[2] + 8.0))
 
-        if cn == 'info_player_start':
-            if kv.get('targetname', '') != 'primary' and primary_spawn_added:
-                continue
-            primary_spawn_added = True
-
         y_lift = 8.0 if cn == 'info_node' else 0.0
-        # 👈 黑名单：过滤掉引擎不需要单独存储的底层坐标/几何/类名
-        blacklist = {'origin', 'angles', 'classname', 'bbox_mins', 'bbox_maxs'}
+        
+        # 👈 黑名单：只踢掉二进制定长结构里已经有的字段
+        blacklist = {'origin', 'angles', 'classname', 'bbox_mins', 'bbox_maxs', 'hammerid'}
         
         # 其他所有属性全部保留（包括 targetname, speed, _light 等等）
         props = {k: v for k, v in kv.items() if k.lower() not in blacklist}
@@ -436,7 +429,7 @@ def export_to_json(bsp, out_path):
             'id': int(kv.get('hammerid', idx + 1)),
             'classname': cn,
             'origin': conv_pt(origin[0], origin[1], origin[2] + y_lift),
-            'angles': [0.0, 0.0, 0.0],
+            'angles': [0.0, 0.0, 0.0],  # 注意：如果你需要角度，这里要解析 kv.get('angles')
             'bbox_mins': bbox_mins,
             'bbox_maxs': bbox_maxs,
             'properties': props,

@@ -117,4 +117,5 @@ private:
 
     glm::vec3 m_playerStartPos{0.0f};
     glm::vec3 m_playerStartAngles{0.0f};
+    bool m_hasPlayerStart = false; // 👈 加上这一行
 };
