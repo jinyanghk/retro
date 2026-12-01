@@ -70,7 +70,7 @@ PhysicsRayHit RaycastWorld(const glm::vec3& origin, const glm::vec3& dir, float 
         out.bodyId = result.mBodyID;
 
         // 👈 强制打印一下，看看射线到底打到了谁！
-        printf("[Raycast] Hit body ID: %u at dist: %.1f\n", result.mBodyID.GetIndex(), out.distance);
+        //printf("[Raycast] Hit body ID: %u at dist: %.1f\n", result.mBodyID.GetIndex(), out.distance);
 
         JPH::BodyLockRead lock(g_physics->GetBodyLockInterface(), result.mBodyID);
         if (lock.Succeeded()) {

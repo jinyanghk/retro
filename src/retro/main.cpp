@@ -133,11 +133,6 @@ int main(int argc, char* argv[]) {
     const Uint64 freq = SDL_GetPerformanceFrequency();
 
     while (running) {
-        static int frameCount = 0;
-        if (frameCount++ % 60 == 0) {
-            printf("[Main Loop] Frame %d, Player Y: %.1f\n", frameCount, player.pos.y);
-        }
-
         Uint64 now = SDL_GetPerformanceCounter();
         float deltaTime = (float)(now - lastCounter) / (float)freq;
         lastCounter = now;
@@ -218,7 +213,7 @@ int main(int argc, char* argv[]) {
 
         // Update Player, Physics, and World Entities
         UpdatePlayer(player, deltaTime, player_body);
-        printf("[Main] After UpdatePlayer, Player Y: %.1f\n", player.pos.y);
+        //printf("[Main] After UpdatePlayer, Player Y: %.1f\n", player.pos.y);
         float prevHp = player.health;
         UpdateLevel(player, levelInput, deltaTime);
         if (player.health < prevHp) {

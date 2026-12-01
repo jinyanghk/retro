@@ -30,7 +30,7 @@ void UpdatePlayer(PlayerState& p, float dt, JPH::BodyID player_body) {
     } else {
         float checkDist = dy + p.halfHeight;
         float dist = TraceWorldDist(p.pos, glm::vec3(0.0f, 1.0f, 0.0f), checkDist, player_body);
-        printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
+        //printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
         if (dist < checkDist) {
             p.pos.y += std::max(0.0f, dist - p.halfHeight);
             p.vel.y = 0.0f;
@@ -46,7 +46,7 @@ void UpdatePlayer(PlayerState& p, float dt, JPH::BodyID player_body) {
         glm::vec3 dirX(dx > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f);
         float checkDist = std::abs(dx) + p.radius;
         float dist = TraceWorldDist(p.pos, dirX, checkDist, player_body);
-        printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
+        //printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
         if (dist < checkDist) {
             p.pos.x += dirX.x * std::max(0.0f, dist - p.radius);
             p.vel.x = 0.0f;
@@ -61,7 +61,7 @@ void UpdatePlayer(PlayerState& p, float dt, JPH::BodyID player_body) {
         glm::vec3 dirZ(0.0f, 0.0f, dz > 0.0f ? 1.0f : -1.0f);
         float checkDist = std::abs(dz) + p.radius;
         float dist = TraceWorldDist(p.pos, dirZ, checkDist, player_body);
-        printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
+        //printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
         if (dist < checkDist) {
             p.pos.z += dirZ.z * std::max(0.0f, dist - p.radius);
             p.vel.z = 0.0f;

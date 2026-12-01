@@ -93207,6 +93207,14 @@
         "choices": []
       },
       {
+        "name": "fogColor_HDR",
+        "type": "color255",
+        "desc": "Fog Color",
+        "default": "0 0 0",
+        "long": "",
+        "choices": []
+      },
+      {
         "name": "fogStart",
         "type": "float",
         "desc": "Fog Start",
@@ -93229,6 +93237,40 @@
         "default": "1",
         "long": "The maximum fog density. 0=no fog, 1=full fog.",
         "choices": []
+      },
+      {
+        "name": "fogRadial",
+        "type": "choices",
+        "desc": "Use Radial Fog?",
+        "default": "0",
+        "long": "",
+        "choices": [
+          {
+            "value": "0",
+            "caption": "No"
+          },
+          {
+            "value": "1",
+            "caption": "Yes"
+          }
+        ]
+      },
+      {
+        "name": "UseHDCamera",
+        "type": "choices",
+        "desc": "Use HD Camera?",
+        "default": "0",
+        "long": "",
+        "choices": [
+          {
+            "value": "0",
+            "caption": "No"
+          },
+          {
+            "value": "1",
+            "caption": "Yes"
+          }
+        ]
       }
     ]
   },
