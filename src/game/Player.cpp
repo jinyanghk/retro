@@ -5,7 +5,8 @@
 
 static float TraceWorldDist(const glm::vec3& origin, const glm::vec3& dir, float maxDist, JPH::BodyID ignoreBody) {
     PhysicsRayHit hit = RaycastWorld(origin, dir, maxDist, ignoreBody);
-    return hit.hit ? hit.distance : maxDist;
+    // 👈 如果没打中，返回一个负数（比如 -1.0f），而不是 maxDist！
+    return hit.hit ? hit.distance : -1.0f;
 }
 
 void UpdatePlayer(PlayerState& p, float dt, JPH::BodyID player_body) {
@@ -16,7 +17,9 @@ void UpdatePlayer(PlayerState& p, float dt, JPH::BodyID player_body) {
     if (dy <= 0.0f) {
         float checkDist = -dy + p.halfHeight + 2.0f;
         float dist = TraceWorldDist(p.pos, glm::vec3(0.0f, -1.0f, 0.0f), checkDist, player_body);
-        if (dist < checkDist) {
+        
+        // 👈 核心修复：只有 dist > 0（打中了）且 dist < checkDist，才算是落地
+        if (dist > 0.0f && dist < checkDist) {
             p.pos.y -= (dist - p.halfHeight);
             p.vel.y = 0.0f;
             p.isGrounded = true;
@@ -27,6 +30,7 @@ void UpdatePlayer(PlayerState& p, float dt, JPH::BodyID player_body) {
     } else {
         float checkDist = dy + p.halfHeight;
         float dist = TraceWorldDist(p.pos, glm::vec3(0.0f, 1.0f, 0.0f), checkDist, player_body);
+        //printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
         if (dist < checkDist) {
             p.pos.y += std::max(0.0f, dist - p.halfHeight);
             p.vel.y = 0.0f;
@@ -42,6 +46,7 @@ void UpdatePlayer(PlayerState& p, float dt, JPH::BodyID player_body) {
         glm::vec3 dirX(dx > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f);
         float checkDist = std::abs(dx) + p.radius;
         float dist = TraceWorldDist(p.pos, dirX, checkDist, player_body);
+        //printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
         if (dist < checkDist) {
             p.pos.x += dirX.x * std::max(0.0f, dist - p.radius);
             p.vel.x = 0.0f;
@@ -56,6 +61,7 @@ void UpdatePlayer(PlayerState& p, float dt, JPH::BodyID player_body) {
         glm::vec3 dirZ(0.0f, 0.0f, dz > 0.0f ? 1.0f : -1.0f);
         float checkDist = std::abs(dz) + p.radius;
         float dist = TraceWorldDist(p.pos, dirZ, checkDist, player_body);
+        //printf("[Player] Dist: %f, checkDist: %f\n", dist, checkDist);
         if (dist < checkDist) {
             p.pos.z += dirZ.z * std::max(0.0f, dist - p.radius);
             p.vel.z = 0.0f;

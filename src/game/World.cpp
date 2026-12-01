@@ -41,9 +41,25 @@ void World::LoadFromMap(const MapData& mapData) {
         }
 
         if (rec.classname == "info_player_start") {
-            m_playerPos = rec.origin;
-            continue; 
-        }        
+            // 默认不是主出生点
+            bool isPrimary = false;
+            
+            // 安全地从 properties 里读取 targetname
+            if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
+                if (rec.kv["properties"].contains("targetname")) {
+                    std::string tname = rec.kv["properties"]["targetname"].get<std::string>();
+                    if (tname == "primary") isPrimary = true;
+                }
+            }
+
+            // 如果还没找到出生点，或者这个是 primary，就覆盖
+            if (!m_hasPlayerStart || isPrimary) {
+                m_playerStartPos = rec.origin;
+                m_playerStartAngles = rec.angles;
+                m_hasPlayerStart = true;
+            }
+            continue;
+        }      
 
         std::string factoryKey = rec.classname;
         

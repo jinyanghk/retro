@@ -7,7 +7,6 @@
 @mapsize(-16384, 16384)
 
 
-
 //-------------------------------------------------------------------------
 //
 // Base Classes
@@ -50,10 +49,7 @@
 
 @BaseClass = BasePlat
 [
-
-
-	input Toggle(void) : "Toggles the platform's state."
-
+ 	input Toggle(void) : "Toggles the platform's state."
 	input GoUp(void) : "Tells the platform to go up."
 	input GoDown(void) : "Tells the platform to go down."
 ]
@@ -61,7 +57,7 @@
 @BaseClass = Targetname 
 [ 
 	targetname(target_source) : "Name" : : "The name that other entities refer to this entity by."
-
+	
 	// Inputs
 	input Kill(void) : "Removes this entity from the world."
 	input KillHierarchy(void) : "Removes this entity and all its children from the world."
@@ -176,7 +172,6 @@
 ]
 
 
-
 // Inherit from this to get the ability to only include an object in a range of dx levels.
 // NOTE!!: MAKE SURE THAT YOU DON'T USE THIS WITH ANYTHING THAT WILL BREAK SAVE-GAMES SWITCHING
 // BETWEEN DXLEVELS!!!!
@@ -229,7 +224,7 @@
 		1 : "On"
 		2 : "Dead"
 	]
-
+	
 	counter(integer) : "Counter" : 0 : "An integer counter value associated with this global."
 
 	spawnflags(flags) =
@@ -278,7 +273,7 @@
 		2 : "Full Gibs on All Platforms"
 		3 : "Reduced gibs"
 	]
-
+	
 	BreakModelMessage(string) : "Break Model Message" : "" : "If set, will use this break model message instead of the normal break behavior."
 
 	// Inputs
@@ -467,7 +462,7 @@
 	]
 
 	enemyfilter(target_destination) : "Enemy Filter" : "" : "Filter by which to filter potential enemies"
-
+	
 	ignoreunseenenemies(choices) : "Ignore unseen enemies" : 0 : "Prefer visible enemies, regardless of distance or relationship priority" = 
 	[
 		0 : "No"
@@ -555,7 +550,7 @@
 	MaxNPCCount(integer) : "Num. of NPCs" : 1 : "Number of NPCs that will spawn before this spawner is exhausted."
 	SpawnFrequency(string) : "Frequency" : "5" : "How often (in seconds) a new NPC will be spawned. If set to -1, a new NPC will be made when the last NPC dies."
 	MaxLiveChildren(integer) : "Max Live NPCs" : 5 : "Maximum number of live children allowed at any one time (new ones will not be made until one dies). If set to -1, no limit is applied."
-
+	
 	// Outputs
 	output OnSpawnNPC(string) : "Fired when an NPC is spawned. The activator is the NPC, and the string is the name of the NPC." 
 	output OnAllSpawned(void) : "Fired when the spawned is exhausted (all children have been spawned)."
@@ -687,7 +682,7 @@
 	[
 		65536: "Allow jump up" : 0
 	]
-
+	
 	hinttype(choices) : "Hint" : 0 = 
 	[
 		  0 : "None"
@@ -732,7 +727,7 @@
 		1001: "HL1 World: Blinking Light"
 		1002: "HL1 World: Human Blood"
 		1003: "HL1 World: Alien Blood"
-
+	
 //		1100: "CS Hostage: Escape Point"
 	]
 
@@ -756,8 +751,7 @@
 
 	Group(string) : "Hint Group" : "" : "If specified, gives the hint a specific group name.  Useful for hint nodes that need to be logically grouped together. NPCs may also refuse to use hint nodes that don't match their hint group."
 
-
-   TargetNode(node_dest) : "Target node" : -1 : "The node ID of an associated target node, if any."
+    TargetNode(node_dest) : "Target node" : -1 : "The node ID of an associated target node, if any."
 
 	IgnoreFacing(choices) : "Ignore Facing" : 2 : "Don't pay attention to the facing of the node. May not apply to a given hint type." =
 	[
@@ -852,7 +846,6 @@
 		1 : "Yes"
 	]
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -1048,7 +1041,7 @@
 	"An entity to control & draw a sun effect in the sky."
 [
 	target(target_destination) : "Viewer entity" : : "Name of an entity used to determine where the sun is in the skybox. The sun should be lined up on a line from this entity to the env_sun entity."
-
+	
 	use_angles(choices) : "UseAngles" : 0 : "The old way to orient env_sun is to point it at a target. The new way is to specify the angles. If you use the new way, set this property to YES." = 
 	[
 		0 : "No"
@@ -1059,10 +1052,10 @@
 
 	rendercolor(color255) : "Sun Color (R G B)" : "100 80 80"
 	overlaycolor(color255) : "Overlay Color (R G B)" : "0 0 0" : "A value of 0 0 0 will act the old way."
-
+	
 	size(integer) : "Size" : 16
 	overlaysize(integer) : "Overlay Size" : -1 : "A value of -1 means the overlay will act the old way."
-
+	
 	material(sprite) : "Material Name" : "sprites/light_glow02_add_noz" : "Material of the inner glow."
 	overlaymaterial(sprite) : "Overlay Material Name" : "sprites/light_glow02_add_noz" : "Material of the overlay glow."
 
@@ -1085,7 +1078,7 @@
 		0 : "No"
 		1 : "Yes"
 	]
-
+	
 	// Inputs
 	input SetMaxRagdollCount(integer) : "Set the Max Ragdoll Count."
 	input SetMaxRagdollCountDX8(integer) : "Set the Max Ragdoll Count on DX8 hardware."
@@ -1100,7 +1093,7 @@
 		0 : "No"
 		1 : "Yes"
 	]
-
+	
 	input SetMaxPieces(integer)	: "Set the max gib count."
 	input SetMaxPiecesDX8(integer)	: "Set the max gib count under DX8."
 ]
@@ -1149,11 +1142,11 @@
 	SmokeMaterial(string) : "Particle material" : "particle/SmokeStack.vmt" : "Material of the smoke particles emitted by this stack."
 	twist(integer) : "Twist" : 0 : "The amount, in degrees per second, that the smoke particles twist around the origin."
 	roll(float)			: "Roll Speed": 0 : "Amount of roll in degrees per second."
-
+	
 	rendercolor(color255) : "Base Color (R G B)" : "255 255 255"
 
 	renderamt(integer) : "Translucency" : 255
-
+	
 	// Inputs
 	input TurnOn(void) : "Turn on the smokestack."
 	input TurnOff(void) : "Turn off the smokestack."
@@ -1177,7 +1170,7 @@
 	holdtime(string) : "Hold Fade (seconds)" : "0" : "The time to hold the faded in/out state."
 	renderamt(integer) : "Fade Alpha" : 255 : "Alpha of the fade, where 0 = fully transparent and 255 = fully opaque." 
 	rendercolor(color255) : "Fade Color (R G B)" : "0 0 0"
-
+	
 	// Inputs
 	input Fade(void) : "Start the screen fade."
 
@@ -1206,7 +1199,7 @@
 		79 : "Foliage"
 		78 : "Sand"
 	]
-
+	
 	// Inputs
 	input Enable(void) : "Start watching the player's surface."
 	input Disable(void) : "Stop watching the player's surface."
@@ -1286,7 +1279,7 @@
 	TranslucencyLimit(string) : "Translucency limit"  : "0.2" : "This value limits the translucency of the bmodel and prevents it from becoming invisible when the viewer is right on top of it."
 	BackgroundBModel(string) : "Foreground bmodel"   : "" : "(Optional) brush model that is drawn after the fading brush model. This model should have alpha in its textures so you can see through it."
 	PortalVersion(integer)	readonly	: "Portal Version"      : 1  : "(Don't change). Differentiates between shipping HL2 maps and maps using new engine features."
-
+	
 	// Inputs
 	input SetFadeStartDistance(integer) : "Set fade start distance."
 	input SetFadeEndDistance(integer) : "Set fade end distance."
@@ -1336,7 +1329,7 @@
 		0 : "No"
 		1 : "Yes"
 	]	
-
+	
 	input Alpha(integer) : "Sets the brush's alpha value."
 	input SetExcluded( string ) : "Change the NPC class excluded from collisions"
 	input SetInvert( integer ) : "Set the state of invversion for NPC class exclusion (0 or 1)"
@@ -1473,7 +1466,6 @@
 	LightningEnd(target_destination) : "Ending Entity" : "" : "Entity that the beam ends at."
 	decalname(string) : "Decal Name" : "Bigshot" : "Decal to be applied at the end of the beam"
 	HDRColorScale(float) : "HDR color scale." : "1.0" : "float value to multiply sprite color by when running in HDR mode."
-
 
 
 	spawnflags(flags) = 
@@ -1693,7 +1685,7 @@
 
 	// Inputs
 	input Explode(void) : "Trigger the explosion."
-
+	
 	// Outputs
 	output OnPushedPlayer(void) : "Fires when the player is pushed by the explosion."
 ]
@@ -1717,7 +1709,6 @@
 	// Inputs
 	input Impact(void) : "Trigger the impact"
 ]
-
 
 
 //  This has been disabled until it can be reimplemented, destroyed, or renamed - jdw
@@ -1826,7 +1817,7 @@
 [
 	target(target_destination) : "Entity to ignite" : : "Name of the entity to catch on fire."
 	lifetime(float) : "Lifetime in seconds" : 10 : "Duration of flames."
-
+	
 	// Inputs
 	input Ignite(void) : "Ignite the target entity."
 ]
@@ -1886,9 +1877,9 @@
 	]
 
 	foglerptime(float) : "Interpolate time" : "0"
-
+	
 	farz(string) : "Far Z Clip Plane" : "-1"
-
+	
 	spawnflags(flags) =
 	[
 		1 : "Master (Has priority if multiple env_fog_controllers exist)" : 0
@@ -1925,7 +1916,7 @@
 	JetLength(integer) : "Length of steam jet" : 80 : "The length of the jet determines the lifetime of each particle."
 	renderamt(integer) : "Translucency" : 255
 	rollspeed(float) : "How fast does the particles spin" : 8
-
+	
 	// Inputs
 	input TurnOn(void) : "Turns the steam jet on."
 	input TurnOff(void) : "Turns the steam jet off."
@@ -1988,10 +1979,10 @@
 		2 : "Large  Radius"
 		3 : "Play Everywhere"
 	]
-
+	
 	// Inputs
 	input ShowMessage(void) : "Shows the message and plays the sound."
-
+	
 	// Outputs
 	output OnShowMessage(void) : "Fired when the message is activated."
 ]
@@ -2099,7 +2090,7 @@
 	]
 
 	gibgravityscale(float) : "Gib gravity scale" : "1" : "ONLY WORKS FOR POINT GIBS. This field allows you to scale gravity so that gibs fall faster, slower, or not at all."
-
+	
 	massoverride(float) : "Mass override" : "0" : "EPISODIC ONLY. Specify an arbitrary mass for the gibs emitted by me."
 ]
 
@@ -2203,7 +2194,7 @@
 		256: "Silent" : 0
 		512: "Directional" : 0
 	]
-
+	
 	// Inputs
 	input StartSpark(void) : "Start the spark effect."
 	input StopSpark(void) : "Stop the spark effect."
@@ -2226,7 +2217,7 @@
 	GlowProxySize(float) : "Size of Glow Proxy Geometry." : "2.0" : "Size of the glow to be rendered for visibility testing. Must be larger than the distance from the sprite center to empty space.  So if this glow is inside geometry (like a light bulb), set this value to be bigger than the bulb's radius. Any time a sphere of this radius would be visible (poking through any nearby geometry), the glow will be rendered."
 
 	HDRColorScale(float) : "HDR color scale." : "1.0" : "float value to multiply sprite color by when running in HDR mode."
-
+	
 	// Inputs
 	input ColorRedValue(float) : "Sets the red color channel's value (0 - 255)."
 	input ColorGreenValue(float) : "Sets the green color channel's value (0 - 255)."
@@ -2238,10 +2229,7 @@
 ]
 
 @PointClass base(env_sprite, Angles) = env_sprite_oriented :
-
-
-   "A env_sprite that allows orientation."
-
+    "A env_sprite that allows orientation."
 [
 	framerate(string) : "Framerate" : "10.0" : "Rate at which the sprite should animate, if at all."
 	model(sprite) : "Sprite Name" : "sprites/glow01.spr" : "Material of the sprite to be drawn."
@@ -2255,7 +2243,7 @@
 	GlowProxySize(float) : "Size of Glow Proxy Geometry." : "2.0" : "Size of the glow to be rendered for visibility testing. Must be larger than the distance from the sprite center to empty space.  So if this glow is inside geometry (like a light bulb), set this value to be bigger than the bulb's radius. Any time a sphere of this radius would be visible (poking through any nearby geometry), the glow will be rendered."
 
 	HDRColorScale(float) : "HDR color scale." : "1.0" : "float value to multiply sprite color by when running in HDR mode."
-
+	
 	// Inputs
 	input ColorRedValue(float) : "Sets the red color channel's value (0 - 255)."
 	input ColorGreenValue(float) : "Sets the green color channel's value (0 - 255)."
@@ -2265,7 +2253,6 @@
 	input ShowSprite(void) : "Show the sprite."
 	input ToggleSprite(void) : "Toggle the sprite between hidden and shown."
 ]
-
 
 
 @PointClass base(Targetname, Angles) iconsprite("editor/env_wind.vmt") = env_wind : 
@@ -2284,7 +2271,7 @@
 	gustduration(integer) : "Gust Duration" : 5 : "How long will the wind gust for."
 
 	gustdirchange(integer) : "Max gust dir change (degrees)" : 20 : "Maximum amount that the wind's direction changes due to a gust."
-
+	
 	output OnGustStart(void) : "Fired when a wind gust begins."
 	output OnGustEnd(void) : "Fired when a wind gust ends."
 ]
@@ -2398,7 +2385,7 @@
 
 	points(integer) : "Points to add (+/-)" : 1
 	master(string) : "Master (Obsolete)" : : "Legacy support: The name of a master entity. If the master hasn't been activated, this entity will not activate."
-
+	
 	// Inputs
 	input ApplyScore(void) : "Add score to player."
 ]
@@ -2479,11 +2466,11 @@
 	spotlightwidth(integer) : "Spotlight Width" : 50 : "Width of the spotlight beam."
 	rendercolor(color255) : "Color (R G B)" : "255 255 255"
 	HDRColorScale(float) : "HDR color scale." : "1.0" : "float value to multiply sprite color by when running in HDR mode."
-
+	
 	// Inputs
 	input LightOn(void) : "Turn the spotlight on."
 	input LightOff(void) : "Turn the spotlight off"
-
+	
 	// outputs
 	output OnLightOn(void) : "Fires when light turns on."
 	output OnLightOff(void) : "Fires when light turns off."
@@ -2504,13 +2491,13 @@
 
 	beamcount_min(integer) : "Min # of Beams" : 6 : "Minimum number of tesla lightning beams to create when creating an arc."
 	beamcount_max(integer) : "Max # of Beams" : 8 : "Maximum number of tesla lightning beams to create when creating an arc."
-
+	
 	thick_min(string) : "Min Beam Width" : "4" : "Minimum width of the tesla lightning beams."
 	thick_max(string) : "Max Beam Width" : "5" : "Maximum width of the tesla lightning beams."
-
+	
 	lifetime_min(string) : "Min Time Visible" : "0.3" : "Minimum lifetime of the tesla lightning beams."
 	lifetime_max(string) : "Max Time Visible" : "0.3" : "Maximum lifetime of the tesla lightning beams."
-
+	
 	interval_min(string) : "Min Time Between Arcs":"0.5" : "Minimum time delay between random arcing."
 	interval_max(string) : "Max Time Between Arcs":"2" : "Maximum time delay between random arcing."
 
@@ -2556,7 +2543,7 @@
 		128 : "+Use Deactivates" : 1
 		256 : "Jump Deactivates" : 1
 	]
-
+	
 	FieldOfView(float) : "FieldOfView" : "-1.0" : "The amount of tolerance in the view checking when determining whether the player's input is still under control. 1.0 = straight ahead, 0.0 = +/- 90 degrees, -1.0 = all directions. If the player isn't within the tolerance, the player regains control."
 
 	// Inputs
@@ -2690,10 +2677,7 @@
 ]
 
 @PointClass size(-4 -4 -4, 4 4 4) color(0 180 0) = info_intermission : 
-
-
-   "An entity that defines an intermission spot where dead players will float until they respawn."
-
+    "An entity that defines an intermission spot where dead players will float until they respawn."
 [
 	target(target_destination) : "Entity to look at" : : "Name of entity that dead players will face while in intermission at this spot."
 ]
@@ -2731,7 +2715,7 @@
 		0 : "No"
 		1 : "Yes"
 	]
-
+	
 	cpoint1(target_destination) : "Control Point 1" : : "If set, control point 1 of the effect will be at this entity's location."
 	cpoint2(target_destination) : "Control Point 2" : : "If set, control point 2 of the effect will be at this entity's location. If control point 1 is not set, this will be ignored."
 	cpoint3(target_destination) : "Control Point 3" : : "If set, control point 3 of the effect will be at this entity's location. If control point 2 is not set, this will be ignored."
@@ -2795,7 +2779,7 @@
 	cpoint61(target_destination) : "Control Point 61" : : "If set, control point 61 of the effect will be at this entity's location. If control point 60 is not set, this will be ignored."
 	cpoint62(target_destination) : "Control Point 62" : : "If set, control point 62 of the effect will be at this entity's location. If control point 61 is not set, this will be ignored."
 	cpoint63(target_destination) : "Control Point 63" : : "If set, control point 63 of the effect will be at this entity's location. If control point 62 is not set, this will be ignored."
-
+	
 	cpoint1_parent(integer) : "Control Point 1's Parent" : 0 : "If set and nonzero, control point 1 of the effect will use this point for its parent."
 	cpoint2_parent(integer) : "Control Point 2's Parent" : 0 : "If set and nonzero, control point 2 of the effect will use this point for its parent."
 	cpoint3_parent(integer) : "Control Point 3's Parent" : 0 : "If set and nonzero, control point 3 of the effect will use this point for its parent."
@@ -2808,7 +2792,6 @@
 	input Start(void) : "Tell the particle system to start emitting."
 	input Stop(void) : "Tell the particle system to stop emitting."
 ]
-
 
 
 @PointClass base(Targetname, EnableDisable, Parentname, Angles) iconsprite("editor/info_target.vmt") sphere(radius) = phys_ragdollmagnet : 
@@ -2840,7 +2823,6 @@
 ]
 
 // This is obsolete, but used in a few hl2 maps
-
 
 
 @PointClass base(Targetname) iconsprite("editor/info_lighting.vmt")  = info_lighting_relative : 
@@ -2918,11 +2900,8 @@
 	"to turn on and off the connection. This could be used to create or destroy a connection in the nodegraph because of some event in your map " +
 	"(a bridge being created/destroyed, etc)."
 [
-
-
-   StartNode(node_dest) : "Start node ID" : : "The node ID of one end of the node connection."
-   EndNode(node_dest) : "End node ID" : : "The node ID of one end of the node connection."
-
+    StartNode(node_dest) : "Start node ID" : : "The node ID of one end of the node connection."
+    EndNode(node_dest) : "End node ID" : : "The node ID of one end of the node connection."
 	initialstate(choices) : "Initial State" : 1 =
 	[
 		0 : "Off"
@@ -2980,7 +2959,7 @@
 		0 : "No"
 		1 : "Yes"
 	]
-
+	
 	AllowUse(string) : "Allow Pass When Off" : : "Entity or class to allow passage even when node is off"
 	InvertAllow(choices) : "Invert exclusion rules" : 0 : "Allowed entity is the only entity NOT allowed when this is set to 'yes'" =
 	[
@@ -3005,7 +2984,6 @@
 	"A climb-node for AI navigation. Only usable by NPCs that can climb."
 [
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -3058,10 +3036,7 @@
 	pitch(integer) : "Pitch" : -90
 	distance(float) : "Maximum distance" : 120 : "This is the distance that light is allowed to cast, in inches."
 	spotlight_radius(float) : "Spotlight end radius" : 80 : "This is the radius of the light, in inches, at the object that it is hitting."
-
-
-   style(Choices) : "Appearance" : 0 =
-
+    style(Choices) : "Appearance" : 0 =
 	[
 		0 : "Normal"
 		10: "Fluorescent flicker"
@@ -3099,7 +3074,6 @@
 ]
 
 
-
 //-------------------------------------------------------------------------
 // Shadow control
 //-------------------------------------------------------------------------
@@ -3126,7 +3100,6 @@
 ]
 
 
-
 //-------------------------------------------------------------------------
 // Color correction control
 //-------------------------------------------------------------------------
@@ -3140,12 +3113,11 @@
 	filename(string)  : "Lookup Table Filename"			: ""	  : "This is the lookup table filename"
 	fadeInDuration(float)   : "Lookup Fade In Duration"		: "0.0"	  : "Duration of fade in on when enabled."
 	fadeOutDuration(float)   : "Lookup Fade out Duration"		: "0.0"	  : "Dration of fade out on when disabled."
-
+	
 	// Inputs
 	input SetFadeInDuration(float) : "Sets the 'fadeInDuration' variable, used to fade cc lookup usage when entity is enabled."
 	input SetFadeOutDuration(float) : "Sets the 'fadeOutDuration' variable, used to fade cc lookup usage when entity is disabled."
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -3159,7 +3131,6 @@
 	maxweight(float)    : "Maximum Weight"		  : "1.0"  : "This is the maximum weight for this lookup"
 	filename(string)    : "Lookup Table Filename" : ""     : "This is the lookup table filename"
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -3179,7 +3150,7 @@
 //		2 : "Deaccel"
 //		2 : "Accel/Deaccel (sine)"
 //	]
-
+	
 	MoveSpeed(integer) : "Speed (units per second)" : 64					// NEEDHELP
 //	NextTime(string) : "Time to get to next keyframe"
 ]
@@ -3348,11 +3319,11 @@
 		0 : "No"
 		1 : "Yes"
 	] 
-
+	
 	Width(string) : "Width (1-64)" : "2" : "Width of the rope."
 
 	TextureScale(string) : "Texture Scale" : "1" : "This changes the texture resolution. The default resolution is 4 pixels per inch. Larger values stretch the texture and smaller values scrunch it up."
-
+	
 	Collide(choices) : "Collide with world" : 0 =
 	[
 		0 : "No"
@@ -3401,7 +3372,6 @@
 		2 : "Rope"
 	]
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -3642,7 +3612,6 @@
 ]
 
 
-
 //-------------------------------------------------------------------------
 //
 // Doors
@@ -3786,7 +3755,7 @@
 		2 : "Push bar"
 		3 : "Keypad"
 	]
-
+	
 	ajarangles(angle) : "Ajar Angles (Pitch Yaw Roll)" : "0 0 0" : "If the door 'Spawn Position' is set to Ajar, these are the angles to spawn at, instead of being open or closed."
 	spawnpos(choices) : "Spawn Position" : 0 =
 	[
@@ -3795,7 +3764,7 @@
 		2 : "Open back"
 		3 : "Ajar (use Ajar Angles)"
 	]
-
+	
 	axis(axis) : "Hinge Axis"
 	distance(float) : "Rotation Distance (deg)" : 90 : "The amount, in degrees, that the door should rotate when opened."
 	speed(integer) : "Speed" : 100 : "The speed at which the door moves."
@@ -3853,7 +3822,6 @@
 	input SetRotationDistance(float) : "Set the distance (in degrees) between Open and Closed."
 	input SetSpeed(float) : "Set the speed at which the door rotates. 100 is default."
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -3973,7 +3941,6 @@
 ]
 
 
-
 // NEEDHELP
 @PointClass base( Targetname, Parentname, Angles ) size( -8 -8 -8, 8 8 8 ) = env_effectscript : 
 	"An entity that allows you to script special visual effects via a script file."
@@ -3984,7 +3951,6 @@
 	// Inputs
 	input SetSequence(string) : "Sets the script model's sequence."
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -4003,7 +3969,7 @@
 	[
 		1 : "Remove on fire" : 1
 	]
-
+	
 	globalstate(choices) : "Global State to Read" : : "If set, this specifies a global state to check before firing. The OnMapSpawn output will only fire if the global state is set." =
 	[
 		"" : "--- None ---"
@@ -4019,7 +3985,7 @@
 		"is_console" : "Game is running on a console"
 		"is_pc" : "Game is running on a PC"
 	]
-
+	
 	// Outputs
 	output OnMapSpawn(void) : "Fired when the map is loaded for any reason."
 	output OnNewGame(void) : "Fired when the map is loaded to start a new game."
@@ -4089,7 +4055,7 @@
 	FModTimeOffset(float) : "Frequency Modulation Time Offset" : "0.0" : "Modulation time offset from -1.0f to 1.0."
 	FModRate(float) : "Frequency Modulation Rate" : "0.0" : "Modulation cycles per second from -10.0f to 10.0."
 	FModAmplitude(float) : "Frequency Modulation Amplitude" : "0.0" : "Modulation extents from 0.0f to 10.0."
-
+	
 	// Inputs
 	input SetPoseParameterName(string) : "Sets the pose parameter to control."
 	input SetPoseValue(float) : "Set the pose parameter to a normalized value between 0.0 and 1.0 (maps to min and max range)."
@@ -4111,13 +4077,13 @@
 	// Keys
 	InitialValue(integer) : "Initial value" : : "Initial value for the input value."
 	CompareValue(integer) : "Compare value" : : "The value to compare against."
-
+	
 	// Inputs
 	input SetValue(float) : "Set the value that will be compared against the compare value."
 	input SetValueCompare(float) : "Set the value that will be compared against the compare value and performs the comparison."
 	input SetCompareValue(float) : "Set the compare value."
 	input Compare(void) : "Force a compare of the input value with the compare value."
-
+	
 	// Outputs
 	output OnLessThan(float) : "Fired when the input value is less than the compare value. Sends the input value as data." 
 	output OnEqualTo(float) : "Fired when the input value is equal to the compare value. Sends the input value as data." 
@@ -4131,19 +4097,18 @@
 [
 	// Keys
 	InitialValue(integer) : "Initial value" : : "Initial value for the boolean value (0 or 1)."
-
+	
 	// Inputs
 	input SetValue(bool) : "Set the boolean value without performing the comparison. Use this to hold a value for a future test."
 	input SetValueTest(bool) : "Set the boolean value and test it, firing OnTrue or OnFalse based on the new value."
 	input Toggle(void) : "Toggle the boolean value between true and false."
 	input ToggleTest(void) : "Toggle the boolean value and tests it, firing OnTrue or OnFalse based on the new value."
 	input Test(void) : "Test the input value and fire OnTrue or OnFalse based on the value."
-
+	
 	// Outputs
 	output OnTrue(bool) : "Fired when the input value is true (nonzero)." 
 	output OnFalse(bool) : "Fired when the input value is false (zero)." 
 ]
-
 
 
 @PointClass base(Targetname) = logic_branch_listener :
@@ -4173,7 +4138,6 @@
 	output OnAllFalse(void) : "Fired when all the logic_branches in the list become false."
 	output OnMixed(void) : "Fired when one of the logic branches in the list changes, but some are true and some are false."
 ]
-
 
 
 @PointClass base(Targetname) iconsprite("editor/logic_case.vmt") = logic_case :
@@ -4206,7 +4170,7 @@
 	input InValue(string) : "Compares the Input value to the case values, and fires the appropriate output, if any."
 	input PickRandom(void) : "Fires a random OnCase output with at least one connection."
 	input PickRandomShuffle(void) : "Fires a random OnCase output with at least one connection, with no repeats until all cases have been picked, at which point the shuffle starts over."
-
+	
 	// Outputs
 	output OnCase01(void) : "Fired when the input value equals the Case01 value."
 	output OnCase02(void) : "Fired when the input value equals the Case02 value."
@@ -4266,7 +4230,7 @@
 	input Trigger(void) : "Trigger the relay, causing its OnTrigger output to fire if it is enabled."
 	input Toggle(void) : "Toggle the relay between enabled and disabled."
 	input CancelPending(void) : "Cancel any events fired by this relay that are currently pending in the I/O event queue."
-
+	
 	// Outputs
 	output OnSpawn(void) : "Fired when the relay is spawned. If the relay is set to only trigger once, it will "+
 		"delete itself after firing this output."
@@ -4289,7 +4253,7 @@
 		0 : "No"
 		1 : "Yes"
 	]
-
+	
 	LowerRandomBound(string) : "Minimum Random Interval" : : "If 'Use Random Time' is set, this is the minimum time between timer fires. The time will be a random number between this and the 'Maximum Random Interval'."
 	UpperRandomBound(string) : "Maximum Random Interval" : : "If 'Use Random Time' is set, this is the maximum time between timer fires. The time will be a random number between the 'Minimum Random Interval' and this."
 	RefireTime(string) : "Refire Interval" : : "If 'Use Random Time' isn't set, this is the time between timer fires, in seconds."
@@ -4307,13 +4271,11 @@
 	input SubtractFromTimer(float) : "Subtract time from the timer if it is currently enabled.  Does not change the Refire Interval."
 
 
-
 	// Outputs
 	output OnTimer(void) : "Fired when the timer expires."
 	output OnTimerHigh(void) : "Fired every other time for an oscillating timer."
 	output OnTimerLow(void) : "Fired every other time for an oscillating timer."
 ]
-
 
 
 @PointClass base(Targetname) = hammer_updateignorelist :
@@ -4340,7 +4302,6 @@
 ]
 
 
-
 @PointClass base(Targetname) size(-4 -4 -4, 4 4 4) color(0 255 0) = logic_collision_pair : 
 	"An entity that can be used to enables/disable vphysics collisions between two target entities."
 [
@@ -4359,7 +4320,6 @@
 ]
 
 
-
 @PointClass base(Targetname, Parentname, EnableDisable) iconsprite("editor/env_microphone.vmt") sphere(MaxRange) color(0 0 255) = env_microphone :
 	"An entity that acts as a microphone. It works in one of two modes. If it has a 'Speaker' set, it picks up all sounds within the specified sound range, " +
 	"and rebroadcasts them through the Speaker entity. In this Speaker mode, it ignores the Hears X spawnflags and does not fire the SoundLevel output. " +
@@ -4370,10 +4330,7 @@
 	ListenFilter(filterclass) : "Listen Filter" : "" : "The name of an filter entity which specifies the only entities the microphone can hear. Sounds emitted by other entities will not be heard."
 	speaker_dsp_preset(choices) : "Speaker DSP Preset" : 0 : "Only useful in Speaker mode. If specified, when the microphone is enabled, it'll set the global dsp_speaker preset to this value. Sounds played back through speakers will then be affected by the selected DSP." =
 	[
-
-
-		0 : "Use Default"
-
+ 		0 : "Use Default"
 		50 : "1 NO EFFECT"
 		51 : "2 (DUPLICATE OF 1)"
 		52 : "3 (DUPLICATE OF 1)"
@@ -4427,7 +4384,7 @@
 
 	// Inputs
 	input InValue(float) : "Input value and fire the output with the remapped value."
-
+	
 	// Outputs
 	output OutValue(float) : "Fired when the InValue input is received, with the remapped input value as the parameter."
 ]
@@ -4447,7 +4404,7 @@
 
 	// Inputs
 	input InValue(float) : "Input value and fire the output with the remapped value."
-
+	
 	// Outputs
 	output OutColor(color255) : "Fired when the InValue input is received, with the remapped RGB color as the parameter."
 ]
@@ -4486,7 +4443,7 @@
 [
 	source(target_destination) : "Start entity" : : "Name of the entity the line should start from."
 	target(target_destination) : "End entity" : : "Name of the entity that line should end at."
-
+	
 	// Outputs
 	output Line(vector) : "Fired when the vector, from the start entity to the end entity, changes. Passes along the vector as a parameter."
 ]
@@ -4503,7 +4460,7 @@
 	[
 		"Ignore" : "NPCs Ignore this when navigating (they'll bump into it)"
 	]
-
+	
 	// Inputs
 	input TurnOn(void) : "Turn on. The Navigation Entity will have its navigation properties set."
 	input TurnOff(void) : "Turn off. The Navigation Entity will have its navigation properties returned to the default settings."
@@ -4518,7 +4475,7 @@
 		0 : "No"
 		1 : "Yes"
 	]
-
+	
 	MinimumHitPoints(integer): "Minimum Hit Points" : 0 : "Don't save dangerous when player has less than this many hitpoints."
 	MinHitPointsToCommit(integer) : "Minimum Hit Points to Commit" : 0 : "Minimum hitpoints required to commit to save. The save will be made if you have at least Minimum Hit Points, but when the autosave timer expires, the autosave is only kept if you have at least Min Hitpoints to Commit."
 
@@ -4535,7 +4492,7 @@
 	TriggerHitPoints(integer): "Trigger Hit Points" : 75 : "If started looking for an opportunity, save when hitpoints reach this level."
 	TimeToTrigget(float): "Time to trigger" : 0 : "If > 0, how long to try and get a save off before giving up"
 	DangerousTime(float): "Dangerous time" : 10 : "If 0, just autosave. Otherwise, do an autosavedangerous with this time threshold"
-
+	
 	// Inputs
 	input Enable(void) : "Enable the entity"
 	input Disable(void) : "Enable the entity"
@@ -4613,7 +4570,6 @@
 	output OnEntitySpawned(void) : "Fired when an instance of the entity template has been spawned."
 	output OnEntityFailedSpawn(void) : "Fired when a ForceSpawn input failed to spawn the template, either due to lack of space or being in player's view, depending on the spawnflags."
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -4724,15 +4680,15 @@
 	filtername(string) : "Name/Classname" : : "The classname or entity name to filter by. If the filter mode is Allow, only entities whose "+
 		"class name matches the given string will pass the filter. If the filter mode is Disallow, "+
 		"all entities EXCEPT those whose class name matches the given string will pass the filter."
-
+		
 	filter_radius(float) : "Radius" : 0 : "Radius by which to test the proximity of the enemy.  If the filter mode is Allow, only entities whose "+
 		"distance is equal to or closer than the radius will pass the filter. If the filter mode is Disallow, "+
 		"all entities outside the radius will pass the filter."
 
 	filter_outer_radius(float) : "Outer Radius" : 0 : "Enemies outside this radius are considered invalid if Allow is set and valid if Disallow is set."
-
+	
 	filter_max_per_enemy(integer) : "Max Squadmates Per Enemy" : 0 : "Maximum number of squadmates allowed to target any given entity."
-
+	
 	spawnflags(Flags) =
 	[
 		1 : "Do not lose target if already aquired but filter failed." : 0
@@ -4757,11 +4713,11 @@
 	[
 		1 : "Use target entity's angles (NOT position)" : 0
 	]
-
+	
 	// Inputs
 	input Toggle(void) : "Toggle the sensor between enabled and disabled."
 	input Test(void) : "Check to see if the Target Entity is facing the Look At Entity within the specified tolerance, firing either the OnFacingLookat or OnNotFacingLookat output based on the result."
-
+	
 	// Outputs
 	output TargetDir(vector) : "Fired when the forward direction of the Target Entity changes. Passes the new forward direction as a parameter."
 	output OnFacingLookat(void) : "Fired when the Target Entity points at the Look At Entity for more than the specified Duration, or in response to a Test input."
@@ -4790,7 +4746,7 @@
 
 	input TestWithInterval(void) : "Checks to see if the Target Entity's angular velocity meets or exceeds the Threshold Velocity. Once the Fire Interval expires, " +
 		"fires the appropriate test result output if the result is stable throughout the Fire Interval."
-
+	
 	// Outputs
 	output AngularVelocity(float) : "Fired when the Target's Angular Velocity changes, passing the new magnitude of the angular velocity."
 	output OnGreaterThan(void) : "Fired when the Target Entity goes from slower than the threshold angular velocity to faster than the threshold angular velocity."
@@ -4827,14 +4783,13 @@
 	[
 		1 : "Test the distance as measured along the axis specified by our direction." : 0
 	]
-
+	
 	// Inputs
 	input Toggle(void) : "Toggle the sensor between enabled and disabled."
-
+	
 	// Outputs
 	output Distance(float) : "Distance of the target entity away from this entity."
 ]
-
 
 
 @PointClass base(Targetname, Angles) = point_teleport : 
@@ -4858,11 +4813,11 @@
 	"If 'Target Entity' is specified, the damage is only done to that entity."
 [
 	DamageTarget(string) : "Target Entity" : "" : "If specified, only this entity will take damage. Otherwise, all entities within the Radius will take damage."
-
+	
 	DamageRadius(float) : "Radius" : 256 : "All entities within this radius of this entity will take damage. If a 'Target Entity' is specified, only that entity will take damage."
 	Damage(integer) : "Damage" : 5 : "Damage done to all affected entities each time this entity fires."
 	DamageDelay(float) : "Delay" : 1 : "Delay between refires, in seconds."
-
+	
 	DamageType(choices) : "Damage Type" : 0 : "Type of damage to inflict on entities damaged." =
 	[
 		0 : "GENERIC"
@@ -4935,13 +4890,13 @@
 		4194304 : "Physgun is NOT allowed to punt this object." : 0
 		8388608: "Prevent motion enable on player bump" : 0
 	]
-
+	
 	Damagetype(choices) : "Impact Damage Type" : 0 =
 	[
 		0: "Blunt"
 		1: "Sharp"
 	]
-
+	
 	massScale(float) : "Mass Scale" : "0" : "A scale multiplier for the object's mass."
 	overridescript(string) : "Override Parameters" : "" : "A list of physics key/value pairs that are usually in a physics prop .qc file. Format is 'key,value,key,value,etc'."
 	damagetoenablemotion(integer) : "Health Level to Override Motion" : 0 : "If specified, this object will start motion disabled. Once its health has dropped below this specified amount, it will enable motion."
@@ -4953,14 +4908,14 @@
 		0: "Solid to World"
 		1: "Passes through World"
 	]
-
+	
 	// Inputs
 	input Wake(void) : "Wake up this physics object, if it is sleeping."
 	input Sleep(void) : "Put this physics object to sleep. It will wake if given the Wake input, or if force is applied to it. Note that physics objects go to sleep automatically after coming to rest for a while, so you don't really need to use this."
 	input EnableMotion(void) : "Enable physics motion/collision response."
 	input DisableMotion(void) : "Disable physics motion/collision response."
 	input ForceDrop(void) : "If this object is being carried by a player, with the physgun or +USE, force it to be dropped."
-
+	
 	// Outputs
 	output OnDamaged(void) : "Fired when this entity is damaged."
 	output OnAwakened(void) : "Fired when this entity becomes awake (collision/force is applied)."
@@ -4990,7 +4945,7 @@
 	torquelimit(float) : "Torque Limit to Break (lbs * distance)" : "0" : "The amount of torque required to break the constraint. A way of calculating this is to multiply any reference mass by the resting distance (from the center of mass of the object) needed to break the constraint."
 	breaksound(sound) : "Play Sound on Break" : "" : "A sound played when the constraint is broken."
 	teleportfollowdistance(float) : "Follow teleport distance" : "0" : "If one object teleports more than this many units away it will cause the other constrained object to teleport to an appropriate relative position."
-
+	
 	// Inputs
 	input Break(void) : "Force the constraint to break."
 	input TurnOn(void) : "Enable the constraint.  Do this when the objects don't exist when the constraint spawns - or when you have deactivated the constraint.  Broken constraints can NOT be turned on.  They have been deleted."
@@ -4999,7 +4954,7 @@
 	// Outputs
 	output OnBreak(void) : "Fired when the constraint breaks."
 ]
-
+	
 @PointClass base(Targetname) = phys_constraintsystem : 
 	"An entity used to manage a group of interacting constraints and keep them stable. " +
 	"All constraints on a set of entities should be placed in the same system, or they will fight each other during simulation."
@@ -5101,24 +5056,23 @@
 	hingefriction(float) : "Friction" : "0" : "Resistance/friction in the hinge"
 	hingeaxis(vecline) : "Hinge Axis"
 	SystemLoadScale(float) : "Load Scale" : "1" : "Scale of the load connected to this hinge (1=just the objects directly connected)"
-
+	
 	// Inputs
 	input SetAngularVelocity(float) : "Set angular velocity around the hinge (motor) in deg/sec"
+	
 
-
-
-
+	
 	//// Episodic only -- for now.
-
+	
 	minSoundThreshold(float) : "Minimum Sound Velocity" : "6" : "When travelling below this many units/sec, will not play any sound."
 	maxSoundThreshold(float) : "Full Sound Velocity" : "80" : "When travelling at this speed or above, will play sound at full volume."
 	slidesoundfwd(sound) : "Travel sound (forward)" : "" : "Play this sound when travelling forward on helper axis"
 	slidesoundback(sound) : "Travel sound (backward)" : "" : "Play this sound when travelling backward on helper axis"
-
+	
 	reversalsoundthresholdSmall(float) : "Reversal sound threshold (small)" : "0" : "When accelerating by more than this many units/sec^2 opposite to direction of travel, play the small reversal sound." 
 	reversalsoundthresholdMedium(float) : "Reversal sound threshold (medium)" : "0" : "When accelerating by more than this many units/sec^2 opposite to direction of travel, play the medium reversal sound."
 	reversalsoundthresholdLarge(float) : "Reversal sound threshold (large)" : "0" : "When accelerating by more than this many units/sec^2 opposite to direction of travel, play the large reversal sound."
-
+	
 	reversalsoundSmall(sound) : "Reversal sound (small)" : "" : "Play this sound when making a hard reverse over the small threshold but less than medium"
 	reversalsoundMedium(sound) : "Reversal sound (medium)" : "" : "Play this sound when making a hard reverse over the medium threshold but less than large"
 	reversalsoundLarge(sound) : "Reversal sound (large)" : "" : "Play this sound when making a hard reverse over the large threshold"
@@ -5162,23 +5116,22 @@
 	slideaxis(vecline) : "Sliding Axis"
 	slidefriction(float) : "Friction" : "0" : "Resistance/friction in the constraint"
 	SystemLoadScale(float) : "Load Scale" : "1" : "Scale of the mass load connected to this constraint (1=just the objects directly connected)"
-
+	
 	// Inputs
 	input SetVelocity(float) : "Set linear velocity along the constraint"
-
-
+	
 	
 	//// Episodic only -- for now.
-
+	
 	minSoundThreshold(float) : "Minimum Sound Velocity" : "6" : "When travelling below this many units/sec, will not play any sound."
 	maxSoundThreshold(float) : "Full Sound Velocity" : "80" : "When travelling at this speed or above, will play sound at full volume."
 	slidesoundfwd(sound) : "Travel sound (forward)" : "" : "Play this sound when travelling forward on helper axis"
 	slidesoundback(sound) : "Travel sound (backward)" : "" : "Play this sound when travelling backward on helper axis"
-
+	
 	reversalsoundthresholdSmall(float) : "Reversal sound threshold (small)" : "0" : "When accelerating by more than this many units/sec^2 opposite to direction of travel, play the small reversal sound." 
 	reversalsoundthresholdMedium(float) : "Reversal sound threshold (medium)" : "0" : "When accelerating by more than this many units/sec^2 opposite to direction of travel, play the medium reversal sound."
 	reversalsoundthresholdLarge(float) : "Reversal sound threshold (large)" : "0" : "When accelerating by more than this many units/sec^2 opposite to direction of travel, play the large reversal sound."
-
+	
 	reversalsoundSmall(sound) : "Reversal sound (small)" : "" : "Play this sound when making a hard reverse over the small threshold but less than medium"
 	reversalsoundMedium(sound) : "Reversal sound (medium)" : "" : "Play this sound when making a hard reverse over the medium threshold but less than large"
 	reversalsoundLarge(sound) : "Reversal sound (large)" : "" : "Play this sound when making a hard reverse over the large threshold"
@@ -5271,7 +5224,7 @@
 		// Put the thrust at the object center
 		32: "Ignore Pos" : 0
 	]
-
+	
 	force(string) : "Force" : "0" : "Force (will be integrated, units are force kg*in/s^2)"
 ]
 
@@ -5337,7 +5290,6 @@
 	output OnAttach(void) : "Fired when an entity is grabbed by the magnet."
 	output OnDetach(void) : "Fired when an entity is released by the magnet."
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -5428,13 +5380,13 @@
 	MinAnimTime(float) : "Min Random Anim Time" : "5" : "Minimum time between random animations."
 	MaxAnimTime(float) : "Max Random Anim Time" : "10" : "Maximum time between random animations."
 	SetBodyGroup(integer) : "Body Group" : 0	// NEEDHELP
-
+	
 	DisableBoneFollowers(choices) : "Disable Bone Followers" : 0 : "If set, this prop won't generate bone followers, even if they're listed in the model's .qc" =
 	[
 		0: "No"
 		1: "Yes"
 	]
-
+	
 	// Inputs
 	input SetAnimation(string) : "Force the prop to play an animation. The parameter should be the name of the animation."
 	input SetDefaultAnimation(string) : "Set the Default Animation to the one specified in the parameter."
@@ -5495,7 +5447,7 @@
 		8192: "Force server-side (Multiplayer only)" : 0
 		1048576: "Physgun can ALWAYS pick up. No matter what." : 0
 	]
-
+	
 	minhealthdmg(integer) : "Min Damage to Hurt" : 0 : "The prop will ignore any damage events if the damage is less than this amount."
 	shadowcastdist(integer) : "Shadow Cast Distance" : 0 : "Use this to override how far this object casts shadows. 0 = default distance."
 	physdamagescale(float) : "Physics Impact Damage Scale" : "0.1" : "Scales damage energy when this object is hit by a physics object. NOTE: 0 means this feature is disabled for backwards compatibility.\nSet to 1.0 for materials as strong as flesh, smaller numbers indicate stronger materials."
@@ -5516,7 +5468,7 @@
 	overridescript(string) : "Override Parameters" : "" : "A list of physics key/value pairs that are usually in a physics prop .qc file. Format is 'key,value,key,value,etc'."
 	damagetoenablemotion(integer) : "Health Level to Override Motion" : 0 : "If specified, this object will start motion disabled. Once its health has dropped below this specified amount, it will enable motion."
 	forcetoenablemotion(float) : "Physics Impact Force to Override Motion" : 0 : "If specified, this object will start motion disabled. Any impact that imparts a force greater than this value on the physbox will enable motion."
-
+	
 	puntsound(sound) : "Sound to make when punted"
 
 	// Inputs
@@ -5549,7 +5501,7 @@
 	"or other constraints. It can also be configured to break when it takes enough damage. Health can be overridden on this version."
 [
 	health(integer) : "Health" : 0 : "Number of points of damage to take before breaking.  0 means don't break."
-
+	
 	// Inputs
 	input Ignite(void) : "Ignite, burst into flames."
 	input IgniteLifetime(float) : "Ignite, with a parameter lifetime."
@@ -5612,7 +5564,7 @@
 	]	
 
 	InitialOwner(string) : "Target Entity" : : "Name of the entity that this ornament should attach to, at startup."
-
+	
 	// Inputs
 	input SetAttached(string) : "Attach the ornament to a different entity. Parameter should be the name of entity to attach to."
 	input Detach(string) : "Detach from the Target Entity and become invisible. The ornament can be re-attached with the SetAttached input."
@@ -5753,7 +5705,6 @@
 ]
 
 
-
 //@SolidClass base(Door) = func_water : 
 //	"Liquid"			// NEEDHELP
 //[
@@ -5773,12 +5724,12 @@
 	target(target_destination) : "First stop target" : : "The name of the first path_track entity in the path that this target should follow."
 	health(integer) : "Damage to Take" : 0 : "The amount of damage taken before this target is killed."
 	_minlight(string) : "Minimum Light Level" : : "The minimum level of ambient light that hits this brush."
-
+	
 	// Inputs
 	input Start(void) : "Start the target moving."
 	input Stop(void) : "Stop the target from moving."
 	input Toggle(void) : "Toggle the target between moving and stopped."
-
+	
 	// Outputs
 	output OnDeath(void) : "Fires when the target is killed."
 ]
@@ -5789,7 +5740,6 @@
 	fish_count(integer) : "Fish Count" : 10 : "Number of Fish in this Pool"
 	max_range(float) : "Max Range" : 150 : "How far away a Fish can wander (max 255)"
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -5863,22 +5813,22 @@
 		256 : "Use max speed for pitch shifting move sound" : 0
 		512 : "Is unblockable by player" : 0
 	]
-
+	
 	target(target_destination) : "First Stop Target" : "" : "The name of the first path_track in the train's path. The train " +
 		"will spawn at this path_track. It will also turn to face direction indicated by the 'Orientation Type' setting."
-
+	
 	startspeed(integer) : "Max Speed (units / second)" : 100 : "The maximum speed that this train can move. "+
 		"Any speeds applied to this train, such as by path_tracks or SetSpeed inputs, will be clipped to this maximum value."
-
+	
 	speed(integer) : "Initial Speed (units / second)" : 0 : "The speed that the train will move at after it spawns, 0 = stopped."
-
+	
 	velocitytype(choices) : "Change Velocity" : 0 : "The method through which this train changes its velocity as it moves along the path." =
 	[
 		0 : "Instantaneously"
 		1 : "Linear blend"
 		2 : "Ease in/ease out"
 	]
-
+	
 	orientationtype(choices) : "Change angles" : 1 : "The method through which this train changes its orientation as it moves along the path." =
 	[
 		0 : "Never (fixed orientation)"
@@ -5886,13 +5836,13 @@
 		2 : "Linear blend"
 		3 : "Ease in/ease out"
 	]
-
+	
 	wheels(integer) : "Distance Between the Wheels" : 50 : "Used for turning and stopping."
 	height(integer) : "Height above track" : 4 : "The height above the track that this train moves."
 	bank(string) : "Bank Angle on Turns" : "0"			// NEEDHELP
-
+	
 	dmg(integer) : "Damage on Crush" : 0 : "The amount of damage this train does to entities that block it."
-
+	
 	_minlight(string) : "Minimum Light Level" : : "The minimum level of ambient light that hits this brush."
 
 	MoveSound(sound) : "Move Sound" : "" : "A sound that is played (and looped) while the train is moving."
@@ -5924,7 +5874,7 @@
 	"these dimensions in order to operate when the train is near it."
 [
 	_minlight(string) : "Minimum Light Level" : : "The minimum level of ambient light that hits this brush."
-
+	
 	// Inputs
 	input Trigger(void) : "Trigger the track change."
 ]
@@ -5946,16 +5896,16 @@
 	// Outputs
 	output OnStart(void) : "Fired when the train starts moving in either direction."
 	output OnNext(string) : "Fires when this train picks a new point to move towards (and just after OnStart)."
-
+	
 	ManualSpeedChanges(choices) : "Manual Train Speed" : 0 : "Train Speed is controlled through IO, handles accel, decel times." =
 	[
 		0 : "Off"
 		1 : "On"
 	]
-
+	
 	ManualAccelSpeed(float) : "Manual Accel Speed" : 0 : "Units per second to accelerate to target speed."
 	ManualDecelSpeed(float) : "Manual Decel Speed" : 0 : "Units per second to decelerate to target speed."
-
+	
 	input SetSpeedDirAccel(float) : "Accel/Decel to the specified speed, as a ratio of max speed. Negative values reverse the direction [-1, 1]"
 	input TeleportToPathTrack(string) : "Teleport train to the designated path track."
 	input SetSpeedForwardModifier(float) : "Applies the given modifier to all forward speeds. [0, 1]"
@@ -5967,7 +5917,7 @@
 	"When it spawns it will automatically rotate to face the next path_track on the path."
 [
 	health(integer) : "Health" : 100
-
+	
 	// Outputs
 	output OnDeath(void) : "Fired when the tank is killed."
 ]
@@ -6007,7 +5957,7 @@
 		32: "Part of an uphill path" : 0
 		64: "Part of a downhill path" : 0
 	]
-
+	
 	target(target_destination) : "Next Stop Target" : : "The next path_track in the path."
 	altpath(target_destination) : "Branch Path" : : "An alternative path_track to be the next node in the path. Useful for making branching paths. Use the ToggleAlternatePath / EnableAlternatePath inputs to make the alternative path active."
 	speed(float) : "New Train Speed" : 0 : "When the train reaches this path_track, it will set its speed to this speed. "+
@@ -6036,7 +5986,6 @@
 ]
 
 
-
 //-------------------------------------------------------------------------
 //
 // Test Entities
@@ -6046,7 +5995,6 @@
 	"A debugging tool for testing tracelines."
 [
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -6065,7 +6013,7 @@
 		1 : "Yes"
 	]
 	DangerousTimer(float) : "Dangerous Timer" : 0 : "The number of seconds the player must survive before this autosave takes effect."
-
+	
 	MinimumHitPoints(integer): "Minumum Hit Points" : 0 : "Don't save dangerous when player has less than this many hitpoints."
 ]
 
@@ -6086,10 +6034,10 @@
 		2: "Disable Touch" : 0
 		4: "To Previous Chapter" : 0
 	]
-
+	
 	// Inputs
 	input ChangeLevel(void) : "Cause the level change. Use this when triggering the level change with a button, etc."
-
+	
 	// Outputs
 	output OnChangeLevel(void) : "Fired when the level changes."
 ]
@@ -6111,7 +6059,6 @@
 		2048: "Auto-duck while in trigger" : 0
 	]
 ]
-
 
 
 // NEEDHELP
@@ -6159,16 +6106,16 @@
 		0 : "Normal"
 		1 : "Doubling w/forgiveness"
 	]
-
+	
 	nodmgforce(choices) : "Zero Damage Force" : 0 : "Should the damaged entity receive no physics force from this trigger." =
 	[
 		0 : "No"
 		1 : "Yes"
 	]
-
+	
 	// Inputs
 	input SetDamage(float) : "Set a new amount of damage for this trigger."
-
+	
 	// Outputs
 	output OnHurt(void) : "Fired whenever this trigger hurts something other than a player."
 	output OnHurtPlayer(void) : "Fired whenever this trigger hurts a player."
@@ -6189,8 +6136,7 @@
 
 	// Inputs
 	input TouchTest(void) : "Tests if the trigger is being touched and fires an output based on whether the value is true or false." 
-
-
+	
 	 
 	// Outputs
 	output OnTrigger(void) : "Fired whenever the trigger is activated."
@@ -6218,7 +6164,7 @@
 		128: "Fire Once" : 1 
 		256: "Use Velocity instead of facing" : 0
 	]
-
+	
 	target(target_destination) : "Look Target" : : "The name of the entity to be looked at."
 	LookTime(string) : "LookTime" : "0.5" : "The time, in seconds, that the player must look the target before firing the output. Resets if player leaves trigger, or looks outside the Field of View threshold."
 	FieldOfView(string) : "FieldOfView" : "0.9" : "How close the player has to be looking at the target. 1.0 = straight ahead\n 0.0 = +/- 90 degrees\n -1.0 = all directions)."
@@ -6280,7 +6226,7 @@
 [
 	measuretarget(target_destination) : "Point to Measure From" : : "The name of a target entity who's origin is the point to measure the player's distance from."
 	radius(string) : "Radius to measure within" : 256 : "The radius to which the distance should be mapped. If the player is outside the radius he will be ignored."
-
+	
 	// Outputs
 	output NearestEntityDistance(integer) : "Fired continuously when entities are touching the trigger volume. The output parameter is the distance from the "+
 						"Point to Measure From to the nearest entity that passed the trigger filters. The distance is mapped to the radius distance, "+
@@ -6311,8 +6257,6 @@
 	"A volume that forces any NPC inside it to create a server side ragdoll instead of a client one."
 [
 ]
-
-
 
 
 
@@ -6355,7 +6299,6 @@
 ]
 
 
-
 //-------------------------------------------------------------------------
 // Used to allow entities to use point_cameras for their materials
 //-------------------------------------------------------------------------
@@ -6369,11 +6312,10 @@
 [
 	target(target_destination) : "Entity Whose Material Uses _rt_camera"
 	PointCamera(target_destination) : "Camera Name" : : "The name of a point_camera entity in the map that the material should be rendered from."
-
+	
 	// Inputs
 	input SetCamera(string) : "Set the camera to use. The parameter should be the name of a point_camera entity in the map."
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -6394,7 +6336,7 @@
 		0 : "Position"
 		1 : "Eye position"
 	]
-
+	
 	// Inputs
 	input SetMeasureTarget(string) : "Set the Entity to Measure, whose movement should be measured."
 	input SetMeasureReference(string) : "Set the Measure Reference entity."
@@ -6404,7 +6346,6 @@
 	input Enable(void) : "Enable the logic_measure_movement."
 	input Disable(void) : "Disable the logic_measure_movement."
 ]
-
 
 
 //-------------------------------------------------------------------------
@@ -6427,7 +6368,7 @@
 	input RollCredits(void) : "Start the intro credits rolling."
 	input RollOutroCredits(void) : "Start the outro credits rolling."
 	input ShowLogo(void) : "Show the HL2 logo."
-
+	
 	// Outputs
 	output OnCreditsDone(void)  : "Fired when the credits having finished rolling."
 ]
@@ -6460,7 +6401,6 @@
 ]
 
 
-
 @PointClass base(Targetname, DamageFilter) size(-8 -8 -8, 8 8 8) = logic_playerproxy :
 	"An entity that is used to relay inputs/ouputs to the player and back to the world."
 [
@@ -6475,19 +6415,19 @@
 	input SetFlashlightNormalDrain(void)		: "Puts the player's flashlight to default power drain"
 
 	input SetPlayerHealth(integer)			: "Sets the player's health to this value."
-
+	
 	input RequestAmmoState(void)			: "Request the ammo state of the player. It will fire PlayerHasAmmo or PlayerHasNoAmmo outputs."
 	output PlayerHasAmmo(void) 				: "Fired by request if the player has any ammo."
 	output PlayerHasNoAmmo(void) 			: "Fired by request if the player doesn't have any ammo."
-
+	
 	output PlayerDied(void) 				: "Fires when the player dies."
 
 	input LowerWeapon(void)					: "Lowers the players weapon."
-
+	
 	input EnableCappedPhysicsDamage(void) :	 "Cause player to take less damage from physics objects, and never more than 30 points from any individual strike."
 	input DisableCappedPhysicsDamage(void) : "Undo effects of EnableCappedPhysicsDamage"
 	input SetLocatorTargetEntity(string) : "Set the entity that the HUD locator should track. (Usually a vehicle)"
-
+	
 ]
 
 @PointClass base(Parentname, Targetname) size(-8 -8 -8, 8 8 8 ) = env_spritetrail : 
@@ -6522,7 +6462,7 @@
 	lightfov(float)				: "FOV" : "90.0" : "FOV"
 	nearz(float)				: "NearZ" : "4.0" : "Near Z for projected texture"
 	farz(float)					: "FarZ" : "750.0" : "Far Z for projected texture"	
-
+	
 	enableshadows(Choices) : "Enable Shadows" : 0 : "Enables/disables shadows from this projected texture." =
 	[
 		0 : "No"
@@ -6551,7 +6491,6 @@
 	input TurnOff(void)		: "Turn off the texture"
 	input SetFOV(float)		: "Set FOV"
 ]
-
 
 
 @SolidClass base(func_brush) = func_reflective_glass :
@@ -6631,6 +6570,4 @@
 	parm8(instance_parm) : "Parm" : : "This is a parameter.  It goes in the form of $variable type."
 	parm9(instance_parm) : "Parm" : : "This is a parameter.  It goes in the form of $variable type."
 	parm10(instance_parm) : "Parm" : : "This is a parameter.  It goes in the form of $variable type."
-
-
 ]

@@ -69,6 +69,9 @@ PhysicsRayHit RaycastWorld(const glm::vec3& origin, const glm::vec3& dir, float 
         out.point = origin + dir * out.distance;
         out.bodyId = result.mBodyID;
 
+        // 👈 强制打印一下，看看射线到底打到了谁！
+        //printf("[Raycast] Hit body ID: %u at dist: %.1f\n", result.mBodyID.GetIndex(), out.distance);
+
         JPH::BodyLockRead lock(g_physics->GetBodyLockInterface(), result.mBodyID);
         if (lock.Succeeded()) {
             const JPH::Body& body = lock.GetBody();
@@ -271,8 +274,15 @@ void CreateStaticMesh(const CollisionMeshView& mesh) {
         JPH::EMotionType::Static,
         Layers::NON_MOVING);
     bcs.mEnhancedInternalEdgeRemoval = true;
-    g_physics->GetBodyInterface().CreateAndAddBody(bcs, JPH::EActivation::DontActivate);
+        // 👈 把创建结果接住，用 body 变量
+    JPH::BodyID body = g_physics->GetBodyInterface().CreateAndAddBody(bcs, JPH::EActivation::DontActivate);
     g_physics->OptimizeBroadPhase(); // <-- COMMITS STATIC MESH TO BROADPHASE IMMEDIATELY!
+
+    // 👈 排查 1：确认静态网格到底进没进去
+    JPH::BodyInterface& bi = g_physics->GetBodyInterface();
+    printf("[Physics] StaticMesh Added: %s, BodyCount: %u\n", 
+           bi.IsAdded(body) ? "YES" : "NO",
+           g_physics->GetNumBodies());    
 }
 
 JPH::BodyID CreatePlayerBody(float x, float y, float z) {
