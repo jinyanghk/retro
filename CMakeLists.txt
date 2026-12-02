@@ -177,8 +177,18 @@ target_compile_definitions(physics PRIVATE PHYSICS_EXPORTS)
 target_include_directories(physics PUBLIC src/common src/geometry)
 
 if(MSVC)
-    target_include_directories(physics PUBLIC ${JOLT_INCLUDE_DIR} ${SDL2_MIXER_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(physics PUBLIC core geometry ${JOLT_LIBRARY} ${SDL2_MIXER_LIBRARY})
+    target_include_directories(physics PUBLIC 
+        ${JOLT_INCLUDE_DIR} 
+        ${SDL2_MIXER_INCLUDE_DIR} 
+        ${SDL2_INCLUDE_DIR} 
+        ${GLM_INCLUDE_DIR}
+    )
+    target_link_libraries(physics PUBLIC 
+        core 
+        geometry 
+        ${JOLT_LIBRARY} 
+        ${SDL2_MIXER_LIBRARY}
+    )
     if(USE_VCPKG)
         target_link_libraries(physics PUBLIC glm::glm)
     endif()
@@ -191,7 +201,9 @@ if(MSVC)
         JPH_USE_CPU_COMPUTE
     )
 else()
-    target_link_libraries(physics PUBLIC core geometry glm::glm Jolt::Jolt SDL2_mixer::SDL2_mixer)
+    target_link_libraries(physics PUBLIC
+        Jolt::Jolt 
+    )
 endif()
 
 # ==========================================
@@ -231,13 +243,25 @@ add_custom_target(shaders_gen DEPENDS ${SHADER_GEN})
 
 # ---------- editor ----------
 add_executable(editor
-    src/editor/Main.cpp src/editor/Globals.cpp src/editor/Brush.cpp
-    src/editor/Entity.cpp src/editor/UndoStack.cpp src/editor/Layout.cpp
-    src/editor/Property.cpp src/editor/Material.cpp
-    src/editor/View2D.cpp src/editor/MapIO.cpp src/editor/Menu.cpp
-    src/editor/GL.cpp src/editor/Picking.cpp src/editor/Gizmo.cpp
-    src/editor/Viewport.cpp src/editor/Input.cpp
-    src/editor/Common.cpp src/editor/Scene.cpp src/editor/Graph.cpp
+    src/editor/Main.cpp
+    src/editor/Globals.cpp
+    src/editor/Brush.cpp
+    src/editor/Entity.cpp
+    src/editor/UndoStack.cpp
+    src/editor/Layout.cpp
+    src/editor/Property.cpp
+    src/editor/Material.cpp
+    src/editor/View2D.cpp
+    src/editor/MapIO.cpp
+    src/editor/Menu.cpp
+    src/editor/GL.cpp
+    src/editor/Picking.cpp
+    src/editor/Gizmo.cpp
+    src/editor/Viewport.cpp
+    src/editor/Input.cpp
+    src/editor/Common.cpp
+    src/editor/Scene.cpp
+    src/editor/Graph.cpp
 )
 add_dependencies(editor shaders_gen)
 add_custom_command(TARGET editor POST_BUILD
@@ -249,21 +273,43 @@ if(MSVC AND NOT USE_VCPKG)
     target_include_directories(editor PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(editor PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL core geometry assets)
 else()
-    target_link_libraries(editor PRIVATE imgui imguizmo SDL2::SDL2main SDL2::SDL2 glm::glm GLEW::GLEW OpenGL::GL nlohmann_json::nlohmann_json core geometry assets)
+    target_link_libraries(editor PRIVATE 
+        imgui 
+        imguizmo 
+        SDL2::SDL2main 
+        SDL2::SDL2 
+        glm::glm 
+        GLEW::GLEW 
+        OpenGL::GL 
+        nlohmann_json::nlohmann_json 
+        core 
+        geometry 
+        assets
+    )
 endif()
 
 # ---------- bvh (map) ----------
 add_executable(bvh
-src/map/main.cpp src/map/JsonParser.cpp src/map/BrushBuilder.cpp
-src/map/LumpPacker.cpp src/map/LightBaker.cpp src/map/NavGridBuilder.cpp
-src/map/NodeGraphBuilder.cpp
+    src/map/main.cpp 
+    src/map/JsonParser.cpp 
+    src/map/BrushBuilder.cpp
+    src/map/LumpPacker.cpp 
+    src/map/LightBaker.cpp 
+    src/map/NavGridBuilder.cpp
+    src/map/NodeGraphBuilder.cpp
 )
-target_include_directories(bvh PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR})
+target_include_directories(bvh PRIVATE 
+    ${CMAKE_SOURCE_DIR} 
+    src/common 
+    ${CMAKE_CURRENT_BINARY_DIR}
+)
 if(MSVC AND NOT USE_VCPKG)
-target_include_directories(bvh PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-target_link_libraries(bvh PRIVATE core geometry assets)
+    target_include_directories(bvh PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(bvh PRIVATE core geometry assets)
 else()
-target_link_libraries(bvh PRIVATE nlohmann_json::nlohmann_json core geometry assets)
+    target_link_libraries(bvh PRIVATE 
+        nlohmann_json::nlohmann_json
+    )
 endif()
 
 #==========================================
@@ -289,7 +335,17 @@ if(MSVC AND NOT USE_VCPKG)
     target_include_directories(game PUBLIC ${JOLT_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${SDL2_MIXER_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(game PUBLIC core geometry physics assets imgui ${SDL2_LIBRARY} ${SDL2_MIXER_LIBRARY})
 else()
-    target_link_libraries(game PUBLIC core geometry physics assets imgui glm::glm SDL2::SDL2 SDL2_mixer::SDL2_mixer nlohmann_json::nlohmann_json)
+    target_link_libraries(game PUBLIC 
+        core 
+        geometry 
+        physics 
+        assets 
+        imgui 
+        glm::glm 
+        SDL2::SDL2 
+        SDL2_mixer::SDL2_mixer 
+        nlohmann_json::nlohmann_json
+    )
 endif()
 
 #---------- retro ----------
@@ -301,5 +357,12 @@ if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(retro PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL core geometry assets game)
 else()
-    target_link_libraries(retro PRIVATE game imgui SDL2::SDL2main SDL2::SDL2 GLEW::GLEW OpenGL::GL)
+    target_link_libraries(retro PRIVATE 
+        game 
+        imgui 
+        SDL2::SDL2main 
+        SDL2::SDL2 
+        GLEW::GLEW 
+        OpenGL::GL
+    )
 endif()

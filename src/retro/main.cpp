@@ -111,9 +111,6 @@ int main(int argc, char* argv[]) {
     player.camYaw = 0;
     player.health = 100.0f;
 
-        // 👈 强行在出生点正下方创建一个 2000x20x2000 的超级方块垫脚
-    JPH::BodyID debugFloor = CreatePhysBox(player.pos.x, player.pos.y - 100.0f, player.pos.z, 1000.0f, 10.0f, 1000.0f);
-
     // 👈 第二步：先创建物理刚体
     JPH::BodyID player_body = CreatePlayerBody(player.pos.x, player.pos.y, player.pos.z);
 
