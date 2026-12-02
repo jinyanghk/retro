@@ -32,15 +32,10 @@ void World::LoadFromMap(const MapData& mapData) {
 
     int spawnedCount = 0;
     for (const auto& rec : mapData.entities) {
-        // 👈 1. 白名单过滤：这些实体引擎暂时不需要在运行时实例化
-        if (rec.classname == "light" || 
-            rec.classname == "light_spot" || 
-            rec.classname == "light_environment" ||
-            rec.classname == "info_node") {
-            continue; // 直接跳过，不生成，不报警
-        }
+        std::string cls = rec.classname;
 
-        if (rec.classname == "info_player_start") {
+        // 👈 1. 特别处理：出生点只记录坐标，不生成实体
+        if (cls == "info_player_start") {
             // 默认不是主出生点
             bool isPrimary = false;
             
@@ -59,7 +54,18 @@ void World::LoadFromMap(const MapData& mapData) {
                 m_hasPlayerStart = true;
             }
             continue;
-        }      
+        } 
+
+        // 👈 2. 拦截所有纯逻辑/信息类实体
+        if (cls == "worldspawn" || 
+            cls.find("info_") == 0 || 
+            cls.find("logic_") == 0 || 
+            cls.find("path_") == 0 || 
+            cls.find("light") == 0 || 
+            cls.find("env_") == 0 ||
+            cls.find("trigger_") == 0) {
+            continue; // 直接跳过，不生成物理刚体，也不进渲染列表
+        }
 
         std::string factoryKey = rec.classname;
         
