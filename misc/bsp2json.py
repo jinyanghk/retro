@@ -39,45 +39,8 @@ def read_lump(data, lumps, idx):
 
 
 def conv_pt(x, y, z):
-    # Source Z-up -> RetroEngine Y-up (det = +1, preserves handedness)
+    # Source Z-up -> RetroEngine Y-up
     return [float(x), float(z), float(-y)]
-
-
-def conv_normal(nx, ny, nz):
-    return [float(nx), float(nz), float(-ny)]
-
-
-def poly_normal_yup(verts_yup):
-    """Compute Newell normal in Y-up space to verify actual vertex winding."""
-    nx = ny = nz = 0.0
-    n = len(verts_yup)
-    for i in range(n):
-        v0 = verts_yup[i]
-        v1 = verts_yup[(i + 1) % n]
-        nx += (v0[1] - v1[1]) * (v0[2] + v1[2])
-        ny += (v0[2] - v1[2]) * (v0[0] + v1[0])
-        nz += (v0[0] - v1[0]) * (v0[1] + v1[1])
-    length = math.sqrt(nx * nx + ny * ny + nz * nz)
-    if length < 1e-8:
-        return (0.0, 0.0, 0.0)
-    return (nx / length, ny / length, nz / length)
-
-
-def ensure_winding(verts_yup, target_normal_yup, ccw=True):
-    """Ensure polygon vertices wind consistently with target_normal_yup.
-    Set ccw=True if your engine culls clockwise front faces (OpenGL/standard),
-    or ccw=False if your engine expects clockwise front faces.
-    """
-    gn = poly_normal_yup(verts_yup)
-    dot = (
-        gn[0] * target_normal_yup[0] +
-        gn[1] * target_normal_yup[1] +
-        gn[2] * target_normal_yup[2]
-    )
-    if ccw:
-        return list(reversed(verts_yup)) if dot < 0.0 else verts_yup
-    else:
-        return list(reversed(verts_yup)) if dot > 0.0 else verts_yup
 
 
 def conv_axis(vec4, scale_hint=1.0):
@@ -98,10 +61,8 @@ def conv_axis(vec4, scale_hint=1.0):
 _AUTO_TEX_RE = re.compile(r'^maps/[^/]+/(.+?)_(-?\d+)_(-?\d+)_(-?\d+)$', re.IGNORECASE)
 _WVT_PATCH_RE = re.compile(r'^maps/[^/]+/(.+?)_wvt_patch$', re.IGNORECASE)
 
-
 def clean_material_name(mat):
-    if not mat:
-        return "dev/dev_measuregeneric01"
+    if not mat: return "dev/dev_measuregeneric01"
     m = _AUTO_TEX_RE.match(mat)
     if not m:
         m = _WVT_PATCH_RE.match(mat)
@@ -250,7 +211,7 @@ def build_face_poly(bsp, face_idx):
     if 0 <= td_idx < len(bsp['texdatas']):
         str_id = bsp['texdatas'][td_idx][3]
         mat_name = bsp['get_tex_name'](str_id)
-
+    
     mat_name = clean_material_name(mat_name)
     if 'tools/' in mat_name:
         return None
@@ -281,8 +242,7 @@ def build_face_poly(bsp, face_idx):
     }
 
 
-def make_wedge_brush(t0, t1, t2, base_normal, mat, uaxis, vaxis, thickness=16.0):
-    # Orient triangle (t0, t1, t2) so its Source-space normal faces the same hemisphere as base_normal
+def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
     e1 = (t1[0] - t0[0], t1[1] - t0[1], t1[2] - t0[2])
     e2 = (t2[0] - t0[0], t2[1] - t0[1], t2[2] - t0[2])
     nx = e1[1] * e2[2] - e1[2] * e2[1]
@@ -293,14 +253,9 @@ def make_wedge_brush(t0, t1, t2, base_normal, mat, uaxis, vaxis, thickness=16.0)
         return None
     nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
 
-    if (nx * base_normal[0] + ny * base_normal[1] + nz * base_normal[2]) < 0.0:
-        t1, t2 = t2, t1
-        nx, ny, nz = -nx, -ny, -nz
-
-    # Extrude back along the triangle's outward normal instead of -Z (handles vertical/steep cliffs)
-    b0 = (t0[0] - nx * thickness, t0[1] - ny * thickness, t0[2] - nz * thickness)
-    b1 = (t1[0] - nx * thickness, t1[1] - ny * thickness, t1[2] - nz * thickness)
-    b2 = (t2[0] - nx * thickness, t2[1] - ny * thickness, t2[2] - nz * thickness)
+    b0 = (t0[0], t0[1], t0[2] - thickness)
+    b1 = (t1[0], t1[1], t1[2] - thickness)
+    b2 = (t2[0], t2[1], t2[2] - thickness)
 
     pts = [t0, t1, t2, b0, b1, b2]
     xs = [p[0] for p in pts]
@@ -310,25 +265,22 @@ def make_wedge_brush(t0, t1, t2, base_normal, mat, uaxis, vaxis, thickness=16.0)
     mx = (max(xs), max(ys), max(zs))
     center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
     half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
-    top_n_yup = conv_normal(nx, ny, nz)
-    bot_n_yup = conv_normal(-nx, -ny, -nz)
-    top_verts = ensure_winding([conv_pt(*t0), conv_pt(*t1), conv_pt(*t2)], top_n_yup, ccw=True)
-    bot_verts = ensure_winding([conv_pt(*b0), conv_pt(*b1), conv_pt(*b2)], bot_n_yup, ccw=True)
+
     faces = [
-    {
-        'normal': top_n_yup,
-        'material': mat,
-        'vertices': top_verts,
-        'uaxis': uaxis,
-        'vaxis': vaxis,
-    },
-    {
-        'normal': bot_n_yup,
-        'material': mat,
-        'vertices': bot_verts,
-        'uaxis': uaxis,
-        'vaxis': vaxis,
-    }
+        {
+            'normal': [nx, nz, -ny],
+            'material': mat,
+            'vertices': [conv_pt(*t0), conv_pt(*t2), conv_pt(*t1)],
+            'uaxis': uaxis,
+            'vaxis': vaxis,
+        },
+        {
+            'normal': [-nx, -nz, ny],
+            'material': mat,
+            'vertices': [conv_pt(*b0), conv_pt(*b1), conv_pt(*b2)],
+            'uaxis': uaxis,
+            'vaxis': vaxis,
+        }
     ]
     return {
         'position': conv_pt(*center),
@@ -336,6 +288,7 @@ def make_wedge_brush(t0, t1, t2, base_normal, mat, uaxis, vaxis, thickness=16.0)
         'material': mat,
         'faces': faces
     }
+
 
 def export_to_json(bsp, out_path):
     out = {'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
@@ -384,7 +337,7 @@ def export_to_json(bsp, out_path):
                 for c in range(dim - 1):
                     p00, p10, p11, p01 = grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]
                     for tri in ((p00, p10, p11), (p00, p11, p01)):
-                        wb = make_wedge_brush(tri[0], tri[1], tri[2], fp['normal'], fp['material'], fp['uaxis'], fp['vaxis'])
+                        wb = make_wedge_brush(tri[0], tri[1], tri[2], fp['material'], fp['uaxis'], fp['vaxis'])
                         if wb:
                             wb['id'] = len(out['brushes']) + 1
                             out['brushes'].append(wb)
@@ -402,24 +355,18 @@ def export_to_json(bsp, out_path):
             center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
             half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
 
-            front_n_yup = conv_normal(nx, ny, nz)
-            back_n_yup = conv_normal(-nx, -ny, -nz)
-
-            front_verts = ensure_winding([conv_pt(*v) for v in front], front_n_yup, ccw=True)
-            back_verts = ensure_winding([conv_pt(*v) for v in back], back_n_yup, ccw=True)
-
             json_faces = [
                 {
-                    'normal': front_n_yup,
+                    'normal': [nx, nz, -ny],
                     'material': fp['material'],
-                    'vertices': front_verts,
+                    'vertices': [conv_pt(*v) for v in reversed(front)],
                     'uaxis': fp['uaxis'],
                     'vaxis': fp['vaxis'],
                 },
                 {
-                    'normal': back_n_yup,
+                    'normal': [-nx, -nz, ny],
                     'material': fp['material'],
-                    'vertices': back_verts,
+                    'vertices': [conv_pt(*v) for v in back],
                     'uaxis': fp['uaxis'],
                     'vaxis': fp['vaxis'],
                 }
@@ -440,7 +387,7 @@ def export_to_json(bsp, out_path):
 
     for idx, kv in enumerate(raw_ents):
         cn = kv.get('classname', '')
-
+        
         # 👈 除了 info_node_link 需要单独处理（因为要建连线），其他所有实体一律全抓！
         if cn == 'info_node_link':
             node_links_raw.append(kv)
@@ -471,10 +418,10 @@ def export_to_json(bsp, out_path):
             out['nav_nodes'].append(conv_pt(origin[0], origin[1], origin[2] + 8.0))
 
         y_lift = 8.0 if cn == 'info_node' else 0.0
-
+        
         # 👈 黑名单：只踢掉二进制定长结构里已经有的字段
         blacklist = {'origin', 'angles', 'classname', 'bbox_mins', 'bbox_maxs', 'hammerid'}
-
+        
         # 其他所有属性全部保留（包括 targetname, speed, _light 等等）
         props = {k: v for k, v in kv.items() if k.lower() not in blacklist}
 
@@ -495,7 +442,7 @@ def export_to_json(bsp, out_path):
         e_id = lk.get('EndNode', '')
         if s_id in nodeid_to_idx and e_id in nodeid_to_idx:
             out['nav_links'].append([nodeid_to_idx[s_id], nodeid_to_idx[e_id]])
-
+    
     # ================= 重新加入自动分组 =================
     groups = []
     nav_entities = []
@@ -516,8 +463,7 @@ def export_to_json(bsp, out_path):
             spawn_entities.append(eid)
 
     def add_group(name, entities):
-        if not entities:
-            return
+        if not entities: return
         groups.append({
             "name": name,
             "visible": True,
@@ -535,12 +481,12 @@ def export_to_json(bsp, out_path):
 
     with open(out_path, 'w') as f:
         json.dump(out, f, indent=2)
-        print(f"[BSP->JSON] Wrote {face_brushes} world faces + {disp_brushes} disp triangles, "
-            f"{len(out['entities'])} entities, {len(out['nav_nodes'])} nav_nodes, {len(out['nav_links'])} explicit links, {len(out['groups'])} groups")
+    print(f"[BSP->JSON] Wrote {face_brushes} world faces + {disp_brushes} disp triangles, "
+        f"{len(out['entities'])} entities, {len(out['nav_nodes'])} nav_nodes, {len(out['nav_links'])} explicit links, {len(out['groups'])} groups")
 
 if __name__ == '__main__':
     if len(sys.argv) < 2:
-        print("Usage: python bsp2json.py d1_town_01.bsp")
+        print("Usage: python bsp2json.py d1_town_05.bsp")
         sys.exit(1)
     bsp_file = sys.argv[1]
     json_file = bsp_file.rsplit('.', 1)[0] + '.json'
