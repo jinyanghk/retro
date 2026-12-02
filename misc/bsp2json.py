@@ -29,13 +29,8 @@ SURF_HINT = 0x0100
 SURF_SKIP = 0x0200
 SURF_TRIGGER = 0x0400
 
+# 保持昨晚成功的跳过逻辑，不剔除 NODRAW 导致碰撞丢失
 SKIP_FLAGS = SURF_SKY2D | SURF_SKY | SURF_HINT | SURF_SKIP | SURF_TRIGGER
-
-NON_SOLID_TOOL_MATS = (
-    'tools/toolstrigger', 'tools/toolsskip', 'tools/toolshint',
-    'tools/toolsareaportal', 'tools/toolsoccluder', 'tools/toolsinvisibleladder',
-    'tools/toolsfog', 'tools/toolsskybox', 'tools/tools2dskybox'
-)
 
 
 def read_lump(data, lumps, idx):
@@ -44,8 +39,45 @@ def read_lump(data, lumps, idx):
 
 
 def conv_pt(x, y, z):
-    # Source Z-up -> RetroEngine Y-up
+    # Source Z-up -> RetroEngine Y-up (det = +1, preserves handedness)
     return [float(x), float(z), float(-y)]
+
+
+def conv_normal(nx, ny, nz):
+    return [float(nx), float(nz), float(-ny)]
+
+
+def poly_normal_yup(verts_yup):
+    """Compute Newell normal in Y-up space to verify actual vertex winding."""
+    nx = ny = nz = 0.0
+    n = len(verts_yup)
+    for i in range(n):
+        v0 = verts_yup[i]
+        v1 = verts_yup[(i + 1) % n]
+        nx += (v0[1] - v1[1]) * (v0[2] + v1[2])
+        ny += (v0[2] - v1[2]) * (v0[0] + v1[0])
+        nz += (v0[0] - v1[0]) * (v0[1] + v1[1])
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if length < 1e-8:
+        return (0.0, 0.0, 0.0)
+    return (nx / length, ny / length, nz / length)
+
+
+def ensure_winding(verts_yup, target_normal_yup, ccw=True):
+    """Ensure polygon vertices wind consistently with target_normal_yup.
+    Set ccw=True if your engine culls clockwise front faces (OpenGL/standard),
+    or ccw=False if your engine expects clockwise front faces.
+    """
+    gn = poly_normal_yup(verts_yup)
+    dot = (
+        gn[0] * target_normal_yup[0] +
+        gn[1] * target_normal_yup[1] +
+        gn[2] * target_normal_yup[2]
+    )
+    if ccw:
+        return list(reversed(verts_yup)) if dot < 0.0 else verts_yup
+    else:
+        return list(reversed(verts_yup)) if dot > 0.0 else verts_yup
 
 
 def conv_axis(vec4, scale_hint=1.0):
@@ -205,28 +237,7 @@ def parse_entities_text(ent_text):
     return entities
 
 
-def simplify_quad_corners(verts):
-    if len(verts) <= 4:
-        return verts
-    corners = []
-    n = len(verts)
-    for i in range(n):
-        prev_v = verts[(i - 1) % n]
-        curr_v = verts[i]
-        next_v = verts[(i + 1) % n]
-        e1 = (curr_v[0] - prev_v[0], curr_v[1] - prev_v[1], curr_v[2] - prev_v[2])
-        e2 = (next_v[0] - curr_v[0], next_v[1] - curr_v[1], next_v[2] - curr_v[2])
-        l1 = math.sqrt(e1[0]**2 + e1[1]**2 + e1[2]**2)
-        l2 = math.sqrt(e2[0]**2 + e2[1]**2 + e2[2]**2)
-        if l1 < 1e-4 or l2 < 1e-4:
-            continue
-        dot = (e1[0]*e2[0] + e1[1]*e2[1] + e1[2]*e2[2]) / (l1 * l2)
-        if dot < 0.999:
-            corners.append(curr_v)
-    return corners if len(corners) == 4 else verts[:4]
-
-
-def build_face_poly(bsp, face_idx, origin_offset=(0.0, 0.0, 0.0)):
+def build_face_poly(bsp, face_idx):
     planenum, side, firstedge, numedges, texinfo_idx, dispinfo_idx = bsp['faces'][face_idx]
     if texinfo_idx < 0 or texinfo_idx >= len(bsp['texinfos']):
         return None
@@ -241,16 +252,17 @@ def build_face_poly(bsp, face_idx, origin_offset=(0.0, 0.0, 0.0)):
         mat_name = bsp['get_tex_name'](str_id)
 
     mat_name = clean_material_name(mat_name)
-    if any(ns in mat_name for ns in NON_SOLID_TOOL_MATS):
+    if 'tools/' in mat_name:
         return None
 
-    ox, oy, oz = origin_offset
     poly_verts = []
     for k in range(numedges):
         se = bsp['surfedges'][firstedge + k]
-        v_idx = bsp['edges'][se][0] if se >= 0 else bsp['edges'][-se][1]
-        vx, vy, vz = bsp['verts'][v_idx]
-        poly_verts.append((vx + ox, vy + oy, vz + oz))
+        if se >= 0:
+            v_idx = bsp['edges'][se][0]
+        else:
+            v_idx = bsp['edges'][-se][1]
+        poly_verts.append(bsp['verts'][v_idx])
 
     if len(poly_verts) < 3:
         return None
@@ -269,7 +281,8 @@ def build_face_poly(bsp, face_idx, origin_offset=(0.0, 0.0, 0.0)):
     }
 
 
-def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
+def make_wedge_brush(t0, t1, t2, base_normal, mat, uaxis, vaxis, thickness=16.0):
+    # Orient triangle (t0, t1, t2) so its Source-space normal faces the same hemisphere as base_normal
     e1 = (t1[0] - t0[0], t1[1] - t0[1], t1[2] - t0[2])
     e2 = (t2[0] - t0[0], t2[1] - t0[1], t2[2] - t0[2])
     nx = e1[1] * e2[2] - e1[2] * e2[1]
@@ -280,9 +293,14 @@ def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
         return None
     nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
 
-    b0 = (t0[0], t0[1], t0[2] - thickness)
-    b1 = (t1[0], t1[1], t1[2] - thickness)
-    b2 = (t2[0], t2[1], t2[2] - thickness)
+    if (nx * base_normal[0] + ny * base_normal[1] + nz * base_normal[2]) < 0.0:
+        t1, t2 = t2, t1
+        nx, ny, nz = -nx, -ny, -nz
+
+    # Extrude back along the triangle's outward normal instead of -Z (handles vertical/steep cliffs)
+    b0 = (t0[0] - nx * thickness, t0[1] - ny * thickness, t0[2] - nz * thickness)
+    b1 = (t1[0] - nx * thickness, t1[1] - ny * thickness, t1[2] - nz * thickness)
+    b2 = (t2[0] - nx * thickness, t2[1] - ny * thickness, t2[2] - nz * thickness)
 
     pts = [t0, t1, t2, b0, b1, b2]
     xs = [p[0] for p in pts]
@@ -292,22 +310,25 @@ def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
     mx = (max(xs), max(ys), max(zs))
     center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
     half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
-
+    top_n_yup = conv_normal(nx, ny, nz)
+    bot_n_yup = conv_normal(-nx, -ny, -nz)
+    top_verts = ensure_winding([conv_pt(*t0), conv_pt(*t1), conv_pt(*t2)], top_n_yup, ccw=True)
+    bot_verts = ensure_winding([conv_pt(*b0), conv_pt(*b1), conv_pt(*b2)], bot_n_yup, ccw=True)
     faces = [
-        {
-            'normal': [nx, nz, -ny],
-            'material': mat,
-            'vertices': [conv_pt(*t0), conv_pt(*t2), conv_pt(*t1)],
-            'uaxis': uaxis,
-            'vaxis': vaxis,
-        },
-        {
-            'normal': [-nx, -nz, ny],
-            'material': mat,
-            'vertices': [conv_pt(*b0), conv_pt(*b1), conv_pt(*b2)],
-            'uaxis': uaxis,
-            'vaxis': vaxis,
-        }
+    {
+        'normal': top_n_yup,
+        'material': mat,
+        'vertices': top_verts,
+        'uaxis': uaxis,
+        'vaxis': vaxis,
+    },
+    {
+        'normal': bot_n_yup,
+        'material': mat,
+        'vertices': bot_verts,
+        'uaxis': uaxis,
+        'vaxis': vaxis,
+    }
     ]
     return {
         'position': conv_pt(*center),
@@ -316,209 +337,104 @@ def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
         'faces': faces
     }
 
-def triangulate_polygon_3d(verts, normal):
-    """Ear-clipping triangulation for arbitrary simple (convex or concave) 3D planar polygons."""
-    n = len(verts)
-    if n < 3:
-        return []
-    if n == 3:
-        return [(verts[0], verts[1], verts[2])]
-
-    nx, ny, nz = normal
-    # Project onto dominant 2D plane for robust 2D ear-clipping
-    ax, ay, az = abs(nx), abs(ny), abs(nz)
-    if az >= ax and az >= ay:
-        pts2d = [(v[0], v[1]) for v in verts]
-        flip = (nz < 0)
-    elif ay >= ax and ay >= az:
-        pts2d = [(v[0], v[2]) for v in verts]
-        flip = (ny > 0)
-    else:
-        pts2d = [(v[1], v[2]) for v in verts]
-        flip = (nx < 0)
-
-    # Compute signed 2D area to determine polygon winding
-    area = 0.0
-    for i in range(n):
-        x1, y1 = pts2d[i]
-        x2, y2 = pts2d[(i + 1) % n]
-        area += (x1 * y2 - x2 * y1)
-    ccw = area > 0.0
-
-    def cross2d(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-    def pt_in_tri(p, a, b, c):
-        c1 = cross2d(a, b, p)
-        c2 = cross2d(b, c, p)
-        c3 = cross2d(c, a, p)
-        if ccw:
-            return c1 >= -1e-5 and c2 >= -1e-5 and c3 >= -1e-5
-        return c1 <= 1e-5 and c2 <= 1e-5 and c3 <= 1e-5
-
-    indices = list(range(n))
-    tris = []
-    guard = 0
-    while len(indices) > 3 and guard < n * n:
-        guard += 1
-        ear_found = False
-        m = len(indices)
-        for i in range(m):
-            i_prev = indices[(i - 1) % m]
-            i_curr = indices[i]
-            i_next = indices[(i + 1) % m]
-            a, b, c = pts2d[i_prev], pts2d[i_curr], pts2d[i_next]
-            cr = cross2d(a, b, c)
-            # Check convex ear
-            if (ccw and cr <= 1e-6) or (not ccw and cr >= -1e-6):
-                continue
-            # Check no other vertex lies inside ear triangle
-            has_inside = False
-            for j in indices:
-                if j in (i_prev, i_curr, i_next):
-                    continue
-                if pt_in_tri(pts2d[j], a, b, c):
-                    has_inside = True
-                    break
-            if not has_inside:
-                tris.append((verts[i_prev], verts[i_curr], verts[i_next]))
-                indices.pop(i)
-                ear_found = True
-                break
-        if not ear_found:
-            break
-
-    if len(indices) == 3:
-        tris.append((verts[indices[0]], verts[indices[1]], verts[indices[2]]))
-
-    # Ensure each triangle's 3D normal matches the BSP plane normal
-    out_tris = []
-    for t0, t1, t2 in tris:
-        e1 = (t1[0] - t0[0], t1[1] - t0[1], t1[2] - t0[2])
-        e2 = (t2[0] - t0[0], t2[1] - t0[1], t2[2] - t0[2])
-        tnx = e1[1] * e2[2] - e1[2] * e2[1]
-        tny = e1[2] * e2[0] - e1[0] * e2[2]
-        tnz = e1[0] * e2[1] - e1[1] * e2[0]
-        if (tnx * nx + tny * ny + tnz * nz) < 0:
-            out_tris.append((t0, t2, t1))
-        else:
-            out_tris.append((t0, t1, t2))
-    return out_tris
-
 def export_to_json(bsp, out_path):
     out = {'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
 
-    raw_ents = parse_entities_text(bsp['ent_text'])
-
-    # Export worldspawn (*0) plus static brush entities (func_brush, func_wall, func_breakable, etc.)
-    models_to_export = [(0, (0.0, 0.0, 0.0))]
-    solid_brush_classes = {'func_brush', 'func_wall', 'func_wall_toggle', 'func_breakable', 'func_illusionary'}
-    for kv in raw_ents:
-        cn = kv.get('classname', '')
-        if cn in solid_brush_classes:
-            m_str = kv.get('model', '')
-            if m_str.startswith('*'):
-                m_idx = int(m_str[1:])
-                if 0 < m_idx < len(bsp['models']):
-                    op = [float(x) for x in kv.get('origin', '0 0 0').split()]
-                    off = (op[0], op[1], op[2]) if len(op) == 3 else (0.0, 0.0, 0.0)
-                    models_to_export.append((m_idx, off))
+    world_model = bsp['models'][0]
+    first_face = world_model['firstface']
+    num_faces = world_model['numfaces']
 
     face_brushes = 0
     disp_brushes = 0
 
-    for m_idx, origin_offset in models_to_export:
-        mdl = bsp['models'][m_idx]
-        first_face = mdl['firstface']
-        num_faces = mdl['numfaces']
+    for fi in range(first_face, first_face + num_faces):
+        fp = build_face_poly(bsp, fi)
+        if not fp:
+            continue
 
-        for fi in range(first_face, first_face + num_faces):
-            fp = build_face_poly(bsp, fi, origin_offset)
-            if not fp:
-                continue
+        di_idx = fp['dispinfo_idx']
+        if di_idx >= 0 and di_idx < len(bsp['dispinfos']) and len(fp['verts']) == 4:
+            start_pos, dv_start, power = bsp['dispinfos'][di_idx]
+            dim = (1 << power) + 1
+            corners = fp['verts']
+            start_c = min(range(4), key=lambda idx: (
+                (corners[idx][0] - start_pos[0]) ** 2 +
+                (corners[idx][1] - start_pos[1]) ** 2 +
+                (corners[idx][2] - start_pos[2]) ** 2
+            ))
+            c00 = corners[start_c]
+            c10 = corners[(start_c + 1) % 4]
+            c11 = corners[(start_c + 2) % 4]
+            c01 = corners[(start_c + 3) % 4]
 
-            di_idx = fp['dispinfo_idx']
-            if di_idx >= 0 and di_idx < len(bsp['dispinfos']):
-                corners = simplify_quad_corners(fp['verts'])
-                if len(corners) == 4:
-                    start_pos, dv_start, power = bsp['dispinfos'][di_idx]
-                    dim = (1 << power) + 1
-                    start_c = min(range(4), key=lambda idx: (
-                        (corners[idx][0] - start_pos[0]) ** 2 +
-                        (corners[idx][1] - start_pos[1]) ** 2 +
-                        (corners[idx][2] - start_pos[2]) ** 2
-                    ))
-                    c00 = corners[start_c]
-                    c10 = corners[(start_c + 1) % 4]
-                    c11 = corners[(start_c + 2) % 4]
-                    c01 = corners[(start_c + 3) % 4]
+            grid = []
+            for r in range(dim):
+                vf = r / float(dim - 1)
+                row = []
+                for c in range(dim):
+                    uf = c / float(dim - 1)
+                    bx = (1 - uf) * (1 - vf) * c00[0] + uf * (1 - vf) * c10[0] + uf * vf * c11[0] + (1 - uf) * vf * c01[0]
+                    by = (1 - uf) * (1 - vf) * c00[1] + uf * (1 - vf) * c10[1] + uf * vf * c11[1] + (1 - uf) * vf * c01[1]
+                    bz = (1 - uf) * (1 - vf) * c00[2] + uf * (1 - vf) * c10[2] + uf * vf * c11[2] + (1 - uf) * vf * c01[2]
+                    vx, vy, vz, dist, _ = bsp['dispverts'][dv_start + r * dim + c]
+                    row.append((bx + vx * dist, by + vy * dist, bz + vz * dist))
+                grid.append(row)
 
-                    grid = []
-                    for r in range(dim):
-                        vf = r / float(dim - 1)
-                        row = []
-                        for c in range(dim):
-                            uf = c / float(dim - 1)
-                            bx = (1 - uf) * (1 - vf) * c00[0] + uf * (1 - vf) * c10[0] + uf * vf * c11[0] + (1 - uf) * vf * c01[0]
-                            by = (1 - uf) * (1 - vf) * c00[1] + uf * (1 - vf) * c10[1] + uf * vf * c11[1] + (1 - uf) * vf * c01[1]
-                            bz = (1 - uf) * (1 - vf) * c00[2] + uf * (1 - vf) * c10[2] + uf * vf * c11[2] + (1 - uf) * vf * c01[2]
-                            vx, vy, vz, dist, _ = bsp['dispverts'][dv_start + r * dim + c]
-                            row.append((bx + vx * dist, by + vy * dist, bz + vz * dist))
-                        grid.append(row)
-
-                    for r in range(dim - 1):
-                        for c in range(dim - 1):
-                            p00, p10, p11, p01 = grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]
-                            for tri in ((p00, p10, p11), (p00, p11, p01)):
-                                wb = make_wedge_brush(tri[0], tri[1], tri[2], fp['material'], fp['uaxis'], fp['vaxis'])
-                                if wb:
-                                    wb['id'] = len(out['brushes']) + 1
-                                    out['brushes'].append(wb)
-                                    disp_brushes += 1
-                    continue
-
+            for r in range(dim - 1):
+                for c in range(dim - 1):
+                    p00, p10, p11, p01 = grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]
+                    for tri in ((p00, p10, p11), (p00, p11, p01)):
+                        wb = make_wedge_brush(tri[0], tri[1], tri[2], fp['normal'], fp['material'], fp['uaxis'], fp['vaxis'])
+                        if wb:
+                            wb['id'] = len(out['brushes']) + 1
+                            out['brushes'].append(wb)
+                            disp_brushes += 1
+        else:
             nx, ny, nz = fp['normal']
-            tris = triangulate_polygon_3d(fp['verts'], (nx, ny, nz))
-            for t0, t1, t2 in tris:
-                b0 = (t0[0] - nx * 8.0, t0[1] - ny * 8.0, t0[2] - nz * 8.0)
-                b1 = (t1[0] - nx * 8.0, t1[1] - ny * 8.0, t1[2] - nz * 8.0)
-                b2 = (t2[0] - nx * 8.0, t2[1] - ny * 8.0, t2[2] - nz * 8.0)
+            front = fp['verts']
+            back = [(v[0] - nx * 8.0, v[1] - ny * 8.0, v[2] - nz * 8.0) for v in front]
+            all_p = front + back
+            xs = [p[0] for p in all_p]
+            ys = [p[1] for p in all_p]
+            zs = [p[2] for p in all_p]
+            mn = (min(xs), min(ys), min(zs))
+            mx = (max(xs), max(ys), max(zs))
+            center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
+            half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
 
-                all_p = [t0, t1, t2, b0, b1, b2]
-                xs = [p[0] for p in all_p]
-                ys = [p[1] for p in all_p]
-                zs = [p[2] for p in all_p]
-                mn = (min(xs), min(ys), min(zs))
-                mx = (max(xs), max(ys), max(zs))
-                center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
-                half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
+            front_n_yup = conv_normal(nx, ny, nz)
+            back_n_yup = conv_normal(-nx, -ny, -nz)
 
-                json_faces = [
-                    {
-                        'normal': [nx, nz, -ny],
-                        'material': fp['material'],
-                        'vertices': [conv_pt(*t0), conv_pt(*t2), conv_pt(*t1)],
-                        'uaxis': fp['uaxis'],
-                        'vaxis': fp['vaxis'],
-                    },
-                    {
-                        'normal': [-nx, -nz, ny],
-                        'material': fp['material'],
-                        'vertices': [conv_pt(*b0), conv_pt(*b1), conv_pt(*b2)],
-                        'uaxis': fp['uaxis'],
-                        'vaxis': fp['vaxis'],
-                    }
-                ]
-                out['brushes'].append({
-                    'id': len(out['brushes']) + 1,
-                    'position': conv_pt(*center),
-                    'halfSize': [half[0], half[2], half[1]],
+            front_verts = ensure_winding([conv_pt(*v) for v in front], front_n_yup, ccw=True)
+            back_verts = ensure_winding([conv_pt(*v) for v in back], back_n_yup, ccw=True)
+
+            json_faces = [
+                {
+                    'normal': front_n_yup,
                     'material': fp['material'],
-                    'faces': json_faces,
-                })
-                face_brushes += 1
+                    'vertices': front_verts,
+                    'uaxis': fp['uaxis'],
+                    'vaxis': fp['vaxis'],
+                },
+                {
+                    'normal': back_n_yup,
+                    'material': fp['material'],
+                    'vertices': back_verts,
+                    'uaxis': fp['uaxis'],
+                    'vaxis': fp['vaxis'],
+                }
+            ]
+            out['brushes'].append({
+                'id': len(out['brushes']) + 1,
+                'position': conv_pt(*center),
+                'halfSize': [half[0], half[2], half[1]],
+                'material': fp['material'],
+                'faces': json_faces,
+            })
+            face_brushes += 1
 
     # Parse Entities & Valve's Explicit Node Graph
+    raw_ents = parse_entities_text(bsp['ent_text'])
     nodeid_to_idx = {}
     node_links_raw = []
 
@@ -558,7 +474,7 @@ def export_to_json(bsp, out_path):
 
         # 👈 黑名单：只踢掉二进制定长结构里已经有的字段
         blacklist = {'origin', 'angles', 'classname', 'bbox_mins', 'bbox_maxs', 'hammerid'}
-        
+
         # 其他所有属性全部保留（包括 targetname, speed, _light 等等）
         props = {k: v for k, v in kv.items() if k.lower() not in blacklist}
 
@@ -579,7 +495,7 @@ def export_to_json(bsp, out_path):
         e_id = lk.get('EndNode', '')
         if s_id in nodeid_to_idx and e_id in nodeid_to_idx:
             out['nav_links'].append([nodeid_to_idx[s_id], nodeid_to_idx[e_id]])
-    
+
     # ================= 重新加入自动分组 =================
     groups = []
     nav_entities = []
@@ -613,15 +529,16 @@ def export_to_json(bsp, out_path):
     add_group("Enemy_Spawns", enemy_entities)
     add_group("Lighting", light_entities)
     add_group("Player_Spawn", spawn_entities)
+
     out['groups'] = groups
+    # ====================================================
 
     with open(out_path, 'w') as f:
         json.dump(out, f, indent=2)
-        print(f"[BSP->JSON] Wrote {face_brushes} world faces + {disp_brushes} disp triangles "
-        f"(from {len(models_to_export)} models), {len(out['entities'])} entities, "
-        f"{len(out['nav_nodes'])} nav_nodes, {len(out['nav_links'])} explicit links, {len(out['groups'])} groups")
+        print(f"[BSP->JSON] Wrote {face_brushes} world faces + {disp_brushes} disp triangles, "
+            f"{len(out['entities'])} entities, {len(out['nav_nodes'])} nav_nodes, {len(out['nav_links'])} explicit links, {len(out['groups'])} groups")
 
-if __name__ == '_main_':
+if __name__ == '__main__':
     if len(sys.argv) < 2:
         print("Usage: python bsp2json.py d1_town_01.bsp")
         sys.exit(1)
