@@ -316,6 +316,94 @@ def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
         'faces': faces
     }
 
+def triangulate_polygon_3d(verts, normal):
+    """Ear-clipping triangulation for arbitrary simple (convex or concave) 3D planar polygons."""
+    n = len(verts)
+    if n < 3:
+        return []
+    if n == 3:
+        return [(verts[0], verts[1], verts[2])]
+
+    nx, ny, nz = normal
+    # Project onto dominant 2D plane for robust 2D ear-clipping
+    ax, ay, az = abs(nx), abs(ny), abs(nz)
+    if az >= ax and az >= ay:
+        pts2d = [(v[0], v[1]) for v in verts]
+        flip = (nz < 0)
+    elif ay >= ax and ay >= az:
+        pts2d = [(v[0], v[2]) for v in verts]
+        flip = (ny > 0)
+    else:
+        pts2d = [(v[1], v[2]) for v in verts]
+        flip = (nx < 0)
+
+    # Compute signed 2D area to determine polygon winding
+    area = 0.0
+    for i in range(n):
+        x1, y1 = pts2d[i]
+        x2, y2 = pts2d[(i + 1) % n]
+        area += (x1 * y2 - x2 * y1)
+    ccw = area > 0.0
+
+    def cross2d(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    def pt_in_tri(p, a, b, c):
+        c1 = cross2d(a, b, p)
+        c2 = cross2d(b, c, p)
+        c3 = cross2d(c, a, p)
+        if ccw:
+            return c1 >= -1e-5 and c2 >= -1e-5 and c3 >= -1e-5
+        return c1 <= 1e-5 and c2 <= 1e-5 and c3 <= 1e-5
+
+    indices = list(range(n))
+    tris = []
+    guard = 0
+    while len(indices) > 3 and guard < n * n:
+        guard += 1
+        ear_found = False
+        m = len(indices)
+        for i in range(m):
+            i_prev = indices[(i - 1) % m]
+            i_curr = indices[i]
+            i_next = indices[(i + 1) % m]
+            a, b, c = pts2d[i_prev], pts2d[i_curr], pts2d[i_next]
+            cr = cross2d(a, b, c)
+            # Check convex ear
+            if (ccw and cr <= 1e-6) or (not ccw and cr >= -1e-6):
+                continue
+            # Check no other vertex lies inside ear triangle
+            has_inside = False
+            for j in indices:
+                if j in (i_prev, i_curr, i_next):
+                    continue
+                if pt_in_tri(pts2d[j], a, b, c):
+                    has_inside = True
+                    break
+            if not has_inside:
+                tris.append((verts[i_prev], verts[i_curr], verts[i_next]))
+                indices.pop(i)
+                ear_found = True
+                break
+        if not ear_found:
+            break
+
+    if len(indices) == 3:
+        tris.append((verts[indices[0]], verts[indices[1]], verts[indices[2]]))
+
+    # Ensure each triangle's 3D normal matches the BSP plane normal
+    out_tris = []
+    for t0, t1, t2 in tris:
+        e1 = (t1[0] - t0[0], t1[1] - t0[1], t1[2] - t0[2])
+        e2 = (t2[0] - t0[0], t2[1] - t0[1], t2[2] - t0[2])
+        tnx = e1[1] * e2[2] - e1[2] * e2[1]
+        tny = e1[2] * e2[0] - e1[0] * e2[2]
+        tnz = e1[0] * e2[1] - e1[1] * e2[0]
+        if (tnx * nx + tny * ny + tnz * nz) < 0:
+            out_tris.append((t0, t2, t1))
+        else:
+            out_tris.append((t0, t1, t2))
+    return out_tris
 
 def export_to_json(bsp, out_path):
     out = {'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
@@ -390,41 +478,45 @@ def export_to_json(bsp, out_path):
                     continue
 
             nx, ny, nz = fp['normal']
-            front = fp['verts']
-            back = [(v[0] - nx * 8.0, v[1] - ny * 8.0, v[2] - nz * 8.0) for v in front]
-            all_p = front + back
-            xs = [p[0] for p in all_p]
-            ys = [p[1] for p in all_p]
-            zs = [p[2] for p in all_p]
-            mn = (min(xs), min(ys), min(zs))
-            mx = (max(xs), max(ys), max(zs))
-            center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
-            half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
+            tris = triangulate_polygon_3d(fp['verts'], (nx, ny, nz))
+            for t0, t1, t2 in tris:
+                b0 = (t0[0] - nx * 8.0, t0[1] - ny * 8.0, t0[2] - nz * 8.0)
+                b1 = (t1[0] - nx * 8.0, t1[1] - ny * 8.0, t1[2] - nz * 8.0)
+                b2 = (t2[0] - nx * 8.0, t2[1] - ny * 8.0, t2[2] - nz * 8.0)
 
-            json_faces = [
-                {
-                    'normal': [nx, nz, -ny],
+                all_p = [t0, t1, t2, b0, b1, b2]
+                xs = [p[0] for p in all_p]
+                ys = [p[1] for p in all_p]
+                zs = [p[2] for p in all_p]
+                mn = (min(xs), min(ys), min(zs))
+                mx = (max(xs), max(ys), max(zs))
+                center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
+                half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
+
+                json_faces = [
+                    {
+                        'normal': [nx, nz, -ny],
+                        'material': fp['material'],
+                        'vertices': [conv_pt(*t0), conv_pt(*t2), conv_pt(*t1)],
+                        'uaxis': fp['uaxis'],
+                        'vaxis': fp['vaxis'],
+                    },
+                    {
+                        'normal': [-nx, -nz, ny],
+                        'material': fp['material'],
+                        'vertices': [conv_pt(*b0), conv_pt(*b1), conv_pt(*b2)],
+                        'uaxis': fp['uaxis'],
+                        'vaxis': fp['vaxis'],
+                    }
+                ]
+                out['brushes'].append({
+                    'id': len(out['brushes']) + 1,
+                    'position': conv_pt(*center),
+                    'halfSize': [half[0], half[2], half[1]],
                     'material': fp['material'],
-                    'vertices': [conv_pt(*v) for v in reversed(front)],
-                    'uaxis': fp['uaxis'],
-                    'vaxis': fp['vaxis'],
-                },
-                {
-                    'normal': [-nx, -nz, ny],
-                    'material': fp['material'],
-                    'vertices': [conv_pt(*v) for v in back],
-                    'uaxis': fp['uaxis'],
-                    'vaxis': fp['vaxis'],
-                }
-            ]
-            out['brushes'].append({
-                'id': len(out['brushes']) + 1,
-                'position': conv_pt(*center),
-                'halfSize': [half[0], half[2], half[1]],
-                'material': fp['material'],
-                'faces': json_faces,
-            })
-            face_brushes += 1
+                    'faces': json_faces,
+                })
+                face_brushes += 1
 
     # Parse Entities & Valve's Explicit Node Graph
     nodeid_to_idx = {}
