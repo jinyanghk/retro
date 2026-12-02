@@ -1,6 +1,8 @@
 #pragma once
 
 #include <string>
+#include <glm/glm.hpp>
+
 #include "GameExport.h"
 #include "GameTypes.h"
 #include "MapFormat.h"
@@ -34,3 +36,5 @@ GAME_API void CleanupLevel();
 
 GAME_API GameRenderSnapshot GetGameRenderSnapshot();
 GAME_API bool PollLevelChange(char* outNextMap, size_t maxLen);
+
+GAME_API glm::vec3 GetLevelStartPos();

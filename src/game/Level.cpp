@@ -138,9 +138,7 @@ void InitLevel(const MapData& mapData, PlayerState& outPlayer) {
     outPlayer.pos = spawnPos + glm::vec3(0.0f, 36.0f, 0.0f);
     outPlayer.camYaw = spawnAngles.y; 
     outPlayer.camPitch = 0.0f;
-    
     outPlayer.camYaw = 0.0f;
-    outPlayer.camPitch = 0.0f;
     outPlayer.vel = glm::vec3(0.0f);
 
     g_world.SetPlayerState(outPlayer.pos, outPlayer.health);
@@ -215,4 +213,8 @@ std::vector<ZombieDebugInfo> GetZombieDebugInfo() {
         }
     }
     return out;
+}
+
+glm::vec3 GetLevelStartPos() {
+    return g_world.GetPlayerStartPos();
 }
