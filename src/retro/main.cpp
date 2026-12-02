@@ -21,7 +21,7 @@ int main(int argc, char* argv[]) {
                 << ", commit: " << Version::GIT_HASH << ", "
                 << Version::CMAKE_BUILD_TYPE << std::endl;
 
-    //std::set_terminate(MyTerminate);
+    std::set_terminate(MyTerminate);
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "+map") == 0 && i + 1 < argc) {
@@ -88,28 +88,6 @@ int main(int argc, char* argv[]) {
         mapData.cnv, mapData.cni, mapData.cni % 3);
 
     PlayerState player;
-    
-    // 👈 第一步：直接从地图 JSON 实体里找 primary 出生点，不依赖 World 初始化
-    glm::vec3 spawnPos(0.0f, 200.0f, 0.0f); // 默认兜底高度
-    for (const auto& ent : mapData.entities) {
-        if (ent.classname == "info_player_start") {
-            bool isPrimary = false;
-            if (ent.kv.contains("properties") && ent.kv["properties"].is_object()) {
-                if (ent.kv["properties"].contains("targetname") && 
-                    ent.kv["properties"]["targetname"] == "primary") {
-                    isPrimary = true;
-                }
-            }
-            if (isPrimary || spawnPos.y == 200.0f) {
-                spawnPos = ent.origin;
-            }
-        }
-    }
-    
-    // 抬高 36 单位作为玩家身体中心
-    player.pos = glm::vec3(0.0f, 500.0f, 0.0f);
-    player.camYaw = 0;
-    player.health = 100.0f;
 
     // 👈 第二步：先创建物理刚体
     JPH::BodyID player_body = CreatePlayerBody(player.pos.x, player.pos.y, player.pos.z);
@@ -160,9 +138,13 @@ int main(int argc, char* argv[]) {
                     levelInput.useJustPressed = true;
                 } else if (sc == SDL_SCANCODE_R) {
                     player.health = 100.0f;
-                    player.pos = glm::vec3(0.0f, 100.0f, 0.0f); 
+                    player.pos = GetLevelStartPos() + glm::vec3(0.0f, 36.0f, 0.0f);
                     player.camYaw = 0.0f;
                     player.vel = glm::vec3(0.0f);
+                    
+                    if (!player_body.IsInvalid()) {
+                        MoveKinematicBody(player_body, player.pos.x, player.pos.y, player.pos.z);
+                    }
                 }
             } else if (event.type == SDL_MOUSEBUTTONDOWN && mouseCaptured) {
                 if (event.button.button == SDL_BUTTON_LEFT) {
@@ -210,7 +192,7 @@ int main(int argc, char* argv[]) {
 
         // Update Player, Physics, and World Entities
         UpdatePlayer(player, deltaTime, player_body);
-        //printf("[Main] After UpdatePlayer, Player Y: %.1f\n", player.pos.y);
+       
         float prevHp = player.health;
         UpdateLevel(player, levelInput, deltaTime);
         if (player.health < prevHp) {
@@ -220,10 +202,15 @@ int main(int argc, char* argv[]) {
         }
         if (player.health <= 0.0f) {
             player.health = 100.0f;
-            player.health = 100.0f;
-            player.pos = glm::vec3(0.0f, 100.0f, 0.0f); 
+            
+            // 👈 用刚才暴露的函数拿出生点
+            player.pos = GetLevelStartPos() + glm::vec3(0.0f, 36.0f, 0.0f);
             player.camYaw = 0.0f;
             player.vel = glm::vec3(0.0f);
+            
+            if (!player_body.IsInvalid()) {
+                MoveKinematicBody(player_body, player.pos.x, player.pos.y, player.pos.z);
+            }
         }
 
         UpdatePhysics(deltaTime);
