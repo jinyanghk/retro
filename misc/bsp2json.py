@@ -29,8 +29,13 @@ SURF_HINT = 0x0100
 SURF_SKIP = 0x0200
 SURF_TRIGGER = 0x0400
 
-# 保持昨晚成功的跳过逻辑，不剔除 NODRAW 导致碰撞丢失
 SKIP_FLAGS = SURF_SKY2D | SURF_SKY | SURF_HINT | SURF_SKIP | SURF_TRIGGER
+
+NON_SOLID_TOOL_MATS = (
+    'tools/toolstrigger', 'tools/toolsskip', 'tools/toolshint',
+    'tools/toolsareaportal', 'tools/toolsoccluder', 'tools/toolsinvisibleladder',
+    'tools/toolsfog', 'tools/toolsskybox', 'tools/tools2dskybox'
+)
 
 
 def read_lump(data, lumps, idx):
@@ -61,8 +66,10 @@ def conv_axis(vec4, scale_hint=1.0):
 _AUTO_TEX_RE = re.compile(r'^maps/[^/]+/(.+?)_(-?\d+)_(-?\d+)_(-?\d+)$', re.IGNORECASE)
 _WVT_PATCH_RE = re.compile(r'^maps/[^/]+/(.+?)_wvt_patch$', re.IGNORECASE)
 
+
 def clean_material_name(mat):
-    if not mat: return "dev/dev_measuregeneric01"
+    if not mat:
+        return "dev/dev_measuregeneric01"
     m = _AUTO_TEX_RE.match(mat)
     if not m:
         m = _WVT_PATCH_RE.match(mat)
@@ -198,7 +205,28 @@ def parse_entities_text(ent_text):
     return entities
 
 
-def build_face_poly(bsp, face_idx):
+def simplify_quad_corners(verts):
+    if len(verts) <= 4:
+        return verts
+    corners = []
+    n = len(verts)
+    for i in range(n):
+        prev_v = verts[(i - 1) % n]
+        curr_v = verts[i]
+        next_v = verts[(i + 1) % n]
+        e1 = (curr_v[0] - prev_v[0], curr_v[1] - prev_v[1], curr_v[2] - prev_v[2])
+        e2 = (next_v[0] - curr_v[0], next_v[1] - curr_v[1], next_v[2] - curr_v[2])
+        l1 = math.sqrt(e1[0]**2 + e1[1]**2 + e1[2]**2)
+        l2 = math.sqrt(e2[0]**2 + e2[1]**2 + e2[2]**2)
+        if l1 < 1e-4 or l2 < 1e-4:
+            continue
+        dot = (e1[0]*e2[0] + e1[1]*e2[1] + e1[2]*e2[2]) / (l1 * l2)
+        if dot < 0.999:
+            corners.append(curr_v)
+    return corners if len(corners) == 4 else verts[:4]
+
+
+def build_face_poly(bsp, face_idx, origin_offset=(0.0, 0.0, 0.0)):
     planenum, side, firstedge, numedges, texinfo_idx, dispinfo_idx = bsp['faces'][face_idx]
     if texinfo_idx < 0 or texinfo_idx >= len(bsp['texinfos']):
         return None
@@ -211,19 +239,18 @@ def build_face_poly(bsp, face_idx):
     if 0 <= td_idx < len(bsp['texdatas']):
         str_id = bsp['texdatas'][td_idx][3]
         mat_name = bsp['get_tex_name'](str_id)
-    
+
     mat_name = clean_material_name(mat_name)
-    if 'tools/' in mat_name:
+    if any(ns in mat_name for ns in NON_SOLID_TOOL_MATS):
         return None
 
+    ox, oy, oz = origin_offset
     poly_verts = []
     for k in range(numedges):
         se = bsp['surfedges'][firstedge + k]
-        if se >= 0:
-            v_idx = bsp['edges'][se][0]
-        else:
-            v_idx = bsp['edges'][-se][1]
-        poly_verts.append(bsp['verts'][v_idx])
+        v_idx = bsp['edges'][se][0] if se >= 0 else bsp['edges'][-se][1]
+        vx, vy, vz = bsp['verts'][v_idx]
+        poly_verts.append((vx + ox, vy + oy, vz + oz))
 
     if len(poly_verts) < 3:
         return None
@@ -293,56 +320,75 @@ def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
 def export_to_json(bsp, out_path):
     out = {'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
 
-    world_model = bsp['models'][0]
-    first_face = world_model['firstface']
-    num_faces = world_model['numfaces']
+    raw_ents = parse_entities_text(bsp['ent_text'])
+
+    # Export worldspawn (*0) plus static brush entities (func_brush, func_wall, func_breakable, etc.)
+    models_to_export = [(0, (0.0, 0.0, 0.0))]
+    solid_brush_classes = {'func_brush', 'func_wall', 'func_wall_toggle', 'func_breakable', 'func_illusionary'}
+    for kv in raw_ents:
+        cn = kv.get('classname', '')
+        if cn in solid_brush_classes:
+            m_str = kv.get('model', '')
+            if m_str.startswith('*'):
+                m_idx = int(m_str[1:])
+                if 0 < m_idx < len(bsp['models']):
+                    op = [float(x) for x in kv.get('origin', '0 0 0').split()]
+                    off = (op[0], op[1], op[2]) if len(op) == 3 else (0.0, 0.0, 0.0)
+                    models_to_export.append((m_idx, off))
 
     face_brushes = 0
     disp_brushes = 0
 
-    for fi in range(first_face, first_face + num_faces):
-        fp = build_face_poly(bsp, fi)
-        if not fp:
-            continue
+    for m_idx, origin_offset in models_to_export:
+        mdl = bsp['models'][m_idx]
+        first_face = mdl['firstface']
+        num_faces = mdl['numfaces']
 
-        di_idx = fp['dispinfo_idx']
-        if di_idx >= 0 and di_idx < len(bsp['dispinfos']) and len(fp['verts']) == 4:
-            start_pos, dv_start, power = bsp['dispinfos'][di_idx]
-            dim = (1 << power) + 1
-            corners = fp['verts']
-            start_c = min(range(4), key=lambda idx: (
-                (corners[idx][0] - start_pos[0]) ** 2 +
-                (corners[idx][1] - start_pos[1]) ** 2 +
-                (corners[idx][2] - start_pos[2]) ** 2
-            ))
-            c00 = corners[start_c]
-            c10 = corners[(start_c + 1) % 4]
-            c11 = corners[(start_c + 2) % 4]
-            c01 = corners[(start_c + 3) % 4]
+        for fi in range(first_face, first_face + num_faces):
+            fp = build_face_poly(bsp, fi, origin_offset)
+            if not fp:
+                continue
 
-            grid = []
-            for r in range(dim):
-                vf = r / float(dim - 1)
-                row = []
-                for c in range(dim):
-                    uf = c / float(dim - 1)
-                    bx = (1 - uf) * (1 - vf) * c00[0] + uf * (1 - vf) * c10[0] + uf * vf * c11[0] + (1 - uf) * vf * c01[0]
-                    by = (1 - uf) * (1 - vf) * c00[1] + uf * (1 - vf) * c10[1] + uf * vf * c11[1] + (1 - uf) * vf * c01[1]
-                    bz = (1 - uf) * (1 - vf) * c00[2] + uf * (1 - vf) * c10[2] + uf * vf * c11[2] + (1 - uf) * vf * c01[2]
-                    vx, vy, vz, dist, _ = bsp['dispverts'][dv_start + r * dim + c]
-                    row.append((bx + vx * dist, by + vy * dist, bz + vz * dist))
-                grid.append(row)
+            di_idx = fp['dispinfo_idx']
+            if di_idx >= 0 and di_idx < len(bsp['dispinfos']):
+                corners = simplify_quad_corners(fp['verts'])
+                if len(corners) == 4:
+                    start_pos, dv_start, power = bsp['dispinfos'][di_idx]
+                    dim = (1 << power) + 1
+                    start_c = min(range(4), key=lambda idx: (
+                        (corners[idx][0] - start_pos[0]) ** 2 +
+                        (corners[idx][1] - start_pos[1]) ** 2 +
+                        (corners[idx][2] - start_pos[2]) ** 2
+                    ))
+                    c00 = corners[start_c]
+                    c10 = corners[(start_c + 1) % 4]
+                    c11 = corners[(start_c + 2) % 4]
+                    c01 = corners[(start_c + 3) % 4]
 
-            for r in range(dim - 1):
-                for c in range(dim - 1):
-                    p00, p10, p11, p01 = grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]
-                    for tri in ((p00, p10, p11), (p00, p11, p01)):
-                        wb = make_wedge_brush(tri[0], tri[1], tri[2], fp['material'], fp['uaxis'], fp['vaxis'])
-                        if wb:
-                            wb['id'] = len(out['brushes']) + 1
-                            out['brushes'].append(wb)
-                            disp_brushes += 1
-        else:
+                    grid = []
+                    for r in range(dim):
+                        vf = r / float(dim - 1)
+                        row = []
+                        for c in range(dim):
+                            uf = c / float(dim - 1)
+                            bx = (1 - uf) * (1 - vf) * c00[0] + uf * (1 - vf) * c10[0] + uf * vf * c11[0] + (1 - uf) * vf * c01[0]
+                            by = (1 - uf) * (1 - vf) * c00[1] + uf * (1 - vf) * c10[1] + uf * vf * c11[1] + (1 - uf) * vf * c01[1]
+                            bz = (1 - uf) * (1 - vf) * c00[2] + uf * (1 - vf) * c10[2] + uf * vf * c11[2] + (1 - uf) * vf * c01[2]
+                            vx, vy, vz, dist, _ = bsp['dispverts'][dv_start + r * dim + c]
+                            row.append((bx + vx * dist, by + vy * dist, bz + vz * dist))
+                        grid.append(row)
+
+                    for r in range(dim - 1):
+                        for c in range(dim - 1):
+                            p00, p10, p11, p01 = grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]
+                            for tri in ((p00, p10, p11), (p00, p11, p01)):
+                                wb = make_wedge_brush(tri[0], tri[1], tri[2], fp['material'], fp['uaxis'], fp['vaxis'])
+                                if wb:
+                                    wb['id'] = len(out['brushes']) + 1
+                                    out['brushes'].append(wb)
+                                    disp_brushes += 1
+                    continue
+
             nx, ny, nz = fp['normal']
             front = fp['verts']
             back = [(v[0] - nx * 8.0, v[1] - ny * 8.0, v[2] - nz * 8.0) for v in front]
@@ -381,13 +427,12 @@ def export_to_json(bsp, out_path):
             face_brushes += 1
 
     # Parse Entities & Valve's Explicit Node Graph
-    raw_ents = parse_entities_text(bsp['ent_text'])
     nodeid_to_idx = {}
     node_links_raw = []
 
     for idx, kv in enumerate(raw_ents):
         cn = kv.get('classname', '')
-        
+
         # 👈 除了 info_node_link 需要单独处理（因为要建连线），其他所有实体一律全抓！
         if cn == 'info_node_link':
             node_links_raw.append(kv)
@@ -418,7 +463,7 @@ def export_to_json(bsp, out_path):
             out['nav_nodes'].append(conv_pt(origin[0], origin[1], origin[2] + 8.0))
 
         y_lift = 8.0 if cn == 'info_node' else 0.0
-        
+
         # 👈 黑名单：只踢掉二进制定长结构里已经有的字段
         blacklist = {'origin', 'angles', 'classname', 'bbox_mins', 'bbox_maxs', 'hammerid'}
         
@@ -463,7 +508,8 @@ def export_to_json(bsp, out_path):
             spawn_entities.append(eid)
 
     def add_group(name, entities):
-        if not entities: return
+        if not entities:
+            return
         groups.append({
             "name": name,
             "visible": True,
@@ -475,18 +521,17 @@ def export_to_json(bsp, out_path):
     add_group("Enemy_Spawns", enemy_entities)
     add_group("Lighting", light_entities)
     add_group("Player_Spawn", spawn_entities)
-
     out['groups'] = groups
-    # ====================================================
 
     with open(out_path, 'w') as f:
         json.dump(out, f, indent=2)
-    print(f"[BSP->JSON] Wrote {face_brushes} world faces + {disp_brushes} disp triangles, "
-        f"{len(out['entities'])} entities, {len(out['nav_nodes'])} nav_nodes, {len(out['nav_links'])} explicit links, {len(out['groups'])} groups")
+        print(f"[BSP->JSON] Wrote {face_brushes} world faces + {disp_brushes} disp triangles "
+        f"(from {len(models_to_export)} models), {len(out['entities'])} entities, "
+        f"{len(out['nav_nodes'])} nav_nodes, {len(out['nav_links'])} explicit links, {len(out['groups'])} groups")
 
-if __name__ == '__main__':
+if __name__ == '_main_':
     if len(sys.argv) < 2:
-        print("Usage: python bsp2json.py d1_town_05.bsp")
+        print("Usage: python bsp2json.py d1_town_01.bsp")
         sys.exit(1)
     bsp_file = sys.argv[1]
     json_file = bsp_file.rsplit('.', 1)[0] + '.json'
