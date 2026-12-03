@@ -63,6 +63,16 @@ void World::LoadFromMap(const MapData& mapData) {
             cls.find("path_") == 0 || 
             cls.find("light") == 0 || 
             cls.find("env_") == 0 ||
+            cls.find("keyframe_") == 0 ||
+            cls.find("scripted_") == 0 ||
+            cls.find("ambient_") == 0 ||
+            cls.find("filter_") == 0 ||
+            cls.find("move_") == 0 ||
+            cls.find("func_") == 0 ||
+            cls.find("phys_") == 0 ||
+            cls.find("ai_") == 0 ||
+            cls.find("constraint") == 0 ||
+            cls.find("infodecal") == 0 ||
             cls.find("trigger_") == 0) {
             continue; // 直接跳过，不生成物理刚体，也不进渲染列表
         }
