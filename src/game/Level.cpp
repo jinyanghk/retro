@@ -71,26 +71,19 @@ namespace {
                 box.entityType = 2;
 
                 std::string modelStr = prop->GetModelName();
-                std::transform(modelStr.begin(), modelStr.end(), modelStr.begin(), ::tolower);
 
-                // 👈 加这行打印，看看渲染快照到底有没有收到它！
-                //printf("[Snapshot] Prop: %s, Pos: (%.1f, %.1f, %.1f), Size: (%.1f, %.1f, %.1f)\n",
-                //       modelStr.c_str(), box.center.x, box.center.y, box.center.z,
-                //       box.halfExtents.x, box.halfExtents.y, box.halfExtents.z);
+                // 替换后缀为 .gltf
+                size_t dotPos = modelStr.find_last_of('.');
+                if (dotPos != std::string::npos) {
+                    modelStr = modelStr.substr(0, dotPos) + ".gltf";
+                }                
 
-                if (prop->IsExplosive()) {
-                    strncpy(box.modelName, "explosive_barrel", sizeof(box.modelName) - 1);
-                    box.color = glm::vec3(0.85f, 0.15f, 0.15f); // 红色
-                } 
-                else if (modelStr.find("crate") != std::string::npos) {
-                    strncpy(box.modelName, "wood_crate", sizeof(box.modelName) - 1);
-                    box.color = glm::vec3(0.6f, 0.5f, 0.35f); // 棕色
-                } 
-                else {
-                    // 👈 关键：其他的乱七八糟（桌子、油漆桶），全都画成灰色方块！
-                    box.modelName[0] = '\0'; 
-                    box.color = glm::vec3(0.5f, 0.5f, 0.5f); // 灰色
-                }
+                // 把相对路径塞进 modelName 数组（注意：GameRenderBox 的 modelName 长度够不够？不够的话建议换成 std::string）
+                strncpy(box.modelName, modelStr.c_str(), sizeof(box.modelName) - 1);
+
+                //std::transform(modelStr.begin(), modelStr.end(), modelStr.begin(), ::tolower);
+
+
             }
             // 3. 纯几何物理块
             else if (const auto* phys = dynamic_cast<const func_physbox*>(ent)) {

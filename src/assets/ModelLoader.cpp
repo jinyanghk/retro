@@ -124,27 +124,23 @@ std::vector<Mesh> ModelLoader::LoadModel(const std::string& path,
         }
 
         if (aMesh->mMaterialIndex >= 0) {
-            // 👈 直接根据文件夹路径判断，写死贴图名字！
-            if (dir.find("zombie") != std::string::npos) {
-                // 丧尸贴图
-                std::string texPath = "materials/models/zombie_classic/Zombie_Classic_sheet.png";
-                mesh.textureID = TextureCache::GetTextureByPath(texPath);
-                std::string normalPath = "materials/models/zombie_classic/Zombie_Classic_sheet_normal.png";
-                mesh.normalMapID = TextureCache::GetTextureByPath(normalPath);
-            } 
-            else if (dir.find("woodcrate") != std::string::npos) {
-                // 木箱贴图
-                std::string texPath = "materials/props/woodcrate001a.png";
-                mesh.textureID = TextureCache::GetTextureByPath(texPath);
-                mesh.normalMapID = 0; // 木箱可能没有法线
+            aiMaterial* material = s_scene->mMaterials[aMesh->mMaterialIndex];
+            aiString texPath;
+            
+            // 读取 gltf 里写的 baseColorTexture
+            if (material->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) == AI_SUCCESS) {
+                // texPath 就是 "materials/models/alyx/alyx_sheet.png"
+                mesh.textureID = TextureCache::GetTextureByPath(texPath.C_Str());
+            } else {
+                mesh.textureID = 0;
             }
-            else if (dir.find("oildrum") != std::string::npos) {
-                // 油桶贴图（就是你截图里的那个带 a 的）
-                std::string texPath = "materials/models/props_c17/oil_drum001a.png";
-                mesh.textureID = TextureCache::GetTextureByPath(texPath);
-                
-                std::string normalPath = "materials/models/props_c17/oil_drum001a_normal.png";
-                mesh.normalMapID = TextureCache::GetTextureByPath(normalPath);
+
+            // 读取法线贴图
+            aiString normalPath;
+            if (material->GetTexture(aiTextureType_NORMALS, 0, &normalPath) == AI_SUCCESS) {
+                mesh.normalMapID = TextureCache::GetTextureByPath(normalPath.C_Str());
+            } else {
+                mesh.normalMapID = 0;
             }
         }
 
