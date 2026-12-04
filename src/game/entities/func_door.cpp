@@ -1,11 +1,11 @@
-#include "EntityDoor.h"
+#include "func_door.h"
 #include "../EntityFactory.h"
 #include "../World.h"
 #include "Physics.h"
 #include <algorithm>
 #include <cmath>
 
-REGISTER_ENTITY("func_door", EntityDoor);
+REGISTER_ENTITY("func_door", func_door);
 
 static glm::vec3 ParseMoveDir(const glm::vec3& angles) {
     // Hammer stores movedir as pitch yaw roll (-90 = up, 90 = down, otherwise yaw in XZ plane)
@@ -15,7 +15,7 @@ static glm::vec3 ParseMoveDir(const glm::vec3& angles) {
     return glm::normalize(glm::vec3(std::cos(yawRad), 0.0f, std::sin(yawRad)));
 }
 
-void EntityDoor::Spawn(World& world, const EntitySpawnData& data) {
+void func_door::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
 
     m_closedMins = m_bboxMins;
@@ -44,7 +44,7 @@ void EntityDoor::Spawn(World& world, const EntitySpawnData& data) {
     world.RegisterBody(id, this);
 }
 
-void EntityDoor::Think(World& world, float dt) {
+void func_door::Think(World& world, float dt) {
     if (m_state == DoorState::Opening) {
         float step = (m_speed / m_moveDist) * dt;
         m_openFraction = std::min(1.0f, m_openFraction + step);
@@ -80,20 +80,20 @@ void EntityDoor::Think(World& world, float dt) {
     }
 }
 
-void EntityDoor::Destroy(World& world) {
+void func_door::Destroy(World& world) {
     if (HasBody()) {
         DestroyBodySafe(m_bodyId);
     }
     Entity::Destroy(world);
 }
 
-void EntityDoor::Use(World& world, Entity* activator) {
+void func_door::Use(World& world, Entity* activator) {
     if (m_useOpens) {
         Toggle(world);
     }
 }
 
-void EntityDoor::AcceptInput(World& world, const std::string& inputName, Entity* activator, const std::string& param) {
+void func_door::AcceptInput(World& world, const std::string& inputName, Entity* activator, const std::string& param) {
     if (inputName == "Open") {
         Open(world);
     } else if (inputName == "Close") {
@@ -105,19 +105,19 @@ void EntityDoor::AcceptInput(World& world, const std::string& inputName, Entity*
     }
 }
 
-void EntityDoor::Open(World& world) {
+void func_door::Open(World& world) {
     if (m_state == DoorState::Open || m_state == DoorState::Opening) return;
     m_state = DoorState::Opening;
     FireOutput(world, "OnOpen");
 }
 
-void EntityDoor::Close(World& world) {
+void func_door::Close(World& world) {
     if (m_state == DoorState::Closed || m_state == DoorState::Closing) return;
     m_state = DoorState::Closing;
     FireOutput(world, "OnClose");
 }
 
-void EntityDoor::Toggle(World& world) {
+void func_door::Toggle(World& world) {
     if (m_state == DoorState::Closed || m_state == DoorState::Closing) {
         Open(world);
     } else {

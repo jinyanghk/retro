@@ -1,6 +1,6 @@
 #include "World.h"
 #include "EntityFactory.h"
-#include "entities/EntityZombie.h" // 👈 必须包含
+#include "entities/npc_zombie.h" // 👈 必须包含
 #include "Physics.h"
 #include "BVH.h" 
 

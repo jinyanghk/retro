@@ -1,4 +1,4 @@
-#include "EntityPropPhysics.h"
+#include "prop_physics.h"
 #include "../EntityFactory.h"
 #include "../World.h"
 #include "Physics.h"
@@ -6,12 +6,12 @@
 #include <algorithm>
 
 // 👈 统一接管所有 HL2 的物理道具
-REGISTER_ENTITY("prop_physics", EntityPropPhysics);
-REGISTER_ENTITY("prop_crate", EntityPropPhysics); // 👈 必须加上
-REGISTER_ENTITY("prop_oildrum", EntityPropPhysics); // 👈 必须加上
-REGISTER_ENTITY("prop_generic", EntityPropPhysics); // 👈 必须加上
+REGISTER_ENTITY("prop_physics", prop_physics);
+REGISTER_ENTITY("prop_crate", prop_physics); // 👈 必须加上
+REGISTER_ENTITY("prop_oildrum", prop_physics); // 👈 必须加上
+REGISTER_ENTITY("prop_generic", prop_physics); // 👈 必须加上
 
-void EntityPropPhysics::Spawn(World& world, const EntitySpawnData& data) {
+void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
 
     // 1. 直接用 record 里的真实原点
@@ -66,7 +66,7 @@ void EntityPropPhysics::Spawn(World& world, const EntitySpawnData& data) {
     //       m_modelName.c_str(), spawnPos.x, spawnPos.y, spawnPos.z);
 }
 
-void EntityPropPhysics::Think(World& world, float dt) {
+void prop_physics::Think(World& world, float dt) {
     if (!HasBody()) return;
 
     // 同步物理刚体的位置到实体
@@ -76,14 +76,14 @@ void EntityPropPhysics::Think(World& world, float dt) {
     }
 }
 
-void EntityPropPhysics::Destroy(World& world) {
+void prop_physics::Destroy(World& world) {
     if (HasBody()) {
         DestroyBodySafe(m_bodyId);
     }
     Entity::Destroy(world);
 }
 
-void EntityPropPhysics::TakeDamage(World& world, float amount, Entity* attacker, const glm::vec3& force) {
+void prop_physics::TakeDamage(World& world, float amount, Entity* attacker, const glm::vec3& force) {
     if (m_exploded) return;
 
     // 受到物理冲击（比如被子弹打，或者被重力枪扔）
@@ -102,7 +102,7 @@ void EntityPropPhysics::TakeDamage(World& world, float amount, Entity* attacker,
     }
 }
 
-void EntityPropPhysics::Explode(World& world, Entity* attacker) {
+void prop_physics::Explode(World& world, Entity* attacker) {
     if (m_exploded) return;
     m_exploded = true;
 

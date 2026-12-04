@@ -3,10 +3,10 @@
 #include "Weapon.h"
 #include "Player.h"
 #include "Physics.h"
-#include "entities/EntityDoor.h"
-#include "entities/EntityFuncPhysbox.h"
-#include "entities/EntityPropPhysics.h"
-#include "entities/EntityZombie.h"
+#include "entities/func_door.h"
+#include "entities/func_physbox.h"
+#include "entities/prop_physics.h"
+#include "entities/npc_zombie.h"
 #include <cstring>
 #include <algorithm>
 #include <vector>
@@ -42,7 +42,7 @@ namespace {
 
             // 1. 僵尸（最优先拦截，直接用字符串匹配，绝不走 dynamic_cast 避免意外）
             if (cls == "npc_zombie") {
-                auto* zombie = dynamic_cast<const EntityZombie*>(ent);
+                auto* zombie = dynamic_cast<const npc_zombie*>(ent);
                 box.center = ent->GetPosition() + glm::vec3(0.0f, 36.0f, 0.0f);
                 box.halfExtents = glm::vec3(16.0f, 36.0f, 16.0f);
                 box.color = glm::vec3(0.20f, 0.65f, 0.25f); 
@@ -54,7 +54,7 @@ namespace {
             }
 
             // 2. 门
-            if (const auto* door = dynamic_cast<const EntityDoor*>(ent)) {
+            if (const auto* door = dynamic_cast<const func_door*>(ent)) {
                 glm::vec3 mins = door->GetCurrentMins();
                 glm::vec3 maxs = door->GetCurrentMaxs();
                 box.center = (mins + maxs) * 0.5f;
@@ -64,7 +64,7 @@ namespace {
                 box.entityType = 1;
             } 
             // 3. 物理道具 (木箱、炸药桶、杂物)
-            else if (const auto* prop = dynamic_cast<const EntityPropPhysics*>(ent)) {
+            else if (const auto* prop = dynamic_cast<const prop_physics*>(ent)) {
                 box.center = prop->GetPosition();
                 box.halfExtents = prop->GetHalfExtents();
                 box.yaw = 0.0f;
@@ -93,7 +93,7 @@ namespace {
                 }
             }
             // 3. 纯几何物理块
-            else if (const auto* phys = dynamic_cast<const EntityFuncPhysbox*>(ent)) {
+            else if (const auto* phys = dynamic_cast<const func_physbox*>(ent)) {
                 box.center = phys->GetPosition();
                 box.halfExtents = phys->GetHalfExtents();
                 box.color = glm::vec3(0.60f, 0.50f, 0.35f);
@@ -204,7 +204,7 @@ bool PollLevelChange(char* outNextMap, size_t maxLen) {
 std::vector<ZombieDebugInfo> GetZombieDebugInfo() {
     std::vector<ZombieDebugInfo> out;
     for (const auto& ent : g_world.GetEntities()) {
-        if (auto* z = dynamic_cast<EntityZombie*>(ent.get())) {
+        if (auto* z = dynamic_cast<npc_zombie*>(ent.get())) {
             ZombieDebugInfo info;
             info.pos = z->GetPosition();
             info.state = z->GetRenderState();

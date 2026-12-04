@@ -2,7 +2,7 @@
 
 #include "../Entity.h"
 
-class EntityDoor : public Entity {
+class func_door : public Entity {
 public:
     enum class DoorState { Closed, Opening, Open, Closing };
 

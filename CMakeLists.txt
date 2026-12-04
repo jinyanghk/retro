@@ -277,11 +277,11 @@ add_library(game SHARED
     src/game/AStar.cpp
     src/game/Entity.cpp
     src/game/World.cpp
-    src/game/entities/EntityDoor.cpp
+    src/game/entities/func_door.cpp
     src/game/entities/EntityTrigger.cpp
-    src/game/entities/EntityFuncPhysbox.cpp
-    src/game/entities/EntityPropPhysics.cpp
-    src/game/entities/EntityZombie.cpp
+    src/game/entities/func_physbox.cpp
+    src/game/entities/prop_physics.cpp
+    src/game/entities/npc_zombie.cpp
 )
 target_compile_definitions(game PRIVATE GAME_EXPORTS)
 target_include_directories(game PUBLIC src/game src/common src/physics ${CMAKE_CURRENT_BINARY_DIR})

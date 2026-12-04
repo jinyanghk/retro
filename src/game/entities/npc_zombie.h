@@ -3,7 +3,7 @@
 #include "../Entity.h"
 #include <vector>
 
-class EntityZombie : public Entity {
+class npc_zombie : public Entity {
 public:
     enum class AIState { Idle, Chase, Attack, Dead };
 
