@@ -36,25 +36,40 @@ void World::LoadFromMap(const MapData& mapData) {
 
         // 👈 1. 特别处理：出生点只记录坐标，不生成实体
         if (cls == "info_player_start") {
-            // 默认不是主出生点
             bool isPrimary = false;
             
-            // 安全地从 properties 里读取 targetname
-            if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
-                if (rec.kv["properties"].contains("spawnflags")) {
-                    std::string flag = rec.kv["properties"]["spawnflags"].get<std::string>();
-                    if (flag == "1") isPrimary = true;
+            // 1. 优先尝试从 properties 里读取 spawnflags
+            if (rec.kv.contains("properties") && rec.kv["properties"].is_object() && rec.kv["properties"].contains("spawnflags")) {
+                auto& flagJson = rec.kv["properties"]["spawnflags"];
+                if (flagJson.is_string()) {
+                    if (flagJson.get<std::string>() == "1") isPrimary = true;
+                } else if (flagJson.is_number_integer()) {
+                    if (flagJson.get<int>() == 1) isPrimary = true;
+                }
+            }
+            
+            // 2. 兜底：如果 properties 里没有，看看平铺的 kv 里有没有
+            else if (rec.kv.contains("spawnflags")) {
+                auto& flagJson = rec.kv["spawnflags"];
+                if (flagJson.is_string()) {
+                    if (flagJson.get<std::string>() == "1") isPrimary = true;
+                } else if (flagJson.is_number_integer()) {
+                    if (flagJson.get<int>() == 1) isPrimary = true;
                 }
             }
 
-            // 如果还没找到出生点，或者这个是 primary，就覆盖
+            // 3. 如果还没找到任何出生点，或者这个是 primary，就覆盖
             if (!m_hasPlayerStart || isPrimary) {
                 m_playerStartPos = rec.origin;
                 m_playerStartAngles = rec.angles;
                 m_hasPlayerStart = true;
+                
+                // 调试打印，方便你确认找的对不对
+                printf("[World] Set player start at (%.1f, %.1f, %.1f), isPrimary: %d\n", 
+                       m_playerStartPos.x, m_playerStartPos.y, m_playerStartPos.z, isPrimary ? 1 : 0);
             }
             continue;
-        } 
+        }
 
         // 👈 2. 拦截所有纯逻辑/信息类实体
         if (cls == "worldspawn" || 

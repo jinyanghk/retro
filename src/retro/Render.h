@@ -3,7 +3,14 @@
 #include "GameTypes.h"
 #include "MapLoader.h"
 #include "ModelLoader.h"
-#include "WeaponModel.h"
+
+struct AnimatedModel {
+    std::vector<Mesh> meshes;
+    std::unordered_map<std::string, BoneInfo> boneMap;
+    int boneCounter = 0;
+    std::vector<Animation> anims;
+    const aiScene* scene = nullptr;
+};
 
 struct RenderAssets {
     GLuint mapProgram = 0;
@@ -23,35 +30,15 @@ struct RenderAssets {
     GLuint skyboxTex = 0;    
 
     GLuint modelProgram = 0;
-    std::vector<Mesh> zombieModel;
+    GLuint weaponProgram = 0;
 
-    std::unordered_map<std::string, BoneInfo> boneMap;
-    int boneCounter = 0;
-    std::vector<Animation> zombieAnims;
-
-    WeaponModelData weaponModel;
+    std::unordered_map<std::string, AnimatedModel> animatedModels; // 👈 统一管理
 
     // 👈 新增：静态模型缓存表
     std::unordered_map<std::string, std::vector<Mesh>> staticModels;
     std::unordered_map<std::string, GLuint> propTextures; // 如果贴图是按模型拆分的
 
-    GLuint staticProgram = 0;
-
-    int FindAnimIndex(int animState) const {
-        std::string target;
-        switch (animState) {
-            case 0: target = "Idle01"; break;
-            case 1: target = "a_walk2"; break;
-            case 2: target = "attackD"; break;
-            case 3: target = "physflinch3"; break;
-            case 4: target = "slump_a"; break;
-            default: target = "Idle01"; break;
-        }
-        for (size_t i = 0; i != zombieAnims.size(); ++i) {
-            if (zombieAnims[i].name.find(target) != std::string::npos) return (int)i;
-        }
-        return 0;
-    }    
+    GLuint staticProgram = 0;   
 };
 
 void InitRender(RenderAssets& render, const MapData& mapData);
