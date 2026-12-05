@@ -66,7 +66,8 @@ std::vector<Mesh> ModelLoader::LoadModel(const std::string& path,
     s_scene = s_importer.ReadFile(path, 
         aiProcess_Triangulate 
         | aiProcess_GenSmoothNormals
-        | aiProcess_CalcTangentSpace);  // 👈 新增
+        | aiProcess_CalcTangentSpace
+        | aiProcess_FlipUVs);
     
     if (!s_scene || s_scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !s_scene->mRootNode) {
         std::cerr << "[ModelLoader] Assimp error: " << s_importer.GetErrorString() << std::endl;
