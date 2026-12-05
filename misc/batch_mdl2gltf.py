@@ -6,27 +6,22 @@ import re
 # ================= CONFIGURATION =================
 INPUT_DIR = r"D:\jin\hl2\crowbar_models"
 OUTPUT_DIR = r"D:\jin\hl2\gltf_models"
-MATERIALS_DIR = r"D:\jin\hl2\materials" # 你的真实贴图目录（包含 models/props_c17 等）
+MATERIALS_DIR = r"D:\jin\hl2\materials" 
 # =================================================
 
-# 全局贴图索引：{ "alyx_sheet.png": "materials/models/alyx/alyx_sheet.png" }
 TEX_INDEX = {}
 
 def build_texture_index():
-    """扫一遍 materials 目录，把文件名和相对路径建立索引"""
     print("[SCAN] Building texture index from disk...")
     for root, _, files in os.walk(MATERIALS_DIR):
         for f in files:
             if f.lower().endswith(".png"):
-                # 建立小写文件名到相对路径的映射 (兼容 Windows 大小写不敏感)
-                # 注意：这里要求你的游戏目录下面有一个 materials 文件夹，或者你能拼出正确路径
                 rel_path = os.path.relpath(os.path.join(root, f), os.path.dirname(MATERIALS_DIR))
                 rel_path = rel_path.replace('\\', '/')
                 TEX_INDEX[f.lower()] = rel_path
     print(f"[SCAN] Found {len(TEX_INDEX)} textures.")
 
 def patch_gltf_uri(gltf_path):
-    """读取 gltf，根据材质名去 TEX_INDEX 匹配真实贴图路径，覆盖 uri"""
     if not os.path.exists(gltf_path):
         return
         
@@ -34,26 +29,19 @@ def patch_gltf_uri(gltf_path):
         data = json.load(f)
         
     modified = False
-    gltf_dir = os.path.dirname(gltf_path)
     
     if 'materials' in data:
         for mat in data['materials']:
             mat_name = re.sub(r'\.\d{3}$', '', mat.get('name', '')).lower()
-            
-            # 尝试直接匹配材质名 + .png
             target_file = f"{mat_name}.png"
             
-            # 如果匹配不到，尝试去掉后缀进行模糊匹配（视情况而定）
             if target_file not in TEX_INDEX:
-                # 比如材质叫 citizen_sheet，但贴图叫 citizen_sheet_01.png，这里可以加替换规则
                 target_file = f"{mat_name}_sheet.png" 
             
             if target_file in TEX_INDEX:
-                expected_uri = TEX_INDEX[target_file]
-                
-                # 计算相对路径
-                abs_tex_path = os.path.abspath(os.path.join(os.path.dirname(MATERIALS_DIR), expected_uri))
-                rel_uri = os.path.relpath(abs_tex_path, gltf_dir).replace('\\', '/')
+                # 👈 核心修改：直接用扫描出来的相对路径 (比如 materials/models/alyx/xxx.png)
+                # 不再计算相对当前 gltf 的路径，直接硬编码根路径
+                rel_uri = TEX_INDEX[target_file]
                 
                 pbr = mat.setdefault('pbrMetallicRoughness', {})
                 
