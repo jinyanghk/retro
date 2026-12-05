@@ -29,6 +29,7 @@ struct RenderAssets {
     GLuint skyboxTex = 0;    
 
     GLuint modelProgram = 0;
+    GLuint weaponProgram = 0;
 
     std::unordered_map<std::string, AnimatedModel> animatedModels; // 👈 统一管理
 

@@ -55,6 +55,19 @@ namespace {
 
                 g_renderBoxes.push_back(box);
                 continue;
+            }        // 处理所有有模型但不需要骨骼动画的实体（包括道具和地上的武器）
+            else if (cls.find("weapon_") == 0 || cls.find("item_") == 0) {
+                std::string modelPath = ent->GetRenderModel();
+                if (!modelPath.empty()) {
+                    box.center = ent->GetPosition() + glm::vec3(0, 32, 0); // 武器通常悬浮或者贴地
+                    box.halfExtents = glm::vec3(16.0f);
+                    box.color = glm::vec3(1.0f);
+                    box.yaw = 0.0f;
+                    box.entityType = 2; // 当成静态道具处理
+                    strncpy(box.modelName, modelPath.c_str(), sizeof(box.modelName) - 1);
+                    g_renderBoxes.push_back(box);
+                }
+                continue;
             }
 
             // 2. 门

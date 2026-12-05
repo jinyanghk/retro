@@ -55,6 +55,7 @@ void InitRender(RenderAssets& render, const MapData& mapData) {
     render.gunProgram    = link_program(Shaders::game_common_vert, Shaders::game_gun_frag);
     render.skyboxProgram = link_program(Shaders::skybox_vert, Shaders::skybox_frag);
     render.modelProgram = link_program(Shaders::entity_skinned_vert, Shaders::entity_model_frag);
+    render.weaponProgram = link_program(Shaders::entity_skinned_vert, Shaders::game_weapon_skinned_frag); 
 
         // 编译静态模型 Shader
     render.staticProgram = link_program(Shaders::game_common_vert, Shaders::static_model_frag);
@@ -330,54 +331,45 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
     }
 
     // ================== 渲染敌人（丧尸骨骼模型） ==================
-    glUseProgram(render.modelProgram); 
-    glDisable(GL_CULL_FACE);
-
     glm::vec3 sunDir   = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
     glm::vec3 sunColor = glm::vec3(0.55f, 0.65f, 0.85f);
     glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f);
-
-    glUniform3fv(glGetUniformLocation(render.modelProgram, "uSunDir"),   1, &sunDir[0]);
-    glUniform3fv(glGetUniformLocation(render.modelProgram, "uSunColor"), 1, &sunColor[0]);
-    glUniform3fv(glGetUniformLocation(render.modelProgram, "uAmbient"),  1, &ambient[0]);
-    glUniform3fv(glGetUniformLocation(render.modelProgram, "uCameraPos"),1, &eyePos[0]);
-
     float globalTime = (float)SDL_GetTicks() / 1000.0f;
 
     for (int i = 0; i != snapshot.boxCount; ++i) {
         const GameRenderBox& box = snapshot.boxes[i];
-        if (box.entityType != 3) continue; // 跳过非丧尸实体
+        if (box.entityType != 3) continue; 
         
         std::string modelName = box.modelName;
-        if (modelName.empty()) continue; // 没有模型名直接跳过
+        if (modelName.empty()) continue; 
 
-        // 👈 1. 懒加载：如果模型还没加载，现在加载
+        // 懒加载丧尸
         if (render.animatedModels.find(modelName) == render.animatedModels.end()) {
-            printf("[Render] Lazy loading animated model: %s\n", modelName.c_str());
             AnimatedModel animModel;
             animModel.meshes = ModelLoader::LoadModel(modelName, animModel.boneMap, animModel.boneCounter, animModel.anims);
             render.animatedModels[modelName] = animModel;
         }
-
         const auto& model = render.animatedModels[modelName];
-        // 👈 2. 如果加载失败（比如路径不对或文件损坏），直接跳过，不画空气
         if (model.meshes.empty()) continue;
 
-        // 👈 3. 计算丧尸的模型矩阵 (位置、朝向、缩放)
-        glm::vec3 feetPos = box.center - glm::vec3(0.0f, box.halfExtents.y - 10.0f, 0.0f);
-        glm::mat4 enemyModel = glm::mat4(1.0f);
-        enemyModel = glm::translate(enemyModel, feetPos);
-        enemyModel = glm::rotate(enemyModel, glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
-        enemyModel = glm::scale(enemyModel, glm::vec3(1.0f)); 
+        // 👈 修复：每个丧尸渲染前，强制切回 modelProgram 并传参数
+        glUseProgram(render.modelProgram);
+        glDisable(GL_CULL_FACE);
+        glUniform3fv(glGetUniformLocation(render.modelProgram, "uSunDir"), 1, &sunDir[0]);
+        glUniform3fv(glGetUniformLocation(render.modelProgram, "uSunColor"), 1, &sunColor[0]);
+        glUniform3fv(glGetUniformLocation(render.modelProgram, "uAmbient"), 1, &ambient[0]);
+        glUniform3fv(glGetUniformLocation(render.modelProgram, "uCameraPos"), 1, &eyePos[0]);
 
+        // ... 计算 enemyModel 矩阵和 Mvp ...
+        glm::vec3 feetPos = box.center - glm::vec3(0.0f, box.halfExtents.y - 10.0f, 0.0f);
+        glm::mat4 enemyModel = glm::translate(glm::mat4(1.0f), feetPos)
+                             * glm::rotate(glm::mat4(1.0f), glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
         glm::mat4 enemyMvp = projection * view * enemyModel;
-        glUniformMatrix4fv(glGetUniformLocation(render.modelProgram, "uMVP"),   1, GL_FALSE, glm::value_ptr(enemyMvp));
+        glUniformMatrix4fv(glGetUniformLocation(render.modelProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(enemyMvp));
         glUniformMatrix4fv(glGetUniformLocation(render.modelProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(enemyModel));
 
-        // 👈 4. 骨骼动画计算
+        // ... 骨骼动画计算 ...
         std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
-        
-        // 动态匹配动画名字（注意：这里用 model.anims 替代了 render.zombieAnims）
         int animIdx = -1;
         std::string targetAnim;
         switch (box.animState) {
@@ -395,8 +387,10 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
             }
         }
 
-        // 如果匹配到了动画，且 Assimp 场景还在，就计算骨骼矩阵
         if (animIdx >= 0 && ModelLoader::s_scene) {
+            // 👈 关键修复：因为武器可能也加载了，为了确保骨骼和场景绝对匹配，
+            // 这里我们需要让模型加载器重新挂载一下当前的模型场景，
+            // 或者如果你用的是全局 s_scene，请确保 LoadModel 中每次加载新模型都会覆盖它。
             const auto& anim = model.anims[animIdx];
             float animTime = globalTime;
             if (anim.duration > 0.0f) animTime = fmod(animTime, anim.duration);
@@ -404,23 +398,19 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
             AnimHelper::BuildSkinningMatrices(
                 ModelLoader::s_scene->mRootNode,
                 anim, animTime,
-                model.boneMap, // 👈 这里必须用当前模型自带的 boneMap！
+                model.boneMap, 
                 boneMatrices
             );
         }
-
         glUniformMatrix4fv(glGetUniformLocation(render.modelProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(boneMatrices[0]));
 
-        // 👈 5. 绑定贴图并绘制网格
         for (const auto& mesh : model.meshes) {
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : render.whiteTex);
             glUniform1i(glGetUniformLocation(render.modelProgram, "uTex"), 0);
-
             glActiveTexture(GL_TEXTURE1);
             glBindTexture(GL_TEXTURE_2D, mesh.normalMapID ? mesh.normalMapID : render.whiteTex);
             glUniform1i(glGetUniformLocation(render.modelProgram, "uNormalMap"), 1);
-
             glBindVertexArray(mesh.VAO);
             glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
         }
@@ -432,6 +422,70 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
 
     glUniform3f(entColorLoc, 0.1f, 0.1f, 0.1f);
 
-    // ================== 3. 渲染武器 ==================
+    // ================== 3. 渲染第一人称武器 ==================
+    glUseProgram(render.weaponProgram); 
+    glDisable(GL_CULL_FACE); // 防止单面剔除导致枪管看不见
+    
+    std::string weaponPath = "models/weapons/w_pistol.gltf";
+    if (render.animatedModels.find(weaponPath) == render.animatedModels.end()) {
+        AnimatedModel wModel;
+        wModel.meshes = ModelLoader::LoadModel(weaponPath, wModel.boneMap, wModel.boneCounter, wModel.anims);
+        render.animatedModels[weaponPath] = wModel;
+    }
+    const auto& weapon = render.animatedModels[weaponPath];
+
+    if (!weapon.meshes.empty()) {
+        std::vector<glm::mat4> gunBones(100, glm::mat4(1.0f));
+        // 动画计算
+        if (!weapon.anims.empty() && ModelLoader::s_scene) {
+            int animIdx = 0;
+            for (size_t i = 0; i < weapon.anims.size(); ++i) {
+                if (weapon.anims[i].name.find("idle") != std::string::npos) { animIdx = i; break; }
+            }
+            const auto& anim = weapon.anims[animIdx];
+            float animTime = globalTime;
+            if (anim.duration > 0.0f) animTime = fmod(animTime, anim.duration);
+            
+            AnimHelper::BuildSkinningMatrices(ModelLoader::s_scene->mRootNode, anim, animTime, weapon.boneMap, gunBones);
+        }
+        glUniformMatrix4fv(glGetUniformLocation(render.weaponProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(gunBones[0]));
+
+        glm::mat4 gunProj = glm::perspective(glm::radians(60.0f), (float)scrW / (float)scrH, 0.05f, 10.0f);
+        
+        float recoilOffset = 0.0f, recoilPitch = 0.0f;
+        if (snapshot.recoilTimer > 0.0f && snapshot.recoilDuration > 0.0f) {
+            float progress = snapshot.recoilTimer / snapshot.recoilDuration;
+            recoilOffset = progress * -0.05f;
+            recoilPitch = progress * 10.0f;
+        }
+
+        // 👈 如果看不到，把缩放从 0.03f 改成 0.5f 或者 1.0f 测试！有些模型单位很小。
+        // 位置如果不在右下角，修改 (0.25f, -0.3f, -0.6f) 这个坐标
+        glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(0.25f, -0.3f, -0.6f + recoilOffset));
+        
+        // HL2 的武器通常需要 90度 或 180度的旋转来适配第一人称视角
+        //gunBase = glm::rotate(gunBase, glm::radians(0.0f), glm::vec3(0, 1, 0));  // Y轴：左右转
+        //gunBase = glm::rotate(gunBase, glm::radians(0.0f), glm::vec3(1, 0, 0));   // X轴：上下转
+        gunBase = glm::rotate(gunBase, glm::radians(recoilPitch), glm::vec3(1, 0, 0)); 
+        
+        // 如果还是看不见，用这一行，强行缩放 1.0f
+        gunBase = glm::scale(gunBase, glm::vec3(0.03f)); // 👈 调整这里！！！
+
+        glm::mat4 gunMvp = gunProj * gunBase;
+        glUniformMatrix4fv(glGetUniformLocation(render.weaponProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(gunMvp));
+        glUniformMatrix4fv(glGetUniformLocation(render.weaponProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(gunBase));
+
+        glm::vec3 fakeLight = glm::normalize(glm::vec3(0.0f, -1.0f, -1.0f));
+        glUniform3fv(glGetUniformLocation(render.weaponProgram, "uFakeLightDir"), 1, glm::value_ptr(fakeLight));
+
+        for (const auto& mesh : weapon.meshes) {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : render.whiteTex);
+            glUniform1i(glGetUniformLocation(render.weaponProgram, "uTex"), 0);
+            
+            glBindVertexArray(mesh.VAO);
+            glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
+        }
+    }
 
 }
