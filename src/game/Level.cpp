@@ -49,6 +49,10 @@ namespace {
                 box.yaw = zombie->GetYaw();  // 👈 一定要传真实朝向！
                 box.entityType = 3;          
                 box.animState = zombie->GetRenderState(); // 👈 传真实动作状态
+
+                // 👈 加上这一句
+                strncpy(box.modelName, zombie->GetRenderModel().c_str(), sizeof(box.modelName) - 1);
+
                 g_renderBoxes.push_back(box);
                 continue;
             }
