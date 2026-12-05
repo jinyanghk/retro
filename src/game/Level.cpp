@@ -63,27 +63,26 @@ namespace {
                 box.yaw = 0.0f;
                 box.entityType = 1;
             } 
-            // 3. 物理道具 (木箱、炸药桶、杂物)
             else if (const auto* prop = dynamic_cast<const prop_physics*>(ent)) {
                 box.center = prop->GetPosition();
                 box.halfExtents = prop->GetHalfExtents();
                 box.yaw = 0.0f;
                 box.entityType = 2;
 
+                // 👈 读取真实模型路径
                 std::string modelStr = prop->GetModelName();
-
-                // 替换后缀为 .gltf
-                size_t dotPos = modelStr.find_last_of('.');
-                if (dotPos != std::string::npos) {
-                    modelStr = modelStr.substr(0, dotPos) + ".gltf";
-                }                
-
-                // 把相对路径塞进 modelName 数组（注意：GameRenderBox 的 modelName 长度够不够？不够的话建议换成 std::string）
+                //printf("[Level] Prop model: '%s'\n", modelStr.c_str()); // 👈 加上这句！
+                
+                // 把 "models/xxx.mdl" 替换成 "models/xxx.gltf"
+                if (modelStr.length() > 4) {
+                    modelStr = modelStr.substr(0, modelStr.length() - 4) + ".gltf"; 
+                }
+                
+                // 塞进快照
                 strncpy(box.modelName, modelStr.c_str(), sizeof(box.modelName) - 1);
-
-                //std::transform(modelStr.begin(), modelStr.end(), modelStr.begin(), ::tolower);
-
-
+                
+                // 颜色作为兜底（万一模型没加载出来）
+                box.color = glm::vec3(0.5f, 0.5f, 0.5f); 
             }
             // 3. 纯几何物理块
             else if (const auto* phys = dynamic_cast<const func_physbox*>(ent)) {

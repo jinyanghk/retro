@@ -269,25 +269,18 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
 
         std::string modelName = box.modelName;
         
-        // 如果模型名为空，直接跳过（不画白方块）
-        if (modelName.empty()) {
-            continue; 
-        }
-        
-        // 检查缓存中是否有这个模型
+        // 如果模型名为空，跳过
+        if (modelName.empty()) continue;
+            
+        // 懒加载：如果缓存里没有，就去读文件
         if (render.staticModels.find(modelName) == render.staticModels.end()) {
-            // 没有缓存，尝试从文件加载 (比如 "models/props_c17/oildrum001a.gltf")
             std::vector<Mesh> newMeshes = ModelLoader::LoadStaticModel(modelName);
-            render.staticModels[modelName] = newMeshes; // 存进缓存（即使为空也存，防止重复查文件）
+            render.staticModels[modelName] = newMeshes;
         }
 
-        // 获取模型数据
+        // 获取模型，如果为空，说明加载失败，直接跳过不画白方块！
         const auto& meshes = render.staticModels[modelName];
-        
-        // 如果加载失败（为空），直接 continue 跳过，不画方块！
-        if (meshes.empty()) {
-            continue;
-        }
+        if (meshes.empty()) continue; 
 
         // --- 画模型 ---
         glUseProgram(render.modelProgram); 

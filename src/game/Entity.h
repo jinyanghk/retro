@@ -78,6 +78,8 @@ public:
 
     virtual bool CanBePickedUp() const { return false; }
 
+    virtual std::string GetRenderModel() const { return ""; }
+
 protected:
     friend class World;
 

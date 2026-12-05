@@ -7,9 +7,6 @@
 
 // 👈 统一接管所有 HL2 的物理道具
 REGISTER_ENTITY("prop_physics", prop_physics);
-REGISTER_ENTITY("prop_crate", prop_physics); // 👈 必须加上
-REGISTER_ENTITY("prop_oildrum", prop_physics); // 👈 必须加上
-REGISTER_ENTITY("prop_generic", prop_physics); // 👈 必须加上
 
 void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
@@ -17,13 +14,14 @@ void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
     // 1. 直接用 record 里的真实原点
     glm::vec3 spawnPos = m_position; 
     if (data.record) {
-        // 👈 从 JSON properties 中提取模型路径
-        if (data.record->kv.contains("properties") && data.record->kv["properties"].is_object()) {
-            if (data.record->kv["properties"].contains("model")) {
-                m_modelName = data.record->kv["properties"]["model"].get<std::string>();
-            }
-        }
         spawnPos = data.record->origin;
+    }
+
+    // 真正的读取逻辑：
+    if (data.properties.contains("model")) {
+        m_modelName = data.properties["model"].get<std::string>();
+    } else {
+        printf("[prop_physics] WARNING: No 'model' key found in properties!\n");
     }
 
     // 2. 读取物理尺寸
@@ -64,6 +62,12 @@ void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
 
     //printf("[EntityProp] Spawned %s at (%.1f, %.1f, %.1f)\n", 
     //       m_modelName.c_str(), spawnPos.x, spawnPos.y, spawnPos.z);
+    if (data.properties.contains("model")) {
+        m_modelName = data.properties["model"].get<std::string>();
+        //printf("[prop_physics] Spawned with model: %s\n", m_modelName.c_str());
+    } else {
+        printf("[prop_physics] WARNING: No model property found!\n");
+    }
 }
 
 void prop_physics::Think(World& world, float dt) {

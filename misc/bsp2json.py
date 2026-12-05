@@ -449,6 +449,8 @@ def export_to_json(bsp, out_path):
     enemy_entities = []
     light_entities = []
     spawn_entities = []
+    infodecal_entities = []
+    env_entities = []
 
     for ent in out['entities']:
         cn = ent['classname']
@@ -461,6 +463,11 @@ def export_to_json(bsp, out_path):
             light_entities.append(eid)
         elif cn == 'info_player_start':
             spawn_entities.append(eid)
+        elif cn == 'infodecal':
+            infodecal_entities.append(eid)
+        elif cn in ('env_fire', 'env_firesource', 'env_firesensor', 'env_microphone',
+                    'env_spark', 'env_steam', 'env_soundscape'):
+            env_entities.append(eid)
 
     def add_group(name, entities):
         if not entities: return
@@ -475,6 +482,8 @@ def export_to_json(bsp, out_path):
     add_group("Enemy_Spawns", enemy_entities)
     add_group("Lighting", light_entities)
     add_group("Player_Spawn", spawn_entities)
+    add_group("Infodecal", infodecal_entities)
+    add_group("Environment", env_entities)
 
     out['groups'] = groups
     # ====================================================
