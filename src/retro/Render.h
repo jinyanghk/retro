@@ -9,6 +9,7 @@ struct AnimatedModel {
     std::unordered_map<std::string, BoneInfo> boneMap;
     int boneCounter = 0;
     std::vector<Animation> anims;
+    const aiScene* scene = nullptr;
 };
 
 struct RenderAssets {
