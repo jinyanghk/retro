@@ -1,4 +1,4 @@
-#include "EntityZombie.h"
+#include "npc_zombie.h"
 #include "../EntityFactory.h"
 #include "../World.h"
 #include "../AStar.h"
@@ -7,9 +7,9 @@
 #include <cmath>
 #include <algorithm>
 
-REGISTER_ENTITY("npc_zombie", EntityZombie);
+REGISTER_ENTITY("npc_zombie", npc_zombie);
 
-void EntityZombie::Spawn(World& world, const EntitySpawnData& data) {
+void npc_zombie::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
     if (data.record) m_position = data.record->origin;
 
@@ -24,7 +24,7 @@ void EntityZombie::Spawn(World& world, const EntitySpawnData& data) {
     //world.RegisterBody(hitboxId, this);
 }
 
-void EntityZombie::Think(World& world, float dt) {
+void npc_zombie::Think(World& world, float dt) {
     if (m_state == AIState::Dead) return;
 
     if (m_attackCooldown > 0.0f) m_attackCooldown -= dt;
@@ -99,7 +99,7 @@ void EntityZombie::Think(World& world, float dt) {
     //       moveVel.x, moveVel.y, moveVel.z, grounded ? "YES" : "NO");
 }
 
-void EntityZombie::UpdateNavigation(World& world, const glm::vec3& targetPos, float dt) {
+void npc_zombie::UpdateNavigation(World& world, const glm::vec3& targetPos, float dt) {
     m_repathTimer -= dt;
     if (m_repathTimer <= 0.0f) {
         m_repathTimer = 0.5f; // 每 0.5 秒重新计算一次路径
@@ -121,7 +121,7 @@ void EntityZombie::UpdateNavigation(World& world, const glm::vec3& targetPos, fl
     }
 }
 
-void EntityZombie::TakeDamage(World& world, float amount, Entity* attacker, const glm::vec3& force) {
+void npc_zombie::TakeDamage(World& world, float amount, Entity* attacker, const glm::vec3& force) {
     if (m_state == AIState::Dead) return;
 
     m_health -= amount;
@@ -133,7 +133,7 @@ void EntityZombie::TakeDamage(World& world, float amount, Entity* attacker, cons
     }
 }
 
-void EntityZombie::Destroy(World& world) {
+void npc_zombie::Destroy(World& world) {
     if (HasBody()) {
         DestroyBodySafe(m_bodyId);
     }

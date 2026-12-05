@@ -3,10 +3,10 @@
 #include "Weapon.h"
 #include "Player.h"
 #include "Physics.h"
-#include "entities/EntityDoor.h"
-#include "entities/EntityFuncPhysbox.h"
-#include "entities/EntityPropPhysics.h"
-#include "entities/EntityZombie.h"
+#include "entities/func_door.h"
+#include "entities/func_physbox.h"
+#include "entities/prop_physics.h"
+#include "entities/npc_zombie.h"
 #include <cstring>
 #include <algorithm>
 #include <vector>
@@ -42,7 +42,7 @@ namespace {
 
             // 1. 僵尸（最优先拦截，直接用字符串匹配，绝不走 dynamic_cast 避免意外）
             if (cls == "npc_zombie") {
-                auto* zombie = dynamic_cast<const EntityZombie*>(ent);
+                auto* zombie = dynamic_cast<const npc_zombie*>(ent);
                 box.center = ent->GetPosition() + glm::vec3(0.0f, 36.0f, 0.0f);
                 box.halfExtents = glm::vec3(16.0f, 36.0f, 16.0f);
                 box.color = glm::vec3(0.20f, 0.65f, 0.25f); 
@@ -54,7 +54,7 @@ namespace {
             }
 
             // 2. 门
-            if (const auto* door = dynamic_cast<const EntityDoor*>(ent)) {
+            if (const auto* door = dynamic_cast<const func_door*>(ent)) {
                 glm::vec3 mins = door->GetCurrentMins();
                 glm::vec3 maxs = door->GetCurrentMaxs();
                 box.center = (mins + maxs) * 0.5f;
@@ -63,37 +63,29 @@ namespace {
                 box.yaw = 0.0f;
                 box.entityType = 1;
             } 
-            // 3. 物理道具 (木箱、炸药桶、杂物)
-            else if (const auto* prop = dynamic_cast<const EntityPropPhysics*>(ent)) {
+            else if (const auto* prop = dynamic_cast<const prop_physics*>(ent)) {
                 box.center = prop->GetPosition();
                 box.halfExtents = prop->GetHalfExtents();
                 box.yaw = 0.0f;
                 box.entityType = 2;
 
+                // 👈 读取真实模型路径
                 std::string modelStr = prop->GetModelName();
-                std::transform(modelStr.begin(), modelStr.end(), modelStr.begin(), ::tolower);
-
-                // 👈 加这行打印，看看渲染快照到底有没有收到它！
-                //printf("[Snapshot] Prop: %s, Pos: (%.1f, %.1f, %.1f), Size: (%.1f, %.1f, %.1f)\n",
-                //       modelStr.c_str(), box.center.x, box.center.y, box.center.z,
-                //       box.halfExtents.x, box.halfExtents.y, box.halfExtents.z);
-
-                if (prop->IsExplosive()) {
-                    strncpy(box.modelName, "explosive_barrel", sizeof(box.modelName) - 1);
-                    box.color = glm::vec3(0.85f, 0.15f, 0.15f); // 红色
-                } 
-                else if (modelStr.find("crate") != std::string::npos) {
-                    strncpy(box.modelName, "wood_crate", sizeof(box.modelName) - 1);
-                    box.color = glm::vec3(0.6f, 0.5f, 0.35f); // 棕色
-                } 
-                else {
-                    // 👈 关键：其他的乱七八糟（桌子、油漆桶），全都画成灰色方块！
-                    box.modelName[0] = '\0'; 
-                    box.color = glm::vec3(0.5f, 0.5f, 0.5f); // 灰色
+                //printf("[Level] Prop model: '%s'\n", modelStr.c_str()); // 👈 加上这句！
+                
+                // 把 "models/xxx.mdl" 替换成 "models/xxx.gltf"
+                if (modelStr.length() > 4) {
+                    modelStr = modelStr.substr(0, modelStr.length() - 4) + ".gltf"; 
                 }
+                
+                // 塞进快照
+                strncpy(box.modelName, modelStr.c_str(), sizeof(box.modelName) - 1);
+                
+                // 颜色作为兜底（万一模型没加载出来）
+                box.color = glm::vec3(0.5f, 0.5f, 0.5f); 
             }
             // 3. 纯几何物理块
-            else if (const auto* phys = dynamic_cast<const EntityFuncPhysbox*>(ent)) {
+            else if (const auto* phys = dynamic_cast<const func_physbox*>(ent)) {
                 box.center = phys->GetPosition();
                 box.halfExtents = phys->GetHalfExtents();
                 box.color = glm::vec3(0.60f, 0.50f, 0.35f);
@@ -204,7 +196,7 @@ bool PollLevelChange(char* outNextMap, size_t maxLen) {
 std::vector<ZombieDebugInfo> GetZombieDebugInfo() {
     std::vector<ZombieDebugInfo> out;
     for (const auto& ent : g_world.GetEntities()) {
-        if (auto* z = dynamic_cast<EntityZombie*>(ent.get())) {
+        if (auto* z = dynamic_cast<npc_zombie*>(ent.get())) {
             ZombieDebugInfo info;
             info.pos = z->GetPosition();
             info.state = z->GetRenderState();

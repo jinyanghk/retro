@@ -1,6 +1,6 @@
 #include "World.h"
 #include "EntityFactory.h"
-#include "entities/EntityZombie.h" // 👈 必须包含
+#include "entities/npc_zombie.h" // 👈 必须包含
 #include "Physics.h"
 #include "BVH.h" 
 
@@ -41,9 +41,9 @@ void World::LoadFromMap(const MapData& mapData) {
             
             // 安全地从 properties 里读取 targetname
             if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
-                if (rec.kv["properties"].contains("targetname")) {
-                    std::string tname = rec.kv["properties"]["targetname"].get<std::string>();
-                    if (tname == "primary") isPrimary = true;
+                if (rec.kv["properties"].contains("spawnflags")) {
+                    std::string flag = rec.kv["properties"]["spawnflags"].get<std::string>();
+                    if (flag == "1") isPrimary = true;
                 }
             }
 
@@ -77,32 +77,7 @@ void World::LoadFromMap(const MapData& mapData) {
             continue; // 直接跳过，不生成物理刚体，也不进渲染列表
         }
 
-        std::string factoryKey = rec.classname;
-        
-        if (rec.classname == "prop_physics") {
-            std::string lowerModel = "";
-            // 👈 极其安全的读取方式：依次检查，防止断言崩溃
-            if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
-                if (rec.kv["properties"].contains("model") && rec.kv["properties"]["model"].is_string()) {
-                    lowerModel = rec.kv["properties"]["model"].get<std::string>();
-                    std::transform(lowerModel.begin(), lowerModel.end(), lowerModel.begin(), ::tolower);
-                }
-            }
-
-            if (lowerModel.find("explosive") != std::string::npos || lowerModel.find("oildrum") != std::string::npos) {
-                factoryKey = "prop_oildrum";
-            } else if (lowerModel.find("crate") != std::string::npos) {
-                factoryKey = "prop_crate";
-            } else {
-                factoryKey = "prop_generic";
-            }
-        } else if (rec.classname == "func_door") {
-            factoryKey = "func_door";
-        } else if (rec.classname == "npc_zombie") {
-            factoryKey = "npc_zombie";
-        }
-
-        auto ent = EntityFactory::Instance().Create(factoryKey);
+        auto ent = EntityFactory::Instance().Create(rec.classname);
         
         if (!ent) {
             continue;
@@ -113,7 +88,11 @@ void World::LoadFromMap(const MapData& mapData) {
 
         if (rec.kv.is_object()) {
             if (rec.kv.contains("properties") && rec.kv["properties"].is_object()) {
+                // 正常情况，有 properties 层
                 spawnData.properties = rec.kv["properties"];
+            } else {
+                // 👈 兜底：如果没有 properties 层，说明是平铺的，直接把整个 kv 塞进去
+                spawnData.properties = rec.kv;
             }
         }
 

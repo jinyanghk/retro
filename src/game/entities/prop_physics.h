@@ -1,7 +1,7 @@
 #pragma once
 #include "../Entity.h"
 
-class EntityPropPhysics : public Entity {
+class prop_physics : public Entity {
 public:
     void Spawn(World& world, const EntitySpawnData& data) override;
     void Think(World& world, float dt) override;

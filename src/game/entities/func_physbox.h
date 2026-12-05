@@ -2,7 +2,7 @@
 #include "../Entity.h"
 
 // 👈 func_physbox 是地图编辑器里刷出来的纯几何物理块，通常没有模型
-class EntityFuncPhysbox : public Entity {
+class func_physbox : public Entity {
 public:
     void Spawn(World& world, const EntitySpawnData& data) override;
     void Think(World& world, float dt) override;

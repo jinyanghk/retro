@@ -1,11 +1,11 @@
-#include "EntityFuncPhysbox.h"
+#include "func_physbox.h"
 #include "../EntityFactory.h"
 #include "../World.h"
 #include "Physics.h"
 
-REGISTER_ENTITY("func_physbox", EntityFuncPhysbox);
+REGISTER_ENTITY("func_physbox", func_physbox);
 
-void EntityFuncPhysbox::Spawn(World& world, const EntitySpawnData& data) {
+void func_physbox::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
 
     // 1. 使用包围盒计算大小和中心点
@@ -22,7 +22,7 @@ void EntityFuncPhysbox::Spawn(World& world, const EntitySpawnData& data) {
     world.RegisterBody(id, this);
 }
 
-void EntityFuncPhysbox::Think(World& world, float dt) {
+void func_physbox::Think(World& world, float dt) {
     if (!HasBody()) return;
 
     // 同步刚体位置
@@ -32,14 +32,14 @@ void EntityFuncPhysbox::Think(World& world, float dt) {
     }
 }
 
-void EntityFuncPhysbox::Destroy(World& world) {
+void func_physbox::Destroy(World& world) {
     if (HasBody()) {
         DestroyBodySafe(m_bodyId);
     }
     Entity::Destroy(world);
 }
 
-void EntityFuncPhysbox::TakeDamage(World& world, float amount, Entity* attacker, const glm::vec3& force) {
+void func_physbox::TakeDamage(World& world, float amount, Entity* attacker, const glm::vec3& force) {
     // 受到击打时给物理冲量
     if (HasBody() && glm::length(force) > 0.001f) {
         SetBodyVelocity(m_bodyId, force.x, force.y, force.z);

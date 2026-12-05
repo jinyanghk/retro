@@ -6,12 +6,22 @@ import re
 # ================= CONFIGURATION =================
 INPUT_DIR = r"D:\jin\hl2\crowbar_models"
 OUTPUT_DIR = r"D:\jin\hl2\gltf_models"
-# 这个是你原本的贴图根目录，用于引擎查找，我们只拼路径，不碰文件
-MATERIALS_ROOT = "materials/models"
+MATERIALS_DIR = r"D:\jin\hl2\materials" 
 # =================================================
 
-def patch_gltf_uri(gltf_path, model_name):
-    """读取 gltf，把 images 里的 uri 改成相对 materials 的路径"""
+TEX_INDEX = {}
+
+def build_texture_index():
+    print("[SCAN] Building texture index from disk...")
+    for root, _, files in os.walk(MATERIALS_DIR):
+        for f in files:
+            if f.lower().endswith(".png"):
+                rel_path = os.path.relpath(os.path.join(root, f), os.path.dirname(MATERIALS_DIR))
+                rel_path = rel_path.replace('\\', '/')
+                TEX_INDEX[f.lower()] = rel_path
+    print(f"[SCAN] Found {len(TEX_INDEX)} textures.")
+
+def patch_gltf_uri(gltf_path):
     if not os.path.exists(gltf_path):
         return
         
@@ -19,48 +29,53 @@ def patch_gltf_uri(gltf_path, model_name):
         data = json.load(f)
         
     modified = False
+    
     if 'materials' in data:
         for mat in data['materials']:
-            mat_name = mat.get('name', '')
-            # 清理 Blender 可能加的后缀 .001
-            clean_name = re.sub(r'\.\d{3}$', '', mat_name)
+            mat_name = re.sub(r'\.\d{3}$', '', mat.get('name', '')).lower()
+            target_file = f"{mat_name}.png"
             
-            # 构造你要的引擎路径，比如 materials/models/props_c17/awning001a.png
-            # 由于不知道具体子目录，这里按模型名或材质名拼一个，你后期在引擎里可以做映射
-            expected_uri = f"{MATERIALS_ROOT}/{model_name}/{clean_name}.png"
+            if target_file not in TEX_INDEX:
+                target_file = f"{mat_name}_sheet.png" 
             
-            # 检查这个材质有没有 PBR
-            pbr = mat.setdefault('pbrMetallicRoughness', {})
-            
-            # 如果原本有 baseColorTexture，我们改它的 image index
-            if 'baseColorTexture' in pbr:
-                tex_idx = pbr['baseColorTexture'].get('index', 0)
-                if 'textures' in data and tex_idx < len(data['textures']):
-                    img_idx = data['textures'][tex_idx].get('source', 0)
-                    if 'images' in data and img_idx < len(data['images']):
-                        data['images'][img_idx]['uri'] = expected_uri
-                        modified = True
+            if target_file in TEX_INDEX:
+                # 👈 核心修改：直接用扫描出来的相对路径 (比如 materials/models/alyx/xxx.png)
+                # 不再计算相对当前 gltf 的路径，直接硬编码根路径
+                rel_uri = TEX_INDEX[target_file]
+                
+                pbr = mat.setdefault('pbrMetallicRoughness', {})
+                
+                if 'baseColorTexture' in pbr:
+                    tex_idx = pbr['baseColorTexture'].get('index', 0)
+                    if 'textures' in data and tex_idx < len(data['textures']):
+                        img_idx = data['textures'][tex_idx].get('source', 0)
+                        if 'images' in data and img_idx < len(data['images']):
+                            data['images'][img_idx]['uri'] = rel_uri
+                            modified = True
+                else:
+                    if 'textures' not in data: data['textures'] = []
+                    if 'images' not in data: data['images'] = []
+                    
+                    img_idx = len(data['images'])
+                    data['images'].append({"uri": rel_uri})
+                    tex_idx = len(data['textures'])
+                    data['textures'].append({"source": img_idx})
+                    pbr['baseColorTexture'] = {"index": tex_idx}
+                    modified = True
             else:
-                # 如果没有，我们需要新建 texture 和 image 记录
-                if 'textures' not in data: data['textures'] = []
-                if 'images' not in data: data['images'] = []
-                
-                img_idx = len(data['images'])
-                data['images'].append({"uri": expected_uri})
-                tex_idx = len(data['textures'])
-                data['textures'].append({"source": img_idx})
-                pbr['baseColorTexture'] = {"index": tex_idx}
-                modified = True
-                
+                print(f"  [WARN] Texture not found for material: {mat_name}")
+
     if modified:
         with open(gltf_path, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=2)
-        print(f"  [PATCH] Fixed texture URIs in {os.path.basename(gltf_path)}")
+        print(f"  [PATCH] Fixed {os.path.basename(gltf_path)}")
 
 def batch_convert():
     if not os.path.exists(INPUT_DIR):
         print(f"[ERROR] Input directory not found: {INPUT_DIR}")
         return
+        
+    build_texture_index()
 
     for root, _, files in os.walk(INPUT_DIR):
         qc_files = [f for f in files if f.lower().endswith('.qc')]
@@ -76,7 +91,7 @@ def batch_convert():
             model_name = os.path.splitext(qc_file)[0]
             out_gltf = os.path.join(out_dir, f"{model_name}.gltf")
             
-            print(f"[CONVERT] {qc_path} -> {out_gltf}")
+            print(f"[CONVERT] {model_name}")
             
             bpy.ops.wm.read_homefile(use_empty=True)
             
@@ -90,24 +105,21 @@ def batch_convert():
                 if "physics" in obj.name.lower() or "physbox" in obj.name.lower():
                     bpy.data.objects.remove(obj, do_unlink=True)
                     
-            # 导出
             try:
                 bpy.ops.export_scene.gltf(
                     filepath=out_gltf,
                     export_format='GLTF_SEPARATE',
                     export_materials='EXPORT',
-                    export_image_format='NONE', # 重要：不导出任何图片文件
+                    export_image_format='NONE',
                     export_yup=True,
                     export_animations=True,
                     export_anim_single_armature=True
                 )
-                print(f"  [OK] Exported {model_name}.gltf")
             except Exception as e:
                 print(f"  [ERROR] Failed to export {model_name}: {e}")
                 continue
                 
-            # 导出后，修改 gltf 的 uri，指向 materials 目录
-            patch_gltf_uri(out_gltf, model_name)
+            patch_gltf_uri(out_gltf)
 
 if __name__ == "__main__":
     batch_convert()

@@ -277,11 +277,44 @@ add_library(game SHARED
     src/game/AStar.cpp
     src/game/Entity.cpp
     src/game/World.cpp
-    src/game/entities/EntityDoor.cpp
-    src/game/entities/EntityTrigger.cpp
-    src/game/entities/EntityFuncPhysbox.cpp
-    src/game/entities/EntityPropPhysics.cpp
-    src/game/entities/EntityZombie.cpp
+    src/game/entities/aiscripted_schedule.cpp
+    src/game/entities/func_door.cpp
+    src/game/entities/func_physbox.cpp
+    src/game/entities/game_ragdoll_manager.cpp
+    src/game/entities/item_ammo_357.cpp
+    src/game/entities/item_ammo_smg1_grenade.cpp
+    src/game/entities/item_battery.cpp
+    src/game/entities/item_healthkit.cpp
+    src/game/entities/item_item_crate.cpp
+    src/game/entities/item_suit.cpp
+    src/game/entities/math_counter.cpp
+    src/game/entities/npc_bullseye.cpp
+    src/game/entities/npc_crow.cpp
+    src/game/entities/npc_enemyfinder.cpp
+    src/game/entities/npc_headcrab_black.cpp
+    src/game/entities/npc_headcrab.cpp
+    src/game/entities/npc_maker.cpp
+    src/game/entities/npc_monk.cpp
+    src/game/entities/npc_template_maker.cpp
+    src/game/entities/npc_zombie_torso.cpp
+    src/game/entities/npc_zombie.cpp
+    src/game/entities/point_angularvelocitysensor.cpp
+    src/game/entities/point_enable_motion_fixup.cpp
+    src/game/entities/point_spotlight.cpp
+    src/game/entities/point_template.cpp
+    src/game/entities/prop_door_rotating.cpp
+    src/game/entities/prop_dynamic.cpp
+    src/game/entities/prop_physics_override.cpp
+    src/game/entities/prop_physics.cpp
+    src/game/entities/prop_ragdoll.cpp
+    src/game/entities/shadow_control.cpp
+    src/game/entities/trigger_multiple.cpp
+    src/game/entities/weapon_357.cpp
+    src/game/entities/weapon_crowbar.cpp
+    src/game/entities/weapon_frag.cpp
+    src/game/entities/weapon_physcannon.cpp
+    src/game/entities/weapon_pistol.cpp
+    src/game/entities/weapon_smg1.cpp
 )
 target_compile_definitions(game PRIVATE GAME_EXPORTS)
 target_include_directories(game PUBLIC src/game src/common src/physics ${CMAKE_CURRENT_BINARY_DIR})
