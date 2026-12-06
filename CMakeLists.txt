@@ -41,18 +41,18 @@ if(MSVC)
     if(USE_VCPKG)
         message(STATUS "MSVC build: Using vcpkg dependencies for CI")
         find_package(SDL2 CONFIG REQUIRED)
-        find_package(SDL2_mixer CONFIG REQUIRED)
         find_package(glew REQUIRED)
         find_package(glm CONFIG REQUIRED)
         find_package(nlohmann_json CONFIG REQUIRED)
         find_package(assimp CONFIG REQUIRED)
         find_path(STB_INCLUDE_DIR NAMES stb_image.h REQUIRED)
+        find_package(OpenAL CONFIG REQUIRED)
 
         set(SDL2_LIBRARY SDL2::SDL2)
         set(SDL2MAIN_LIBRARY SDL2::SDL2main)
-        set(SDL2_MIXER_LIBRARY SDL2_mixer::SDL2_mixer)
         set(GLEW_LIBRARY GLEW::GLEW)
         set(ASSIMP_LIBRARY assimp::assimp)
+        set(OPENAL_LIBRARY OpenAL::OpenAL)
     else()
         message(STATUS "MSVC build: Using local dependencies from Desktop")
 
@@ -65,35 +65,35 @@ if(MSVC)
         set(SDL2_LIBRARY "${SDL2_DIR}/lib/x64/SDL2.lib")
         set(SDL2MAIN_LIBRARY "${SDL2_DIR}/lib/x64/SDL2main.lib")
 
-        # 3. SDL2_mixer
-        set(SDL2_MIXER_DIR "${CMAKE_SOURCE_DIR}/../SDL2_mixer-2.8.2")
-        set(SDL2_MIXER_INCLUDE_DIR "${SDL2_MIXER_DIR}/include")
-        set(SDL2_MIXER_LIBRARY "${SDL2_MIXER_DIR}/lib/x64/SDL2_mixer.lib")
-
-        # 4. GLEW
+        # 3. GLEW
         set(GLEW_DIR "${CMAKE_SOURCE_DIR}/../glew-2.3.1")
         set(GLEW_INCLUDE_DIR "${GLEW_DIR}/include")
         set(GLEW_LIBRARY "${GLEW_DIR}/lib/Release/x64/glew32.lib")
 
-        # 5. stb (header-only)
+        # 4. stb (header-only)
         set(STB_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../stb")
 
-        # 6. nlohmann_json (header-only)
+        # 5. nlohmann_json (header-only)
         set(NLOHMANN_JSON_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../nlohmann_json")
 
-        # 7. assimp
+        # 6. assimp
         set(ASSIMP_DIR "${CMAKE_SOURCE_DIR}/../assimp-6.0.6")
         set(ASSIMP_INCLUDE_DIR "${ASSIMP_DIR}/include")
         set(ASSIMP_LIBRARY "${ASSIMP_DIR}/build/lib/assimp-vc145-mt.lib")
+
+        # 7. openal
+        set(OPENAL_DIR "${CMAKE_SOURCE_DIR}/../openal-soft-1.25.2-bin")
+        set(OPENAL_INCLUDE_DIR "${OPENAL_DIR}/include")
+        set(OPENAL_LIBRARY "${OPENAL_DIR}/libs/Win64/OpenAL32.lib")
     endif()
 else()
     find_package(SDL2 REQUIRED)
-    find_package(SDL2_mixer REQUIRED)
     find_package(glm REQUIRED)
     find_package(Jolt REQUIRED)
     find_package(GLEW REQUIRED)
     find_package(nlohmann_json REQUIRED)
     find_package(assimp REQUIRED)
+    find_package(OpenAL REQUIRED)
     find_path(STB_INCLUDE_DIR NAMES stb_image.h
         #HINTS "${CMAKE_SOURCE_DIR}/../stb"
         PATH_SUFFIXES stb
@@ -177,8 +177,8 @@ target_compile_definitions(physics PRIVATE PHYSICS_EXPORTS)
 target_include_directories(physics PUBLIC src/common src/geometry)
 
 if(MSVC)
-    target_include_directories(physics PUBLIC ${JOLT_INCLUDE_DIR} ${SDL2_MIXER_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(physics PUBLIC core geometry ${JOLT_LIBRARY} ${SDL2_MIXER_LIBRARY})
+    target_include_directories(physics PUBLIC ${JOLT_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(physics PUBLIC core geometry ${JOLT_LIBRARY})
     if(USE_VCPKG)
         target_link_libraries(physics PUBLIC glm::glm)
     endif()
@@ -191,7 +191,7 @@ if(MSVC)
         JPH_USE_CPU_COMPUTE
     )
 else()
-    target_link_libraries(physics PUBLIC core geometry glm::glm Jolt::Jolt SDL2_mixer::SDL2_mixer)
+    target_link_libraries(physics PUBLIC core geometry glm::glm Jolt::Jolt)
 endif()
 
 # ==========================================
@@ -208,12 +208,12 @@ target_compile_definitions(assets PRIVATE ASSET_EXPORTS)
 target_include_directories(assets PUBLIC src/assets src/common src/physics ${STB_INCLUDE_DIR})
 
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(assets PUBLIC ${GLEW_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${SDL2_MIXER_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(assets PUBLIC core ${GLEW_LIBRARY} ${SDL2_MIXER_LIBRARY} ${SDL2_LIBRARY} ${ASSIMP_LIBRARY} OpenGL::GL)
+    target_include_directories(assets PUBLIC ${GLEW_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR} ${OPENAL_INCLUDE_DIR})
+    target_link_libraries(assets PUBLIC core ${GLEW_LIBRARY} ${SDL2_LIBRARY} ${ASSIMP_LIBRARY} ${OPENAL_LIBRARY} OpenGL::GL)
 elseif(MSVC AND USE_VCPKG)
-    target_link_libraries(assets PUBLIC core GLEW::GLEW nlohmann_json::nlohmann_json SDL2_mixer::SDL2_mixer SDL2::SDL2 glm::glm assimp::assimp OpenGL::GL)
+    target_link_libraries(assets PUBLIC core GLEW::GLEW nlohmann_json::nlohmann_json SDL2::SDL2 glm::glm assimp::assimp OpenAL::OpenAL OpenGL::GL)
 else()
-    target_link_libraries(assets PUBLIC core GLEW::GLEW nlohmann_json::nlohmann_json SDL2_mixer::SDL2_mixer SDL2::SDL2 assimp::assimp)
+    target_link_libraries(assets PUBLIC core GLEW::GLEW nlohmann_json::nlohmann_json SDL2::SDL2 OpenAL::OpenAL assimp::assimp)
 endif()
 
 # ---------- shader embedding ----------
@@ -318,10 +318,10 @@ add_library(game SHARED
 target_compile_definitions(game PRIVATE GAME_EXPORTS)
 target_include_directories(game PUBLIC src/game src/common src/physics ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(game PUBLIC ${JOLT_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${SDL2_MIXER_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(game PUBLIC core geometry physics assets imgui ${SDL2_LIBRARY} ${SDL2_MIXER_LIBRARY})
+    target_include_directories(game PUBLIC ${JOLT_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(game PUBLIC core geometry physics assets imgui ${SDL2_LIBRARY})
 else()
-    target_link_libraries(game PUBLIC core geometry physics assets imgui glm::glm SDL2::SDL2 SDL2_mixer::SDL2_mixer nlohmann_json::nlohmann_json)
+    target_link_libraries(game PUBLIC core geometry physics assets imgui glm::glm SDL2::SDL2 nlohmann_json::nlohmann_json)
 endif()
 
 #---------- retro ----------

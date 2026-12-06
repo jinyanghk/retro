@@ -192,6 +192,7 @@ int main(int argc, char* argv[]) {
 
         // Update Player, Physics, and World Entities
         UpdatePlayer(player, deltaTime, player_body);
+        UpdateListener(player.GetEyePos(), player.GetForward(), glm::vec3(0, 1, 0));
        
         float prevHp = player.health;
         UpdateLevel(player, levelInput, deltaTime);

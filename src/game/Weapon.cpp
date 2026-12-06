@@ -19,9 +19,9 @@ static void FireHitscan(World& world, const glm::vec3& eyePos, const glm::vec3& 
     //printf("[Weapon] Firing! EyePos: (%.1f, %.1f, %.1f), Dir: (%.2f, %.2f, %.2f)\n", 
     //       eyePos.x, eyePos.y, eyePos.z, viewDir.x, viewDir.y, viewDir.z);
 
-    // 👈 加在这里：每次开枪播放声音
-    if (g_pGlobalAudio && g_pGlobalAudio->sndShoot) {
-        Mix_PlayChannel(-1, g_pGlobalAudio->sndShoot, 0);
+    // 👈 3D 播放，声音源在玩家眼睛位置
+    if (g_pGlobalAudio && g_pGlobalAudio->bufShoot) {
+        Play3D(g_pGlobalAudio->bufShoot, eyePos, 0.5f);
     }
 
     WorldRaycastHit hit = world.Raycast(eyePos, viewDir, 4000.0f);
