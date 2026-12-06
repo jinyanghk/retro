@@ -2,10 +2,8 @@
 
 #ifdef _MSC_VER
 #include "SDL.h"
-#include "SDL_mixer.h"
 #else
 #include <SDL2/SDL.h>
-#include "SDL2/SDL_mixer.h"
 #endif
 #include <GL/glew.h>
 #include <glm/glm.hpp>

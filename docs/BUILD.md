@@ -19,7 +19,7 @@ pacman -S   mingw-w64-ucrt-x86_64-toolchain \
             mingw-w64-ucrt-x86_64-cmake \
             mingw-w64-ucrt-x86_64-git \
             mingw-w64-ucrt-x86_64-SDL2 \
-            mingw-w64-ucrt-x86_64-SDL2_mixer \
+            mingw-w64-ucrt-x86_64-openal \
             mingw-w64-ucrt-x86_64-glm \
             mingw-w64-ucrt-x86_64-jolt-physics \
             mingw-w64-ucrt-x86_64-nlohmann-json \
@@ -60,7 +60,7 @@ sudo apt install nlohmann-json3-dev \
                  libglew-dev \
                  libglm-dev \
                  libsdl2-dev \
-                 libsdl2-mixer-dev \
+                 libopenal-dev \
                  libassimp-dev \
                  libstb-dev \
                  cmake
@@ -115,6 +115,7 @@ download win x64 vc pre-built
 * https://github.com/libsdl-org/SDL/releases
 * https://github.com/nigels-com/glew/releases
 * https://github.com/nothings/stb
+* https://github.com/kcat/openal-soft/releases
 
 download source
 

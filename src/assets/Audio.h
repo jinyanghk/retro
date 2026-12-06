@@ -1,24 +1,38 @@
-// src/assets/Audio.h
 #pragma once
-#ifdef _MSC_VER
-#include "SDL_mixer.h"
+#ifdef __APPLE__
+#include <OpenAL/al.h>
+#include <OpenAL/alc.h>
 #else
-#include "SDL2/SDL_mixer.h"
+#include <AL/al.h>
+#include <AL/alc.h>
 #endif
+#include <glm/glm.hpp>
+#include <string>
+#include <vector>
 #include "AssetExport.h"
 
 struct ASSET_API AudioAssets {
-    Mix_Chunk* sndShoot = nullptr;
-    Mix_Chunk* sndHit = nullptr;
-    Mix_Chunk* sndDoor = nullptr;
-    Mix_Chunk* sndExplosion = nullptr;
+    // OpenAL 的音频数据 Buffer
+    ALuint bufShoot = 0;
+    ALuint bufHit = 0;
+    ALuint bufDoor = 0;
+    ALuint bufExplosion = 0;
+    ALuint bufAmbient = 0;
 };
 
-// 初始化音频系统并加载所有音效
+// 初始化 OpenAL 设备与上下文，并加载所有音效
 ASSET_API void InitAudio(AudioAssets& audio);
 
-// 释放音频资源
+// 释放 Buffer 和 OpenAL 上下文
 ASSET_API void ShutdownAudio(AudioAssets& audio);
 
-// 👈 临时全局音频指针（以后移到 GameContext 里）
+// 3D 音效播放（带位置、距离衰减）
+ASSET_API void Play3D(ALuint buffer, const glm::vec3& pos, float volume = 1.0f, bool loop = false);
+
+// 更新监听器（玩家位置与朝向），每帧调用
+ASSET_API void UpdateListener(const glm::vec3& pos, const glm::vec3& forward, const glm::vec3& up);
+
+// 用于环境音等非定位音效（绑定一个固定源）
+ASSET_API void Play2D(ALuint buffer, float volume = 1.0f, bool loop = false);
+
 extern ASSET_API AudioAssets* g_pGlobalAudio;
