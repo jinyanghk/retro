@@ -120,7 +120,7 @@ void Console::DrawImGui() {
     // 输入区
     bool reclaim_focus = false;
     ImGui::PushItemWidth(-1);
-    if (ImGui::InputText("##Input", m_InputBuf, sizeof(m_InputBuf), ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory)) {
+    if (ImGui::InputText("##Input", m_InputBuf, sizeof(m_InputBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
         std::string line(m_InputBuf);
         if (!line.empty()) {
             Log("> " + line);
