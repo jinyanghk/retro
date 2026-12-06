@@ -8,6 +8,7 @@
 #include "Render.h"
 #include "FileSystem.h"
 #include "Console.h"
+#include "ParticleSystem.h"
 
 static float main_scale = 1.0f;
 
@@ -185,6 +186,10 @@ int main(int argc, char* argv[]) {
                         levelInput.switchWeaponSlot = 2; // Gravity Gun
                     } else if (sc == SDL_SCANCODE_E) {
                         levelInput.useJustPressed = true;
+                    } else if (sc == SDL_SCANCODE_F) {
+                        // 在玩家前方 200 单位处生成火花
+                        glm::vec3 spawnPos = player.GetEyePos() + player.GetForward() * 200.0f;
+                        ParticleSystem::Instance().SpawnSpark(spawnPos, 50);                        
                     } else if (sc == SDL_SCANCODE_R) {
                         player.health = 100.0f;
                         player.pos = GetLevelStartPos() + glm::vec3(0.0f, 36.0f, 0.0f);
@@ -276,6 +281,8 @@ int main(int argc, char* argv[]) {
         }
 
         UpdatePhysics(deltaTime);
+
+        ParticleSystem::Instance().Update(deltaTime);
 
         if (player.damageTimer > 0.0f) player.damageTimer -= deltaTime;
         if (player.shakeTimer > 0.0f) {

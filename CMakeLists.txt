@@ -326,7 +326,12 @@ endif()
 
 #---------- retro ----------
 
-add_executable(retro src/retro/main.cpp src/retro/Render.cpp src/retro/Console.cpp)
+add_executable(retro 
+    src/retro/main.cpp 
+    src/retro/Render.cpp 
+    src/retro/Console.cpp
+    src/retro/ParticleSystem.cpp
+)
 add_dependencies(retro shaders_gen)
 target_include_directories(retro PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common src/physics ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)

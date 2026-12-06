@@ -3,6 +3,7 @@
 #include "FileSystem.h"
 #include "TextureCache.h"     // 👈 新增
 #include "AnimationHelper.h"
+#include "ParticleSystem.h"
 
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -169,6 +170,7 @@ void InitRender(RenderAssets& render, const MapData& mapData) {
         render.animatedModels[weaponPath] = wm;
     }
 
+    ParticleSystem::Instance().Init();
 }
 
 void ShutdownRender(RenderAssets& render) {
@@ -511,5 +513,7 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
             glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
         }
     }
+
+    ParticleSystem::Instance().Render(view, projection);
 
 }
