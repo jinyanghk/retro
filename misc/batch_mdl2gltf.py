@@ -6,105 +6,185 @@ import re
 # ================= CONFIGURATION =================
 INPUT_DIR = r"D:\jin\hl2\crowbar_models"
 OUTPUT_DIR = r"D:\jin\hl2\gltf_models"
-MATERIALS_DIR = r"D:\jin\hl2\materials" 
+MATERIALS_DIR = r"D:\jin\hl2\materials"
+# Update this path after running the updated crowbar.py (which isolates models into subfolders)
+FALLBACK_HANDS_SMD = r"D:\jin\hl2\crowbar_models\weapons\v_hands\v_hands_reference.smd"
 # =================================================
 
-TEX_INDEX = {}
+TEX_BY_RELPATH = {}   # "models/weapons/v_hand/v_hand_sheet" -> "materials/models/weapons/v_hand/v_hand_sheet.png"
+TEX_BY_NAME = {}      # "v_hand_sheet.png" -> ["materials/models/weapons/v_hand/v_hand_sheet.png", ...]
+VMT_BASE_TEX = {}     # "v_hands" -> ["models/weapons/v_hand/v_hand_sheet", ...]
+VMT_BUMP_TEX = {}     # "v_pistol_sheet" -> ["models/weapons/v_pistol/v_pistol_normal", ...]
 
-def build_texture_index():
-    print("[SCAN] Building texture index from disk...")
+
+def parse_vmt_param(text, param_name):
+    # Matches "$basetexture" "models/foo/bar" or $basetexture models/foo/bar (case-insensitive)
+    pattern = re.compile(
+        rf'["\']?{re.escape(param_name)}["\']?\s+["\']?([^"\'\r\n\s}}]+)["\']?',
+        re.IGNORECASE
+    )
+    m = pattern.search(text)
+    if not m:
+        return None
+    val = m.group(1).replace('\\', '/').strip('/')
+    # Strip optional .vtf extension if present
+    if val.lower().endswith('.vtf'):
+        val = val[:-4]
+    return val.lower()
+
+
+def build_material_and_texture_index():
+    print("[SCAN] Indexing PNG textures and VMT material definitions...")
+    base_dir = os.path.dirname(MATERIALS_DIR)
+
+    # 1. Index all converted PNG files
     for root, _, files in os.walk(MATERIALS_DIR):
         for f in files:
-            if f.lower().endswith(".png"):
-                rel_path = os.path.relpath(os.path.join(root, f), os.path.dirname(MATERIALS_DIR))
-                rel_path = rel_path.replace('\\', '/')
-                TEX_INDEX[f.lower()] = rel_path
-    print(f"[SCAN] Found {len(TEX_INDEX)} textures.")
+            low = f.lower()
+            if low.endswith(".png"):
+                full_path = os.path.join(root, f)
+                rel_from_base = os.path.relpath(full_path, base_dir).replace('\\', '/')
+                rel_from_mats = os.path.relpath(full_path, MATERIALS_DIR).replace('\\', '/')
+                no_ext = os.path.splitext(rel_from_mats)[0].lower()
 
-def patch_gltf_uri(gltf_path):
+                TEX_BY_RELPATH[no_ext] = rel_from_base
+                TEX_BY_NAME.setdefault(low, []).append(rel_from_base)
+
+    # 2. Parse all .vmt files for $basetexture and $bumpmap redirections
+    vmt_count = 0
+    for root, _, files in os.walk(MATERIALS_DIR):
+        for f in files:
+            low = f.lower()
+            if low.endswith(".vmt"):
+                vmt_count += 1
+                vmt_stem = os.path.splitext(low)[0]
+                vmt_path = os.path.join(root, f)
+                try:
+                    with open(vmt_path, 'r', encoding='utf-8', errors='ignore') as fp:
+                        content = fp.read()
+                    base_tex = parse_vmt_param(content, "$basetexture")
+                    if base_tex:
+                        VMT_BASE_TEX.setdefault(vmt_stem, []).append(base_tex)
+                    bump_tex = parse_vmt_param(content, "$bumpmap")
+                    if bump_tex:
+                        VMT_BUMP_TEX.setdefault(vmt_stem, []).append(bump_tex)
+                except Exception as e:
+                    print(f"  [WARN] Failed to parse VMT {f}: {e}")
+
+    print(f"[SCAN] Indexed {len(TEX_BY_RELPATH)} PNGs and {vmt_count} VMTs.")
+
+
+def resolve_texture_uri(mat_name, model_rel_dir, is_bump=False):
+    norm_model_dir = model_rel_dir.replace('\\', '/').lower()
+    vmt_map = VMT_BUMP_TEX if is_bump else VMT_BASE_TEX
+
+    # Step 1: Check VMT redirections first (most accurate for HL2)
+    if mat_name in vmt_map:
+        vmt_targets = vmt_map[mat_name]
+        # Prefer target matching model folder if multiple VMTs share a name
+        ordered = sorted(
+            vmt_targets,
+            key=lambda p: 0 if (norm_model_dir and norm_model_dir in p) else 1
+        )
+        for target in ordered:
+            if target in TEX_BY_RELPATH:
+                return TEX_BY_RELPATH[target]
+
+    if is_bump:
+        return None
+
+    # Step 2: Direct PNG filename fallback
+    for fname in (f"{mat_name}.png", f"{mat_name}_sheet.png"):
+        matches = TEX_BY_NAME.get(fname)
+        if matches:
+            for path in matches:
+                if norm_model_dir and norm_model_dir in path.lower():
+                    return path
+            return matches[0]
+
+    return None
+
+
+def patch_gltf_uri(gltf_path, model_rel_dir):
     if not os.path.exists(gltf_path):
         return
-        
+
     with open(gltf_path, 'r', encoding='utf-8') as f:
         data = json.load(f)
-        
+
     modified = False
-    
     if 'materials' in data:
+        new_images = []
+        new_textures = []
+
+        def add_tex(uri):
+            img_idx = len(new_images)
+            new_images.append({"uri": uri})
+            tex_idx = len(new_textures)
+            new_textures.append({"source": img_idx})
+            return tex_idx
+
         for mat in data['materials']:
             mat_name = re.sub(r'\.\d{3}$', '', mat.get('name', '')).lower()
-            target_file = f"{mat_name}.png"
-            
-            if target_file not in TEX_INDEX:
-                target_file = f"{mat_name}_sheet.png" 
-            
-            if target_file in TEX_INDEX:
-                # 👈 核心修改：直接用扫描出来的相对路径 (比如 materials/models/alyx/xxx.png)
-                # 不再计算相对当前 gltf 的路径，直接硬编码根路径
-                rel_uri = TEX_INDEX[target_file]
-                
+            base_uri = resolve_texture_uri(mat_name, model_rel_dir, is_bump=False)
+            bump_uri = resolve_texture_uri(mat_name, model_rel_dir, is_bump=True)
+
+            if base_uri:
                 pbr = mat.setdefault('pbrMetallicRoughness', {})
-                
-                if 'baseColorTexture' in pbr:
-                    tex_idx = pbr['baseColorTexture'].get('index', 0)
-                    if 'textures' in data and tex_idx < len(data['textures']):
-                        img_idx = data['textures'][tex_idx].get('source', 0)
-                        if 'images' in data and img_idx < len(data['images']):
-                            data['images'][img_idx]['uri'] = rel_uri
-                            modified = True
-                else:
-                    if 'textures' not in data: data['textures'] = []
-                    if 'images' not in data: data['images'] = []
-                    
-                    img_idx = len(data['images'])
-                    data['images'].append({"uri": rel_uri})
-                    tex_idx = len(data['textures'])
-                    data['textures'].append({"source": img_idx})
-                    pbr['baseColorTexture'] = {"index": tex_idx}
-                    modified = True
+                pbr['baseColorTexture'] = {"index": add_tex(base_uri)}
+                modified = True
             else:
-                print(f"  [WARN] Texture not found for material: {mat_name}")
+                print(f"  [WARN] Base texture not found for material: {mat_name}")
+
+            if bump_uri:
+                mat['normalTexture'] = {"index": add_tex(bump_uri)}
+                modified = True
+
+        if modified:
+            data['images'] = new_images
+            data['textures'] = new_textures
 
     if modified:
         with open(gltf_path, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=2)
-        print(f"  [PATCH] Fixed {os.path.basename(gltf_path)}")
+        print(f"  [PATCH] Patched textures in {os.path.basename(gltf_path)}")
 
-def batch_convert():
-    if not os.path.exists(INPUT_DIR):
-        print(f"[ERROR] Input directory not found: {INPUT_DIR}")
-        return
-        
-    build_texture_index()
 
-    for root, _, files in os.walk(INPUT_DIR):
-        qc_files = [f for f in files if f.lower().endswith('.qc')]
-        if not qc_files:
-            continue
-            
-        for qc_file in qc_files:
-            qc_path = os.path.join(root, qc_file)
+def enable_all_collections(layer_col):
+    layer_col.exclude = False
+    layer_col.hide_viewport = False
+    for child in layer_col.children:
+        enable_all_collections(child)
+
+
+def fix_mesh_geometry_and_weights(mesh_obj):
+    bpy.ops.object.select_all(action='DESELECT')
+    mesh_obj.select_set(True)
+    bpy.context.view_layer.objects.active = mesh_obj
+
+    # 1. Apply negative/non-uniform object scale so viewmodels don't invert winding
+    if any(s /<model_name>/, step up one level for output dir
             rel_path = os.path.relpath(root, INPUT_DIR)
-            out_dir = os.path.join(OUTPUT_DIR, rel_path)
+            parent_rel = os.path.dirname(rel_path)
+            out_dir = os.path.join(OUTPUT_DIR, parent_rel)
             os.makedirs(out_dir, exist_ok=True)
-            
+
             model_name = os.path.splitext(qc_file)[0]
             out_gltf = os.path.join(out_dir, f"{model_name}.gltf")
-            
+
             print(f"[CONVERT] {model_name}")
-            
+
             bpy.ops.wm.read_homefile(use_empty=True)
-            
+            bpy.ops.outliner.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
+
             try:
                 bpy.ops.import_scene.smd(filepath=qc_path)
-            except Exception:
-                pass 
-                
-            # 删物理网格
-            for obj in list(bpy.data.objects):
-                if "physics" in obj.name.lower() or "physbox" in obj.name.lower():
-                    bpy.data.objects.remove(obj, do_unlink=True)
-                    
+            except Exception as e:
+                print(f"  [ERROR] SMD import failed for {model_name}: {e}")
+                continue
+
+            prepare_viewmodel_and_meshes(model_name)
+
             try:
                 bpy.ops.export_scene.gltf(
                     filepath=out_gltf,
@@ -118,8 +198,9 @@ def batch_convert():
             except Exception as e:
                 print(f"  [ERROR] Failed to export {model_name}: {e}")
                 continue
-                
-            patch_gltf_uri(out_gltf)
+
+            patch_gltf_uri(out_gltf, parent_rel)
+
 
 if __name__ == "__main__":
     batch_convert()
