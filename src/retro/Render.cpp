@@ -150,26 +150,6 @@ void InitRender(RenderAssets& render, const MapData& mapData) {
     };
     render.skyboxTex = TextureCache::GetCubemap(faces);
 
-    // 预加载丧尸模型
-    std::string zombiePath = "models/zombie/classic.gltf";
-    if (render.animatedModels.find(zombiePath) == render.animatedModels.end()) {
-        AnimatedModel zm;
-        LoadedModelData zmData = ModelLoader::LoadModel(zombiePath, zm.boneMap, zm.boneCounter, zm.anims);
-        zm.meshes = zmData.meshes;
-        zm.scene = zmData.scene; // 👈 存下独立的 scene 指针
-        render.animatedModels[zombiePath] = zm;
-    }
-    
-    // 预加载手枪模型
-    std::string weaponPath = "models/weapons/w_pistol.gltf";
-    if (render.animatedModels.find(weaponPath) == render.animatedModels.end()) {
-        AnimatedModel wm;
-        LoadedModelData wmData = ModelLoader::LoadModel(weaponPath, wm.boneMap, wm.boneCounter, wm.anims);
-        wm.meshes = wmData.meshes;
-        wm.scene = wmData.scene; // 👈 存下独立的 scene 指针
-        render.animatedModels[weaponPath] = wm;
-    }
-
     ParticleSystem::Instance().Init();
 }
 
@@ -222,7 +202,7 @@ void ShutdownRender(RenderAssets& render) {
 }
 
 void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRenderSnapshot& snapshot,
-                 const MapData& mapData, const std::vector<BulletHole>& bulletHoles, int scrW, int scrH) {
+                 const MapData& mapData, int scrW, int scrH) {
     
     glm::mat4 projection = glm::perspective(glm::radians(85.0f), (float)scrW / (float)scrH, 0.1f, 100000.0f);
     glm::vec3 eyePos = player.GetEyePos();
@@ -482,7 +462,8 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
     glUseProgram(render.weaponProgram); 
     glDisable(GL_CULL_FACE); 
     
-    std::string weaponPath = "models/weapons/w_pistol.gltf";
+    // 👈 从快照里直接拿武器数据
+    std::string weaponPath = snapshot.weaponView.modelPath;
     
     if (render.animatedModels.find(weaponPath) == render.animatedModels.end()) {
         AnimatedModel wModel;
@@ -526,12 +507,35 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
             recoilOffset = progress * -0.05f;
             recoilPitch = progress * 10.0f;
         }
+/*
+        float testScale = 0.02f; 
+        
+        // 注意这个 -0.6f 和后面的 ++ 偏移，可能要改成 -100.0f 这种巨大的负数
+        // 如果你发现枪太小或太大，猛调 testScale
+        glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 0.1f)); 
+        //gunBase = glm::rotate(gunBase, glm::radians(-180.0f), glm::vec3(1, 0, 0));
+        gunBase = glm::rotate(gunBase, glm::radians(-180.0f), glm::vec3(0, 1, 0));
+        //gunBase = glm::rotate(gunBase, glm::radians(-180.0f), glm::vec3(0, 0, 1));
+        gunBase = glm::scale(gunBase, glm::vec3(testScale)); 
+*/
+        // 👈 完全根据数据生成矩阵！
+        // 1. 平移 (Offset + Recoil)
+        glm::vec3 finalPos = snapshot.weaponView.offset + glm::vec3(0.0f, 0.0f, recoilOffset);
+        glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), finalPos);
 
-        glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(0.25f, -0.3f, -0.6f + recoilOffset));
+        // 2. 旋转 (先 X 后 Y 后 Z)
+        gunBase = glm::rotate(gunBase, glm::radians(snapshot.weaponView.rotation.x), glm::vec3(1, 0, 0));
+        gunBase = glm::rotate(gunBase, glm::radians(snapshot.weaponView.rotation.y), glm::vec3(0, 1, 0));
+        gunBase = glm::rotate(gunBase, glm::radians(snapshot.weaponView.rotation.z), glm::vec3(0, 0, 1));
+
+        // 3. 后坐力 (永远绕着 X 轴)
         gunBase = glm::rotate(gunBase, glm::radians(recoilPitch), glm::vec3(1, 0, 0)); 
-        gunBase = glm::scale(gunBase, glm::vec3(0.03f)); 
+
+        // 4. 缩放
+        gunBase = glm::scale(gunBase, snapshot.weaponView.scale); 
 
         glm::mat4 gunMvp = gunProj * gunBase;
+
         glUniformMatrix4fv(glGetUniformLocation(render.weaponProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(gunMvp));
         glUniformMatrix4fv(glGetUniformLocation(render.weaponProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(gunBase));
 

@@ -45,4 +45,4 @@ void InitRender(RenderAssets& render, const MapData& mapData);
 void ShutdownRender(RenderAssets& render);
 
 void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRenderSnapshot& snapshot,
-                 const MapData& mapData, const std::vector<BulletHole>& bulletHoles, int scrW, int scrH);
+                 const MapData& mapData, int scrW, int scrH);

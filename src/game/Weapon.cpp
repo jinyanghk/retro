@@ -130,3 +130,17 @@ void UpdateWeapon(WeaponState& weapon, World& world, const glm::vec3& eyePos, co
         weapon.fireCooldown = 0.75f;
     }
 }
+
+const std::unordered_map<int, WeaponViewData>& GetWeaponViewTable() {
+    static std::unordered_map<int, WeaponViewData> table = {
+        // 手枪 (ID = 0)
+        { 0, { glm::vec3(0.25f, -0.3f, -0.6f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.03f), "models/weapons/w_pistol.gltf" } }, 
+        
+        // 霰弹枪 (ID = 1)
+        { 1, { glm::vec3(0.25f, -0.3f, -0.6f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.03f), "models/weapons/w_shotgun.gltf" } }, 
+        
+        // 👈 重力枪 (ID = 2) 填入你调好的数据
+        { 2, { glm::vec3(0.0f, 0.0f, 0.1f), glm::vec3(0.0f, -180.0f, 0.0f), glm::vec3(0.02f), "models/weapons/v_physcannon.gltf" } } 
+    };
+    return table;
+}

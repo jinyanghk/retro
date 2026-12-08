@@ -97,7 +97,6 @@ int main(int argc, char* argv[]) {
     // 👈 第三步：最后再加载 World（生成实体），World 不会再覆盖你的出生点
     InitLevel(mapData, player);
 
-    std::vector<BulletHole> bulletHoles;
     bool running = true;
     bool mouseCaptured = true;
 
@@ -291,7 +290,7 @@ int main(int argc, char* argv[]) {
         }
 
         GameRenderSnapshot snap = GetGameRenderSnapshot();
-        RenderFrame(render, player, snap, mapData, bulletHoles, scrW, scrH);
+        RenderFrame(render, player, snap, mapData, scrW, scrH);
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
