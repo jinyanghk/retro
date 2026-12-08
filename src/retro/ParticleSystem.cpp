@@ -64,15 +64,18 @@ void ParticleSystem::SpawnSpark(const glm::vec3& pos, int count) {
 }
 
 void ParticleSystem::Update(float dt) {
-    for (auto it = m_particles.begin(); it != m_particles.end(); ) {
-        it->life -= dt;
-        if (it->life <= 0) {
-            it = m_particles.erase(it);
+    for (size_t i = 0; i < m_particles.size(); ) {
+        m_particles[i].life -= dt;
+        if (m_particles[i].life <= 0) {
+            // 👈 核心优化：把当前死亡的粒子用最后一个粒子覆盖，然后删掉最后一个
+            m_particles[i] = m_particles.back();
+            m_particles.pop_back();
+            // 注意：这里不执行 ++i，因为当前位置已经被新粒子填补，需要重新判断
         } else {
-            it->vel.y -= 9.8f * dt;
-            it->pos += it->vel * dt;
-            it->size = it->size * 0.98f; // 缓慢缩小
-            ++it;
+            m_particles[i].vel.y -= 9.8f * dt;
+            m_particles[i].pos += m_particles[i].vel * dt;
+            m_particles[i].size = m_particles[i].size * 0.98f;
+            ++i;
         }
     }
 }

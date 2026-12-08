@@ -174,18 +174,51 @@ void InitRender(RenderAssets& render, const MapData& mapData) {
 }
 
 void ShutdownRender(RenderAssets& render) {
+    // 1. 清理 Shader Program
     glDeleteProgram(render.mapProgram);
     glDeleteProgram(render.entityProgram);
     glDeleteProgram(render.gunProgram);
     glDeleteProgram(render.skyboxProgram);
+    
+    // 👈 新增：清理漏掉的 Shader
+    glDeleteProgram(render.modelProgram);
+    glDeleteProgram(render.weaponProgram);
+    glDeleteProgram(render.staticProgram);
+
+    // 2. 清理基础 VAO/VBO/EBO
     glDeleteVertexArrays(1, &render.mapVAO); glDeleteBuffers(1, &render.mapVBO); glDeleteBuffers(1, &render.mapEBO);
     glDeleteVertexArrays(1, &render.boxVAO); glDeleteBuffers(1, &render.boxVBO); glDeleteBuffers(1, &render.boxEBO);
     glDeleteVertexArrays(1, &render.gunVAO); glDeleteBuffers(1, &render.gunVBO); glDeleteBuffers(1, &render.gunEBO);
     glDeleteVertexArrays(1, &render.skyboxVAO); glDeleteBuffers(1, &render.skyboxVBO);
+    
+    // 3. 清理贴图
     if (render.whiteTex) glDeleteTextures(1, &render.whiteTex);
     if (render.skyboxTex) glDeleteTextures(1, &render.skyboxTex);  
-    TextureCache::Shutdown();   // 👈 新增
+
+    // 👈 新增：清理静态模型和动态模型缓存中的 VAO/VBO/EBO
+    for (auto& [name, meshes] : render.staticModels) {
+        for (auto& mesh : meshes) {
+            glDeleteVertexArrays(1, &mesh.VAO);
+            glDeleteBuffers(1, &mesh.VBO);
+            glDeleteBuffers(1, &mesh.EBO);
+        }
+    }
+    render.staticModels.clear();
+
+    for (auto& [name, animModel] : render.animatedModels) {
+        for (auto& mesh : animModel.meshes) {
+            glDeleteVertexArrays(1, &mesh.VAO);
+            glDeleteBuffers(1, &mesh.VBO);
+            glDeleteBuffers(1, &mesh.EBO);
+        }
+    }
+    render.animatedModels.clear();
+
+    // 4. 其他清理
+    TextureCache::Shutdown();
     render.materialTexIds.clear();
+    
+    printf("[Render] Shutdown complete.\n");
 }
 
 void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRenderSnapshot& snapshot,

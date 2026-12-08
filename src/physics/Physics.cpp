@@ -194,6 +194,12 @@ void ShutdownPhysics() {
     delete g_physics;        g_physics = nullptr;
     delete g_job_system;     g_job_system = nullptr;
     delete g_temp_allocator; g_temp_allocator = nullptr;
+
+    // 3. release Jolt
+    JPH::UnregisterTypes();
+
+    delete JPH::Factory::sInstance;
+    JPH::Factory::sInstance = nullptr;
 }
 
 JPH::PhysicsSystem& GetPhysicsSystem() { return *g_physics; }
