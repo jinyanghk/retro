@@ -40,10 +40,11 @@ struct PlayerState {
     }
 };
 
-struct BulletHole {
-    glm::vec3 pos{0.0f};
-    glm::vec3 normal{0.0f, 1.0f, 0.0f};
-    float life = 15.0f;
+struct WeaponViewData {
+    glm::vec3 offset;   // 位置平移
+    glm::vec3 rotation; // 角度 (X, Y, Z)
+    glm::vec3 scale;    // 缩放
+    std::string modelPath; // 模型路径，比如 "models/weapons/v_physcannon.gltf"
 };
 
 struct GameRenderBox {
@@ -62,6 +63,7 @@ struct GameRenderSnapshot {
     int boxCount = 0;
 
     int activeWeapon = 2; // 0 = Pistol, 1 = Shotgun, 2 = GravityGun
+    WeaponViewData weaponView; // 👈 新增
     bool holdingObject = false;
     glm::vec3 heldCenter{0.0f};
 

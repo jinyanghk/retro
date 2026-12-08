@@ -38,7 +38,7 @@
 
 #include "version.h"
 
-// 👇 跨模块共享 POD（ExplosiveBarrel / EnemyInfo / DoorStateForTrace / BulletHole）
+// 👇 跨模块共享 POD
 #include "GameTypes.h"
 
 #ifdef _WIN32

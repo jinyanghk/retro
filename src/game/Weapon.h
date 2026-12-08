@@ -1,9 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include <unordered_map>
+
 #include <glm/glm.hpp>
+
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Body/BodyID.h>
+
+#include "GameExport.h"
+#include "GameTypes.h"
 
 class World;
 
@@ -27,3 +33,6 @@ void UpdateWeapon(WeaponState& weapon, World& world, const glm::vec3& eyePos, co
                   bool primaryPressed, bool primaryJustPressed, bool secondaryJustPressed, float dt);
 
 void ReleaseHeldObject(WeaponState& weapon, World& world);
+
+// 维护不同武器第一人称的外观参数
+GAME_API const std::unordered_map<int, WeaponViewData>& GetWeaponViewTable();

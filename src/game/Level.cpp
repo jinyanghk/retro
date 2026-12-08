@@ -130,6 +130,11 @@ namespace {
                 g_renderSnapshot.heldCenter = {p.x, p.y, p.z};
             }
         }
+
+        auto& table = GetWeaponViewTable();
+        if (table.count(static_cast<int>(g_weapon.current))) {
+            g_renderSnapshot.weaponView = table.at(static_cast<int>(g_weapon.current));
+        }
     }
 }
 
