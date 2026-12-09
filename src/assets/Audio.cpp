@@ -78,12 +78,6 @@ void InitAudio(AudioAssets& audio) {
 
     // 2. 初始化 Source 池
     alGenSources(MAX_SOURCES, g_sourcePool);
-
-    // 3. 加载音效
-    audio.bufShoot     = LoadWavToBuffer("sound/weapons/pistol/pistol_fire2.wav");
-    audio.bufHit       = LoadWavToBuffer("sound/npc/zombie/zombie_hit.wav");
-    audio.bufDoor      = LoadWavToBuffer("sound/doors/door1_move.wav");
-    audio.bufExplosion = LoadWavToBuffer("sound/weapons/explode3.wav");
 }
 
 void Play3D(ALuint buffer, const glm::vec3& pos, float volume, bool loop) {
@@ -144,14 +138,30 @@ void ShutdownAudio(AudioAssets& audio) {
     // 删除 Source 池
     alDeleteSources(MAX_SOURCES, g_sourcePool);
     
-    // 删除 Buffer
-    if (audio.bufShoot) alDeleteBuffers(1, &audio.bufShoot);
-    if (audio.bufHit) alDeleteBuffers(1, &audio.bufHit);
-    if (audio.bufDoor) alDeleteBuffers(1, &audio.bufDoor);
-    if (audio.bufExplosion) alDeleteBuffers(1, &audio.bufExplosion);
-
     // 销毁上下文与设备
     alcMakeContextCurrent(nullptr);
     if (g_context) alcDestroyContext(g_context);
     if (g_device) alcCloseDevice(g_device);
+}
+
+// Audio.cpp
+ALuint LoadSound(const std::string& path) {
+    if (!g_pGlobalAudio) return 0;
+    auto it = g_pGlobalAudio->soundCache.find(path);
+    if (it != g_pGlobalAudio->soundCache.end()) return it->second;
+
+    ALuint buffer = LoadWavToBuffer(path);
+    if (buffer != 0) {
+        g_pGlobalAudio->soundCache[path] = buffer;
+    } else {
+        printf("[Audio] Failed to load sound: %s\n", path.c_str());
+    }
+    return buffer;
+}
+
+void Play3DByPath(const std::string& path, const glm::vec3& pos, float volume) {
+    ALuint buf = LoadSound(path);
+    if (buf != 0) {
+        Play3D(buf, pos, volume); // 复用你之前的 Play3D
+    }
 }

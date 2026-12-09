@@ -135,6 +135,12 @@ namespace {
         if (table.count(static_cast<int>(g_weapon.current))) {
             g_renderSnapshot.weaponView = table.at(static_cast<int>(g_weapon.current));
         }
+
+        if (g_weapon.fireCooldown > 0.0f) {
+            g_renderSnapshot.weaponAnimState = 1; // Fire 动画
+        } else {
+            g_renderSnapshot.weaponAnimState = 0; // Idle 动画
+        }
     }
 }
 

@@ -462,10 +462,15 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
     glUseProgram(render.weaponProgram); 
     glDisable(GL_CULL_FACE); 
     
-    // 👈 从快照里直接拿武器数据
+    // 👈 从快照里拿武器路径和矩阵参数
     std::string weaponPath = snapshot.weaponView.modelPath;
     
+    if (weaponPath.empty()) {
+        return; // 如果没有武器，直接不画
+    }
+
     if (render.animatedModels.find(weaponPath) == render.animatedModels.end()) {
+        // 懒加载武器模型
         AnimatedModel wModel;
         LoadedModelData wData = ModelLoader::LoadModel(weaponPath, wModel.boneMap, wModel.boneCounter, wModel.anims);
         wModel.meshes = wData.meshes;
@@ -475,20 +480,31 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
     
     const auto& weapon = render.animatedModels[weaponPath];
 
-    // 👈 安全校验
     if (!weapon.meshes.empty() && weapon.scene) {
         std::vector<glm::mat4> gunBones(100, glm::mat4(1.0f));
         
-        if (!weapon.anims.empty()) {
-            int animIdx = 0;
-            for (size_t i = 0; i < weapon.anims.size(); ++i) {
-                if (weapon.anims[i].name.find("idle") != std::string::npos) { animIdx = i; break; }
+        // 👈 1. 武器动画状态机（Idle / Fire / Reload）
+        int animIdx = -1;
+        std::string targetAnim = "idle"; 
+        if (snapshot.weaponAnimState == 1) targetAnim = "fire";
+        if (snapshot.weaponAnimState == 2) targetAnim = "reload";
+
+        for (size_t i = 0; i < weapon.anims.size(); ++i) {
+            // 简单的模糊匹配，防止模型动画名字叫 "idle01" 或者 "Idle"
+            std::string lowerName = weapon.anims[i].name;
+            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), ::tolower);
+            if (lowerName.find(targetAnim) != std::string::npos) { 
+                animIdx = (int)i; 
+                break; 
             }
+        }
+
+        // 计算骨骼矩阵
+        if (animIdx >= 0) {
             const auto& anim = weapon.anims[animIdx];
-            float animTime = globalTime;
-            if (anim.duration > 0.0f) animTime = fmod(animTime, anim.duration);
+            // 开火动画往往不循环，如果是 Fire 状态，可以考虑只播放一次或直接取 0.1s 处
+            float animTime = fmod((float)SDL_GetTicks() / 1000.0f, anim.duration > 0 ? anim.duration : 1.0f);
             
-            // 👈 改用 weapon.scene
             AnimHelper::BuildSkinningMatrices(
                 weapon.scene->mRootNode, 
                 anim, animTime, 
@@ -499,53 +515,39 @@ void RenderFrame(RenderAssets& render, const PlayerState& player, const GameRend
         
         glUniformMatrix4fv(glGetUniformLocation(render.weaponProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(gunBones[0]));
 
+        // 👈 2. 矩阵参数（完全来自 snapshot.weaponView 配置表）
         glm::mat4 gunProj = glm::perspective(glm::radians(60.0f), (float)scrW / (float)scrH, 0.05f, 10.0f);
         
-        float recoilOffset = 0.0f, recoilPitch = 0.0f;
-        if (snapshot.recoilTimer > 0.0f && snapshot.recoilDuration > 0.0f) {
-            float progress = snapshot.recoilTimer / snapshot.recoilDuration;
-            recoilOffset = progress * -0.05f;
-            recoilPitch = progress * 10.0f;
-        }
-/*
-        float testScale = 0.02f; 
+        // 平移 (Offset)
+        glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), snapshot.weaponView.offset);
         
-        // 注意这个 -0.6f 和后面的 ++ 偏移，可能要改成 -100.0f 这种巨大的负数
-        // 如果你发现枪太小或太大，猛调 testScale
-        glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 0.1f)); 
-        //gunBase = glm::rotate(gunBase, glm::radians(-180.0f), glm::vec3(1, 0, 0));
-        gunBase = glm::rotate(gunBase, glm::radians(-180.0f), glm::vec3(0, 1, 0));
-        //gunBase = glm::rotate(gunBase, glm::radians(-180.0f), glm::vec3(0, 0, 1));
-        gunBase = glm::scale(gunBase, glm::vec3(testScale)); 
-*/
-        // 👈 完全根据数据生成矩阵！
-        // 1. 平移 (Offset + Recoil)
-        glm::vec3 finalPos = snapshot.weaponView.offset + glm::vec3(0.0f, 0.0f, recoilOffset);
-        glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), finalPos);
-
-        // 2. 旋转 (先 X 后 Y 后 Z)
+        // 旋转 (Rotation: 依次应用 X, Y, Z)
         gunBase = glm::rotate(gunBase, glm::radians(snapshot.weaponView.rotation.x), glm::vec3(1, 0, 0));
         gunBase = glm::rotate(gunBase, glm::radians(snapshot.weaponView.rotation.y), glm::vec3(0, 1, 0));
         gunBase = glm::rotate(gunBase, glm::radians(snapshot.weaponView.rotation.z), glm::vec3(0, 0, 1));
-
-        // 3. 后坐力 (永远绕着 X 轴)
-        gunBase = glm::rotate(gunBase, glm::radians(recoilPitch), glm::vec3(1, 0, 0)); 
-
-        // 4. 缩放
+        
+        // 缩放 (Scale)
         gunBase = glm::scale(gunBase, snapshot.weaponView.scale); 
 
         glm::mat4 gunMvp = gunProj * gunBase;
-
         glUniformMatrix4fv(glGetUniformLocation(render.weaponProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(gunMvp));
         glUniformMatrix4fv(glGetUniformLocation(render.weaponProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(gunBase));
 
+        // 传假光照给武器 Shader（因为武器在屏幕最前面，不能用世界光）
         glm::vec3 fakeLight = glm::normalize(glm::vec3(0.0f, -1.0f, -1.0f));
         glUniform3fv(glGetUniformLocation(render.weaponProgram, "uFakeLightDir"), 1, glm::value_ptr(fakeLight));
 
+        // 👈 3. 绘制网格
         for (const auto& mesh : weapon.meshes) {
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : render.whiteTex);
             glUniform1i(glGetUniformLocation(render.weaponProgram, "uTex"), 0);
+            
+            // 如果有法线贴图，也绑定上
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, mesh.normalMapID ? mesh.normalMapID : render.whiteTex);
+            glUniform1i(glGetUniformLocation(render.weaponProgram, "uNormalMap"), 1);
+
             glBindVertexArray(mesh.VAO);
             glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
         }
