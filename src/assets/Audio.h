@@ -9,6 +9,8 @@
 #include <glm/glm.hpp>
 #include <string>
 #include <vector>
+#include <unordered_map>
+
 #include "AssetExport.h"
 
 struct ASSET_API AudioAssets {
