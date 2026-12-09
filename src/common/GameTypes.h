@@ -45,6 +45,9 @@ struct WeaponViewData {
     glm::vec3 rotation; // 角度 (X, Y, Z)
     glm::vec3 scale;    // 缩放
     std::string modelPath; // 模型路径，比如 "models/weapons/v_physcannon.gltf"
+    // 👈 新增音效路径
+    std::string fireSound;
+    std::string reloadSound;
 };
 
 struct GameRenderBox {
@@ -64,6 +67,9 @@ struct GameRenderSnapshot {
 
     int activeWeapon = 2; // 0 = Pistol, 1 = Shotgun, 2 = GravityGun
     WeaponViewData weaponView; // 👈 新增
+        // 👈 新增：0 = Idle, 1 = Fire, 2 = Reload
+    int weaponAnimState = 0; 
+
     bool holdingObject = false;
     glm::vec3 heldCenter{0.0f};
 

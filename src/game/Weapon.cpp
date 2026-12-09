@@ -14,14 +14,11 @@ void ReleaseHeldObject(WeaponState& weapon, World& world) {
     weapon.heldEntityId = 0;
 }
 
-static void FireHitscan(World& world, const glm::vec3& eyePos, const glm::vec3& viewDir, float damage, float impulse) {
-    // 👇 加上这行打印！
-    //printf("[Weapon] Firing! EyePos: (%.1f, %.1f, %.1f), Dir: (%.2f, %.2f, %.2f)\n", 
-    //       eyePos.x, eyePos.y, eyePos.z, viewDir.x, viewDir.y, viewDir.z);
-
-    // 👈 3D 播放，声音源在玩家眼睛位置
-    if (g_pGlobalAudio && g_pGlobalAudio->bufShoot) {
-        Play3D(g_pGlobalAudio->bufShoot, eyePos, 0.5f);
+static void FireHitscan(World& world, const glm::vec3& eyePos, const glm::vec3& viewDir, 
+                        float damage, float impulse, const std::string& fireSound) {
+    // 👈 根据路径播放声音
+    if (!fireSound.empty()) {
+        Play3DByPath(fireSound, eyePos, 0.5f);
     }
 
     WorldRaycastHit hit = world.Raycast(eyePos, viewDir, 4000.0f);
@@ -114,33 +111,23 @@ void UpdateWeapon(WeaponState& weapon, World& world, const glm::vec3& eyePos, co
 
     if (weapon.fireCooldown > 0.0f) return;
 
-    if (weapon.current == WeaponType::Pistol && primaryJustPressed) {
-        FireHitscan(world, eyePos, viewDir, 25.0f, 350.0f);
+    if (primaryJustPressed) {
+        const auto& data = GetWeaponViewTable().at((int)weapon.current);
+        FireHitscan(world, eyePos, viewDir, 25.0f, 350.0f, data.fireSound); // 👈 传进去
         weapon.fireCooldown = 0.18f;
-    } else if (weapon.current == WeaponType::Shotgun && primaryJustPressed) {
-        // 6-pellet spread
-        for (int i = 0; i < 6; ++i) {
-            glm::vec3 jitter(
-                ((i % 3) - 1) * 0.03f,
-                ((i / 3) - 0.5f) * 0.03f,
-                (((i + 1) % 3) - 1) * 0.03f
-            );
-            FireHitscan(world, eyePos, glm::normalize(viewDir + jitter), 14.0f, 220.0f);
-        }
-        weapon.fireCooldown = 0.75f;
     }
 }
 
 const std::unordered_map<int, WeaponViewData>& GetWeaponViewTable() {
     static std::unordered_map<int, WeaponViewData> table = {
         // 手枪 (ID = 0)
-        { 0, { glm::vec3(0.25f, -0.3f, -0.6f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.03f), "models/weapons/w_pistol.gltf" } }, 
+        { 0, { glm::vec3(0.0f, 0.0f, 0.1f), glm::vec3(0.0f, -180.0f, 0.0f), glm::vec3(0.02f), "models/weapons/v_pistol_dx7.gltf", "sound/weapons/pistol/pistol_fire2.wav", "sound/weapons/pistol/pistol_reload1.wav" } }, 
         
         // 霰弹枪 (ID = 1)
-        { 1, { glm::vec3(0.25f, -0.3f, -0.6f), glm::vec3(0.0f, 0.0f, 0.0f), glm::vec3(0.03f), "models/weapons/w_shotgun.gltf" } }, 
+        { 1, { glm::vec3(0.0f, 0.0f, 0.1f), glm::vec3(0.0f, -180.0f, 0.0f), glm::vec3(0.02f), "models/weapons/v_crossbow.gltf", "sound/weapons/crossbow/fire1.wav", "sound/weapons/crossbow/reload1.wav" } }, 
         
         // 👈 重力枪 (ID = 2) 填入你调好的数据
-        { 2, { glm::vec3(0.0f, 0.0f, 0.1f), glm::vec3(0.0f, -180.0f, 0.0f), glm::vec3(0.02f), "models/weapons/v_physcannon.gltf" } } 
+        { 2, { glm::vec3(0.0f, 0.0f, 0.1f), glm::vec3(0.0f, -180.0f, 0.0f), glm::vec3(0.02f), "models/weapons/v_physcannon.gltf", "sound/weapons/physcannon/physcannon_dryfire.wav", "sound/weapons/physcannon/physcannon_pickup.wav" } } 
     };
     return table;
 }

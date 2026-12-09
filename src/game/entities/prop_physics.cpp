@@ -114,11 +114,8 @@ void prop_physics::Explode(World& world, Entity* attacker) {
     FireOutput(world, "OnBreak", attacker);
     
     // 播放爆炸音效
-    if (g_pGlobalAudio && g_pGlobalAudio->bufExplosion) {
-        // 👈 换成 Play3D，传入爆炸位置，音量给大一点 (1.0f)
-        Play3D(g_pGlobalAudio->bufExplosion, blastPos, 1.0f);
-    }
-
+    Play3DByPath("sound/weapons/explode3.wav", blastPos, 1.0f);
+    
     // 伤害与冲击力
     world.RadiusDamage(blastPos, m_explodeRadius, m_explodeDamage, 650.0f, this);
     MarkForKill();

@@ -9,15 +9,13 @@
 #include <glm/glm.hpp>
 #include <string>
 #include <vector>
+#include <unordered_map>
+
 #include "AssetExport.h"
 
 struct ASSET_API AudioAssets {
-    // OpenAL 的音频数据 Buffer
-    ALuint bufShoot = 0;
-    ALuint bufHit = 0;
-    ALuint bufDoor = 0;
-    ALuint bufExplosion = 0;
-    ALuint bufAmbient = 0;
+    // 音效缓存池：路径 -> ALuint
+    std::unordered_map<std::string, ALuint> soundCache;
 };
 
 // 初始化 OpenAL 设备与上下文，并加载所有音效
@@ -36,3 +34,7 @@ ASSET_API void UpdateListener(const glm::vec3& pos, const glm::vec3& forward, co
 ASSET_API void Play2D(ALuint buffer, float volume = 1.0f, bool loop = false);
 
 extern ASSET_API AudioAssets* g_pGlobalAudio;
+
+// 新增通用加载接口
+ASSET_API ALuint LoadSound(const std::string& path);
+ASSET_API void Play3DByPath(const std::string& path, const glm::vec3& pos, float volume = 1.0f);
