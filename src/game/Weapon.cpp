@@ -22,17 +22,15 @@ static void FireHitscan(World& world, const glm::vec3& eyePos, const glm::vec3& 
     }
 
     WorldRaycastHit hit = world.Raycast(eyePos, viewDir, 4000.0f);
-    if (!hit.hit) {
-        //printf("[Weapon] MISS! Hit nothing.\n");
-        return;
-    }
-    
-    // 👇 如果打中了，打印打中了谁
-    if (hit.entity) {
-        //printf("[Weapon] HIT Entity: %s\n", hit.entity->GetClassname().c_str());
-        hit.entity->TakeDamage(world, damage, nullptr, viewDir * impulse);
+    if (hit.hit) {
+        if (hit.entity) {
+            printf("[Hit] Entity: %s, BodyID: %u\n", hit.entity->GetClassname().c_str(), hit.bodyId.GetIndex());
+            hit.entity->TakeDamage(world, damage, nullptr, viewDir * impulse);
+        } else {
+            printf("[Hit] Hit a Body (no entity), BodyID: %u\n", hit.bodyId.GetIndex()); // 👈 看看是不是打到了刚体，但没对应实体
+        }
     } else {
-        //printf("[Weapon] HIT World (wall/prop)\n");
+        printf("[Hit] Missed everything.\n");
     }
 }
 
@@ -53,7 +51,7 @@ static void UpdateGravityGun(WeaponState& weapon, World& world, const glm::vec3&
             return;
         }
 
-        WorldRaycastHit hit = world.Raycast(eyePos, viewDir, 320.0f);
+        WorldRaycastHit hit = world.Raycast(eyePos, viewDir, 100.0f);
         if (hit.hit && hit.entity && hit.entity->CanBePickedUp()) {
             weapon.heldEntityId = hit.entity->GetId();
             weapon.heldBodyId = hit.entity->GetBodyId();

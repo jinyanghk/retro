@@ -39,6 +39,20 @@
 #include <vector>
 #include <cstdint>
 
+// ============================================================================
+// Jolt 物理层过滤器
+// ============================================================================
+namespace Layers {
+    static constexpr JPH::ObjectLayer NON_MOVING = 0;
+    static constexpr JPH::ObjectLayer MOVING = 1;
+    static constexpr JPH::ObjectLayer NUM_LAYERS = 2;
+};
+namespace BroadPhaseLayers {
+    static constexpr JPH::BroadPhaseLayer NON_MOVING(0);
+    static constexpr JPH::BroadPhaseLayer MOVING(1);
+    static constexpr JPH::uint NUM_LAYERS(2);
+};
+
 static JPH::PhysicsSystem* g_physics = nullptr;
 
 class IgnoreSingleBodyFilter : public JPH::BodyFilter {
@@ -63,7 +77,11 @@ PhysicsRayHit RaycastWorld(const glm::vec3& origin, const glm::vec3& dir, float 
     JPH::RayCastResult result;
     IgnoreSingleBodyFilter bodyFilter(ignoreBody);
 
-    if (g_physics->GetNarrowPhaseQuery().CastRay(ray, result, {}, {}, bodyFilter)) {
+    // 👈 明确告诉物理引擎：我要检测所有 Layer！
+    auto bpFilter = g_physics->GetDefaultBroadPhaseLayerFilter(Layers::MOVING);
+    auto layerFilter = g_physics->GetDefaultLayerFilter(Layers::MOVING);
+
+    if (g_physics->GetNarrowPhaseQuery().CastRay(ray, result, bpFilter, layerFilter, bodyFilter)) {
         out.hit = true;
         out.distance = result.mFraction * maxDist;
         out.point = origin + dir * out.distance;
@@ -87,20 +105,6 @@ PhysicsRayHit RaycastWorld(const glm::vec3& origin, const glm::vec3& dir, float 
 static JPH::Ref<JPH::CharacterVirtualSettings> g_enemyCharSettings;
 static JPH::Ref<JPH::Shape> g_enemyShape;
 static std::vector<JPH::Ref<JPH::CharacterVirtual>> g_enemyChars;
-
-// ============================================================================
-// Jolt 物理层过滤器
-// ============================================================================
-namespace Layers {
-    static constexpr JPH::ObjectLayer NON_MOVING = 0;
-    static constexpr JPH::ObjectLayer MOVING = 1;
-    static constexpr JPH::ObjectLayer NUM_LAYERS = 2;
-};
-namespace BroadPhaseLayers {
-    static constexpr JPH::BroadPhaseLayer NON_MOVING(0);
-    static constexpr JPH::BroadPhaseLayer MOVING(1);
-    static constexpr JPH::uint NUM_LAYERS(2);
-};
 
 class BPLayerInterfaceImpl final : public JPH::BroadPhaseLayerInterface {
 public:
