@@ -25,4 +25,5 @@ private:
     bool m_exploded = false;
     float m_explodeDamage = 0.0f;
     float m_explodeRadius = 0.0f;
+    bool m_isBreakable = false;
 };
