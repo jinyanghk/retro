@@ -77,8 +77,10 @@ jobs:
         id: cache-openvr-linux
         uses: actions/cache@v4
         with:
-          path: openvr/build-linux-${{ matrix.arch }}
-          key: linux-${{ matrix.arch }}-openvr-${{ hashFiles('openvr/CMakeLists.txt', 'openvr/src/CMakeLists.txt') }}
+          path: |
+            openvr/build-linux-${{ matrix.arch }}
+            openvr/bin
+          key: linux-${{ matrix.arch }}-openvr-v3-${{ hashFiles('openvr/CMakeLists.txt', 'openvr/src/CMakeLists.txt') }}
 
       - name: Build & Install OpenVR
         run: |
@@ -90,7 +92,10 @@ jobs:
               -DCMAKE_INSTALL_PREFIX=/usr/local
             cmake --build openvr/build-linux-${{ matrix.arch }}
           fi
-          sudo cmake --install openvr/build-linux-${{ matrix.arch }}
+          sudo mkdir -p /usr/local/include/openvr /usr/local/lib
+          sudo cp -f openvr/headers/*.h /usr/local/include/openvr/
+          find openvr -name "libopenvr_api*.so*" -exec sudo cp -Pf {} /usr/local/lib/ \;
+          sudo ldconfig
 
       - name: Configure & Build retro
         run: |
@@ -135,6 +140,12 @@ jobs:
           repository: jrouwe/JoltPhysics
           path: JoltPhysics
 
+      - name: Checkout OpenVR (Prebuilt Win64)
+        uses: actions/checkout@v4
+        with:
+          repository: ValveSoftware/openvr
+          path: openvr
+
       - name: Cache JoltPhysics & vcpkg (Windows)
         id: cache-win-deps
         uses: actions/cache@v4
@@ -142,7 +153,7 @@ jobs:
           path: |
             JoltPhysics/Build/Build-MSVC
             C:/vcpkg/installed
-          key: win-deps-v2-${{ hashFiles('JoltPhysics/Build/CMakeLists.txt', 'retro/.github/workflows/ci.yml') }}
+          key: win-deps-v3-${{ hashFiles('JoltPhysics/Build/CMakeLists.txt', 'retro/.github/workflows/ci.yml') }}
 
       - name: Build JoltPhysics (MSVC)
         if: steps.cache-win-deps.outputs.cache-hit != 'true'
@@ -161,7 +172,7 @@ jobs:
         shell: pwsh
         run: |
           for ($i = 1; $i -le 3; $i++) {
-            vcpkg install stb:x64-windows sdl2:x64-windows openal-soft:x64-windows glew:x64-windows glm:x64-windows nlohmann-json:x64-windows assimp:x64-windows openvr:x64-windows
+            vcpkg install stb:x64-windows sdl2:x64-windows openal-soft:x64-windows glew:x64-windows glm:x64-windows nlohmann-json:x64-windows assimp:x64-windows
             if ($LASTEXITCODE -eq 0) { break }
             Write-Warning "vcpkg install failed (attempt $i), retrying in 10s..."
             Start-Sleep -Seconds 10
@@ -174,7 +185,8 @@ jobs:
           cmake -S retro -B build-msvc ^
             -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake ^
             -DVCPKG_TARGET_TRIPLET=x64-windows ^
-            -DUSE_VCPKG=ON
+            -DUSE_VCPKG=ON ^
+            -DOPENVR_ROOT=%CD%\openvr
           cmake --build build-msvc --config Release
 
       - name: Upload Windows Artifacts
