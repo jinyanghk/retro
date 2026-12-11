@@ -10,6 +10,8 @@
 #include "Console.h"
 #include "ParticleSystem.h"
 
+#include <openvr.h>
+
 static float main_scale = 1.0f;
 
 void MyTerminate() {
@@ -65,6 +67,15 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     glEnable(GL_DEPTH_TEST);
+
+    vr::EVRInitError vrErr = vr::VRInitError_None;
+    vr::IVRSystem* vrSystem = vr::VR_Init(&vrErr, vr::VRApplication_Scene);
+    if (vrErr != vr::VRInitError_None) {
+        vrSystem = nullptr;
+        std::cout << "[OpenVR] Init skipped: " << vr::VR_GetVRInitErrorAsEnglishDescription(vrErr) << "\n";
+    } else {
+        std::cout << "[OpenVR] Initialized successfully.\n";
+    }
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -365,6 +376,11 @@ int main(int argc, char* argv[]) {
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         SDL_GL_SwapWindow(window);
+    }
+
+    if (vrSystem) {
+        vr::VR_Shutdown();
+        vrSystem = nullptr;
     }
 
     CleanupLevel();

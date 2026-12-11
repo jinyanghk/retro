@@ -25,7 +25,8 @@ pacman -S   mingw-w64-ucrt-x86_64-toolchain \
             mingw-w64-ucrt-x86_64-nlohmann-json \
             mingw-w64-ucrt-x86_64-glew \
             mingw-w64-ucrt-x86_64-stb \
-            mingw-w64-ucrt-x86_64-assimp
+            mingw-w64-ucrt-x86_64-assimp \
+            mingw-w64-ucrt-x86_64-openvr
 ```
 
 #### imgui and ImGuizmo
@@ -70,6 +71,10 @@ sudo apt install nlohmann-json3-dev \
 
 on linux, jolt physics must be build from source
 
+#### openvr
+
+on linux, openvr must be build from source
+
 #### imgui and ImGuizmo
 
 `imgui` and `ImGuizmo` need to be sibling to `retro` folder
@@ -91,6 +96,18 @@ cmake -DCMAKE_BUILD_TYPE=Release \
       .
 make
 sudo make install
+```
+
+```sh
+git clone https://github.com/ValveSoftware/openvr
+cmake -S openvr -B openvr/build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+  -DBUILD_SHARED=1 \
+  -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build openvr/build
+
+sudo cmake --install openvr/build
 ```
 
 #### use cmake + make
@@ -213,6 +230,20 @@ cmake -B Build-MSVC ^
   -DJPH_USE_MTL=OFF ^
   -DJPH_USE_CPU_COMPUTE=ON
 cmake --build Build-MSVC --config Release
+```
+
+#### openvr
+
+```bat
+git clone https://github.com/ValveSoftware/openvr `
+cmake -S openvr -B openvr/build -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release `
+  -DBUILD_SHARED=1 `
+  -DCMAKE_INSTALL_PREFIX=openvr/install
+
+cmake --build openvr/build --config Release -j
+
+sudo cmake --install openvr/build --config Release
 ```
 
 #### assimp

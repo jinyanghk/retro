@@ -47,6 +47,8 @@ if(MSVC)
         find_package(assimp CONFIG REQUIRED)
         find_path(STB_INCLUDE_DIR NAMES stb_image.h REQUIRED)
         find_package(OpenAL CONFIG REQUIRED)
+        find_path(OPENVR_INCLUDE_DIR NAMES openvr.h PATH_SUFFIXES openvr REQUIRED)
+        find_library(OPENVR_LIBRARY NAMES openvr_api REQUIRED)
 
         set(SDL2_LIBRARY SDL2::SDL2)
         set(SDL2MAIN_LIBRARY SDL2::SDL2main)
@@ -85,6 +87,11 @@ if(MSVC)
         set(OPENAL_DIR "${CMAKE_SOURCE_DIR}/../openal-soft-1.25.2-bin")
         set(OPENAL_INCLUDE_DIR "${OPENAL_DIR}/include")
         set(OPENAL_LIBRARY "${OPENAL_DIR}/libs/Win64/OpenAL32.lib")
+
+        # 8. openvr
+        set(OPENVR_DIR "${CMAKE_SOURCE_DIR}/../openvr")
+        set(OPENVR_INCLUDE_DIR "${OPENVR_DIR}/headers")
+        set(OPENVR_LIBRARY "${OPENVR_DIR}/lib/win64/openvr_api.lib")
     endif()
 else()
     find_package(SDL2 REQUIRED)
@@ -99,6 +106,11 @@ else()
         PATH_SUFFIXES stb
         REQUIRED
     )
+    find_path(OPENVR_INCLUDE_DIR NAMES openvr.h
+        PATH_SUFFIXES openvr
+        REQUIRED
+    )
+    find_library(OPENVR_LIBRARY NAMES openvr_api REQUIRED)
 endif()
 
 # ---------- GIT ----------
@@ -259,10 +271,10 @@ src/map/NodeGraphBuilder.cpp
 )
 target_include_directories(bvh PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
-target_include_directories(bvh PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-target_link_libraries(bvh PRIVATE core geometry assets)
+    target_include_directories(bvh PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(bvh PRIVATE core geometry assets)
 else()
-target_link_libraries(bvh PRIVATE nlohmann_json::nlohmann_json core geometry assets)
+    target_link_libraries(bvh PRIVATE nlohmann_json::nlohmann_json core geometry assets)
 endif()
 
 #==========================================
@@ -335,8 +347,9 @@ add_executable(retro
 add_dependencies(retro shaders_gen)
 target_include_directories(retro PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common src/physics ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(retro PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(retro PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL core geometry assets game)
+    target_include_directories(retro PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR} ${OPENVR_INCLUDE_DIR})
+    target_link_libraries(retro PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL core geometry assets game ${OPENVR_LIBRARY})
 else()
-    target_link_libraries(retro PRIVATE game imgui SDL2::SDL2main SDL2::SDL2 GLEW::GLEW OpenGL::GL)
+    target_include_directories(retro PRIVATE ${OPENVR_INCLUDE_DIR})
+    target_link_libraries(retro PRIVATE game imgui SDL2::SDL2main SDL2::SDL2 GLEW::GLEW OpenGL::GL ${OPENVR_LIBRARY})
 endif()

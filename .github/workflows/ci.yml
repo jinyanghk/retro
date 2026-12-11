@@ -42,6 +42,12 @@ jobs:
           repository: jrouwe/JoltPhysics
           path: JoltPhysics
 
+      - name: Checkout OpenVR
+        uses: actions/checkout@v4
+        with:
+          repository: ValveSoftware/openvr
+          path: openvr
+
       - name: Install Ubuntu dependencies
         run: |
           sudo apt-get update
@@ -67,6 +73,25 @@ jobs:
           fi
           sudo cmake --install JoltPhysics/Build/Build-Linux-${{ matrix.arch }}
 
+      - name: Cache OpenVR (Linux ${{ matrix.arch }})
+        id: cache-openvr-linux
+        uses: actions/cache@v4
+        with:
+          path: openvr/build-linux-${{ matrix.arch }}
+          key: linux-${{ matrix.arch }}-openvr-${{ hashFiles('openvr/CMakeLists.txt', 'openvr/src/CMakeLists.txt') }}
+
+      - name: Build & Install OpenVR
+        run: |
+          if [ "${{ steps.cache-openvr-linux.outputs.cache-hit }}" != "true" ]; then
+            cmake -S openvr -B openvr/build-linux-${{ matrix.arch }} -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+              -DBUILD_SHARED=1 \
+              -DCMAKE_INSTALL_PREFIX=/usr/local
+            cmake --build openvr/build-linux-${{ matrix.arch }}
+          fi
+          sudo cmake --install openvr/build-linux-${{ matrix.arch }}
+
       - name: Configure & Build retro
         run: |
           cmake -S retro -B build-linux-${{ matrix.arch }} -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -81,6 +106,7 @@ jobs:
             build-linux-${{ matrix.arch }}/editor
             build-linux-${{ matrix.arch }}/bvh
             build-linux-${{ matrix.arch }}/*.so*
+            /usr/local/lib/libopenvr_api*.so*
 
   build-windows:
     runs-on: windows-latest
@@ -135,7 +161,7 @@ jobs:
         shell: pwsh
         run: |
           for ($i = 1; $i -le 3; $i++) {
-            vcpkg install stb:x64-windows sdl2:x64-windows openal-soft:x64-windows glew:x64-windows glm:x64-windows nlohmann-json:x64-windows assimp:x64-windows
+            vcpkg install stb:x64-windows sdl2:x64-windows openal-soft:x64-windows glew:x64-windows glm:x64-windows nlohmann-json:x64-windows assimp:x64-windows openvr:x64-windows
             if ($LASTEXITCODE -eq 0) { break }
             Write-Warning "vcpkg install failed (attempt $i), retrying in 10s..."
             Start-Sleep -Seconds 10
@@ -186,6 +212,12 @@ jobs:
           repository: jrouwe/JoltPhysics
           path: JoltPhysics
 
+      - name: Checkout OpenVR
+        uses: actions/checkout@v4
+        with:
+          repository: ValveSoftware/openvr
+          path: openvr
+
       - name: Checkout stb (header-only)
         uses: actions/checkout@v4
         with:
@@ -213,6 +245,25 @@ jobs:
           fi
           sudo cmake --install JoltPhysics/Build/Build-macOS
 
+      - name: Cache OpenVR (macOS)
+        id: cache-openvr-macos
+        uses: actions/cache@v4
+        with:
+          path: openvr/build-macos
+          key: macos-openvr-${{ hashFiles('openvr/CMakeLists.txt', 'openvr/src/CMakeLists.txt') }}
+
+      - name: Build & Install OpenVR
+        run: |
+          if [ "${{ steps.cache-openvr-macos.outputs.cache-hit }}" != "true" ]; then
+            cmake -S openvr -B openvr/build-macos \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+              -DBUILD_SHARED=1 \
+              -DCMAKE_INSTALL_PREFIX=/usr/local
+            cmake --build openvr/build-macos -j
+          fi
+          sudo cmake --install openvr/build-macos
+
       - name: Configure & Build retro
         run: |
           cmake -S retro -B build-macos -DCMAKE_BUILD_TYPE=Release \
@@ -228,3 +279,4 @@ jobs:
             build-macos/editor
             build-macos/bvh
             build-macos/*.dylib
+            /usr/local/lib/libopenvr_api*.dylib
