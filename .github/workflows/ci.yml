@@ -77,8 +77,11 @@ jobs:
         id: cache-openvr-linux
         uses: actions/cache@v4
         with:
-          path: openvr/build-linux-${{ matrix.arch }}
-          key: linux-${{ matrix.arch }}-openvr-v4-${{ hashFiles('openvr/CMakeLists.txt', 'openvr/src/CMakeLists.txt') }}
+          path: |
+            openvr/build-linux-${{ matrix.arch }}
+            openvr/bin/linux64
+            openvr/bin/linuxarm64
+          key: linux-${{ matrix.arch }}-openvr-v5-${{ hashFiles('openvr/CMakeLists.txt', 'openvr/src/CMakeLists.txt') }}
 
       - name: Build & Install OpenVR
         run: |
@@ -87,13 +90,16 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
               -DBUILD_SHARED=1 \
-              -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=$GITHUB_WORKSPACE/openvr/build-linux-${{ matrix.arch }}/out \
               -DCMAKE_INSTALL_PREFIX=/usr/local
             cmake --build openvr/build-linux-${{ matrix.arch }}
           fi
           sudo mkdir -p /usr/local/include/openvr /usr/local/lib
           sudo cp -f openvr/headers/*.h /usr/local/include/openvr/
-          find openvr/build-linux-${{ matrix.arch }} -name "libopenvr_api*.so*" -exec sudo cp -Pf {} /usr/local/lib/ \;
+          if [ "${{ matrix.arch }}" = "x64" ]; then
+            sudo cp -Pf openvr/bin/linux64/libopenvr_api*.so* /usr/local/lib/
+          else
+            sudo cp -Pf openvr/bin/linuxarm64/libopenvr_api*.so* /usr/local/lib/
+          fi
           sudo ldconfig
 
       - name: Configure & Build retro
