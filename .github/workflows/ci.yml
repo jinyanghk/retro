@@ -212,12 +212,6 @@ jobs:
           repository: jrouwe/JoltPhysics
           path: JoltPhysics
 
-      - name: Checkout OpenVR
-        uses: actions/checkout@v4
-        with:
-          repository: ValveSoftware/openvr
-          path: openvr
-
       - name: Checkout stb (header-only)
         uses: actions/checkout@v4
         with:
@@ -245,25 +239,6 @@ jobs:
           fi
           sudo cmake --install JoltPhysics/Build/Build-macOS
 
-      - name: Cache OpenVR (macOS)
-        id: cache-openvr-macos
-        uses: actions/cache@v4
-        with:
-          path: openvr/build-macos
-          key: macos-openvr-${{ hashFiles('openvr/CMakeLists.txt', 'openvr/src/CMakeLists.txt') }}
-
-      - name: Build & Install OpenVR
-        run: |
-          if [ "${{ steps.cache-openvr-macos.outputs.cache-hit }}" != "true" ]; then
-            cmake -S openvr -B openvr/build-macos \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-              -DBUILD_SHARED=1 \
-              -DCMAKE_INSTALL_PREFIX=/usr/local
-            cmake --build openvr/build-macos -j
-          fi
-          sudo cmake --install openvr/build-macos
-
       - name: Configure & Build retro
         run: |
           cmake -S retro -B build-macos -DCMAKE_BUILD_TYPE=Release \
@@ -279,4 +254,3 @@ jobs:
             build-macos/editor
             build-macos/bvh
             build-macos/*.dylib
-            /usr/local/lib/libopenvr_api*.dylib

@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(USE_VCPKG "Use vcpkg packages on Windows (for GitHub Actions CI)" OFF)
+if(APPLE)
+    option(ENABLE_OPENVR "Enable OpenVR support" OFF)
+else()
+    option(ENABLE_OPENVR "Enable OpenVR support" ON)
+endif()
 
 if(MSVC)
     add_compile_definitions(NOMINMAX _CRT_SECURE_NO_WARNINGS)
@@ -47,8 +52,10 @@ if(MSVC)
         find_package(assimp CONFIG REQUIRED)
         find_path(STB_INCLUDE_DIR NAMES stb_image.h REQUIRED)
         find_package(OpenAL CONFIG REQUIRED)
-        find_path(OPENVR_INCLUDE_DIR NAMES openvr.h PATH_SUFFIXES openvr REQUIRED)
-        find_library(OPENVR_LIBRARY NAMES openvr_api REQUIRED)
+        if(ENABLE_OPENVR)
+            find_path(OPENVR_INCLUDE_DIR NAMES openvr.h PATH_SUFFIXES openvr REQUIRED)
+            find_library(OPENVR_LIBRARY NAMES openvr_api REQUIRED)
+        endif()
 
         set(SDL2_LIBRARY SDL2::SDL2)
         set(SDL2MAIN_LIBRARY SDL2::SDL2main)
@@ -89,9 +96,11 @@ if(MSVC)
         set(OPENAL_LIBRARY "${OPENAL_DIR}/libs/Win64/OpenAL32.lib")
 
         # 8. openvr
-        set(OPENVR_DIR "${CMAKE_SOURCE_DIR}/../openvr")
-        set(OPENVR_INCLUDE_DIR "${OPENVR_DIR}/headers")
-        set(OPENVR_LIBRARY "${OPENVR_DIR}/lib/win64/openvr_api.lib")
+        if(ENABLE_OPENVR)
+            set(OPENVR_DIR "${CMAKE_SOURCE_DIR}/../openvr")
+            set(OPENVR_INCLUDE_DIR "${OPENVR_DIR}/headers")
+            set(OPENVR_LIBRARY "${OPENVR_DIR}/lib/win64/openvr_api.lib")
+        endif()
     endif()
 else()
     find_package(SDL2 REQUIRED)
@@ -106,11 +115,13 @@ else()
         PATH_SUFFIXES stb
         REQUIRED
     )
-    find_path(OPENVR_INCLUDE_DIR NAMES openvr.h
-        PATH_SUFFIXES openvr
-        REQUIRED
-    )
-    find_library(OPENVR_LIBRARY NAMES openvr_api REQUIRED)
+    if(ENABLE_OPENVR)
+        find_path(OPENVR_INCLUDE_DIR NAMES openvr.h
+            PATH_SUFFIXES openvr
+            REQUIRED
+        )
+        find_library(OPENVR_LIBRARY NAMES openvr_api REQUIRED)
+    endif()
 endif()
 
 # ---------- GIT ----------
@@ -347,9 +358,18 @@ add_executable(retro
 add_dependencies(retro shaders_gen)
 target_include_directories(retro PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common src/physics ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(retro PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR} ${OPENVR_INCLUDE_DIR})
-    target_link_libraries(retro PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL core geometry assets game ${OPENVR_LIBRARY})
+    target_include_directories(retro PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(retro PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL core geometry assets game)
+    if(ENABLE_OPENVR)
+        target_include_directories(retro PRIVATE ${OPENVR_INCLUDE_DIR})
+        target_compile_definitions(retro PRIVATE ENABLE_OPENVR)
+        target_link_libraries(retro PRIVATE ${OPENVR_LIBRARY})
+    endif()
 else()
-    target_include_directories(retro PRIVATE ${OPENVR_INCLUDE_DIR})
-    target_link_libraries(retro PRIVATE game imgui SDL2::SDL2main SDL2::SDL2 GLEW::GLEW OpenGL::GL ${OPENVR_LIBRARY})
+    target_link_libraries(retro PRIVATE game imgui SDL2::SDL2main SDL2::SDL2 GLEW::GLEW OpenGL::GL)
+    if(ENABLE_OPENVR)
+        target_include_directories(retro PRIVATE ${OPENVR_INCLUDE_DIR})
+        target_compile_definitions(retro PRIVATE ENABLE_OPENVR)
+        target_link_libraries(retro PRIVATE ${OPENVR_LIBRARY})
+    endif()
 endif()

@@ -10,7 +10,9 @@
 #include "Console.h"
 #include "ParticleSystem.h"
 
+#ifdef ENABLE_OPENVR
 #include <openvr.h>
+#endif
 
 static float main_scale = 1.0f;
 
@@ -68,6 +70,7 @@ int main(int argc, char* argv[]) {
     }
     glEnable(GL_DEPTH_TEST);
 
+#ifdef ENABLE_OPENVR
     vr::EVRInitError vrErr = vr::VRInitError_None;
     vr::IVRSystem* vrSystem = vr::VR_Init(&vrErr, vr::VRApplication_Scene);
     if (vrErr != vr::VRInitError_None) {
@@ -76,6 +79,7 @@ int main(int argc, char* argv[]) {
     } else {
         std::cout << "[OpenVR] Initialized successfully.\n";
     }
+#endif
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -378,10 +382,12 @@ int main(int argc, char* argv[]) {
         SDL_GL_SwapWindow(window);
     }
 
+#ifdef ENABLE_OPENVR    
     if (vrSystem) {
         vr::VR_Shutdown();
         vrSystem = nullptr;
     }
+#endif
 
     CleanupLevel();
     DestroyBodySafe(player_body);
