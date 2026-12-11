@@ -8,7 +8,15 @@ on:
 
 jobs:
   build-linux:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout retro
         uses: actions/checkout@v4
@@ -41,38 +49,38 @@ jobs:
             libsdl2-dev libopenal-dev libglm-dev libglew-dev \
             nlohmann-json3-dev libassimp-dev libstb-dev
 
-      - name: Cache JoltPhysics (Linux)
+      - name: Cache JoltPhysics (Linux ${{ matrix.arch }})
         id: cache-jolt-linux
         uses: actions/cache@v4
         with:
-          path: JoltPhysics/Build/Build-Linux
-          key: linux-jolt-${{ hashFiles('JoltPhysics/Build/CMakeLists.txt') }}
+          path: JoltPhysics/Build/Build-Linux-${{ matrix.arch }}
+          key: linux-${{ matrix.arch }}-jolt-${{ hashFiles('JoltPhysics/Build/CMakeLists.txt') }}
 
       - name: Build & Install JoltPhysics
         run: |
           if [ "${{ steps.cache-jolt-linux.outputs.cache-hit }}" != "true" ]; then
-            cmake -S JoltPhysics/Build -B JoltPhysics/Build/Build-Linux -G Ninja \
+            cmake -S JoltPhysics/Build -B JoltPhysics/Build/Build-Linux-${{ matrix.arch }} -G Ninja \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
               -DTARGET_UNIT_TESTS=OFF -DTARGET_HELLO_WORLD=OFF -DTARGET_SAMPLES=OFF
-            cmake --build JoltPhysics/Build/Build-Linux
+            cmake --build JoltPhysics/Build/Build-Linux-${{ matrix.arch }}
           fi
-          sudo cmake --install JoltPhysics/Build/Build-Linux
+          sudo cmake --install JoltPhysics/Build/Build-Linux-${{ matrix.arch }}
 
       - name: Configure & Build retro
         run: |
-          cmake -S retro -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-linux
+          cmake -S retro -B build-linux-${{ matrix.arch }} -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-linux-${{ matrix.arch }}
 
-      - name: Upload Linux Artifacts
+      - name: Upload Linux Artifacts (${{ matrix.arch }})
         uses: actions/upload-artifact@v4
         with:
-          name: retro-linux-x64
+          name: retro-linux-${{ matrix.arch }}
           path: |
-            build-linux/retro
-            build-linux/editor
-            build-linux/bvh
-            build-linux/*.so*
+            build-linux-${{ matrix.arch }}/retro
+            build-linux-${{ matrix.arch }}/editor
+            build-linux-${{ matrix.arch }}/bvh
+            build-linux-${{ matrix.arch }}/*.so*
 
   build-windows:
     runs-on: windows-latest
