@@ -10,7 +10,7 @@ class IConsole;
 struct EngineContext;
 
 // 每个模块导出的 C 函数，供 launcher 动态调用
-RETRO_EXTERN_C {
+extern "C" {
     // libplatform
     RETRO_API IPlatform* CreatePlatform();
     RETRO_API void DestroyPlatform(IPlatform* p);
@@ -30,4 +30,8 @@ RETRO_EXTERN_C {
     RETRO_API void DestroyFileSystem(IFileSystem* p);
     RETRO_API IConsole* CreateConsole();
     RETRO_API void DestroyConsole(IConsole* p);
+    
+    // 组装引擎上下文
+    RETRO_API EngineContext* CreateEngineContext();
+    RETRO_API void DestroyEngineContext(EngineContext* ctx);
 }

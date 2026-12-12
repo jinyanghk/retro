@@ -38,17 +38,13 @@ struct WorldRaycastHit {
 
 class World {
 public:
-    World() = default;
-    ~World() { Clear(); }
-
-    // libbase 创建 World 后调用，注入 EngineContext
-    void Init(EngineContext* ctx);
-
-    // Lifecycle
-    void Clear();
-    void LoadFromMap(const MapData& mapData);
-    void Update(float dt);
-    void UpdatePlayer(float dt);    // 原 Player.cpp 的 sweep 逻辑
+    RETRO_API World() = default;
+    RETRO_API ~World() { Clear(); }
+    RETRO_API void Init(EngineContext* ctx);
+    RETRO_API void LoadFromMap(const MapData& mapData);
+    RETRO_API void Update(float dt);
+    RETRO_API void Clear();
+    RETRO_API void UpdatePlayer(float dt);    // 原 Player.cpp 的 sweep 逻辑
 
     // Entity management
     template <typename T, typename... Args>

@@ -201,12 +201,19 @@ set_target_properties(retro_physics PROPERTIES OUTPUT_NAME "libphysics" PREFIX "
 # 5. libengine.dll (Audio, FileSystem, Console, MapLoader)
 add_library(retro_engine SHARED
     engine/Audio.cpp
+    engine/EngineContext.cpp
     engine/FileSystem.cpp
     engine/Console.cpp
     engine/MapLoader.cpp
 )
 target_compile_definitions(retro_engine PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_engine PRIVATE retro_sdk_public retro_sdk_game retro_physics)
+target_link_libraries(retro_engine PRIVATE 
+    retro_sdk_public 
+    retro_sdk_game 
+    retro_physics
+    retro_platform 
+    retro_renderer
+)
 
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_engine PRIVATE ${OPENAL_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
@@ -235,12 +242,13 @@ set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "" RUNT
 
 # 7. hl2game.dll
 add_library(hl2game SHARED
+    games/hl2/Game.cpp
     games/hl2/weapon_pistol.cpp
     games/hl2/weapon_physcannon.cpp
     games/hl2/WeaponTable.cpp
 )
 target_compile_definitions(hl2game PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(hl2game PRIVATE retro_sdk_public retro_sdk_game retro_base)
+target_link_libraries(hl2game PRIVATE retro_sdk_public retro_sdk_game retro_base retro_engine)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(hl2game PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()

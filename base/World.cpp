@@ -375,5 +375,5 @@ void World::QueueEvent(const std::string& targetname, const std::string& inputNa
     m_ioQueue.push_back(std::move(ev));
 }
 
-extern "C" RETRO_API World* CreateWorld() { return new World(); }
-extern "C" RETRO_API void DestroyWorld(World* world) { delete world; }
+World* CreateWorld() { return new World(); }
+void DestroyWorld(World* world) { delete world; }
