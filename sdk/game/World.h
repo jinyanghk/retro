@@ -118,9 +118,14 @@ public:
     const WeaponState& GetWeaponState() const { return m_weaponState; }
     WeaponSystem&      GetWeaponSystem() { return m_weaponSystem; }
 
+    WorldRaycastHit RaycastWithIgnore(const glm::vec3& origin, const glm::vec3& dir,
+                                    float maxDist, uint32_t ignoreBodyId) const;    
+
 private:
     void ProcessIOEvents(float dt);
     void SweepDestroyedEntities();
+
+    float RaycastDist(const glm::vec3& origin, const glm::vec3& dir, float maxDist) const;
 
     EngineContext* m_ctx = nullptr;
 

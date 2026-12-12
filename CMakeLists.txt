@@ -4,7 +4,7 @@ project(retro)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-option(USE_VCPKG "Use vcpkg packages on Windows (for GitHub Actions CI)" OFF)
+option(USE_VCPKG "Use vcpkg packages on Windows" OFF)
 
 if(MSVC)
     add_compile_definitions(NOMINMAX _CRT_SECURE_NO_WARNINGS)
@@ -17,7 +17,6 @@ else()
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 
-# Suppress DLL export attribute redefinition warnings on MSYS2 / MinGW-w64
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     add_compile_options(-Wno-attributes)
 endif()
@@ -27,7 +26,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(OpenGL REQUIRED)
 
 # ==========================================
-# Dependency Lookup & Paths
+# Dependency Lookup & Paths (保持你原来的逻辑)
 # ==========================================
 if(MSVC)
     set(JOLT_DIR "${CMAKE_SOURCE_DIR}/../JoltPhysics")
@@ -39,7 +38,7 @@ if(MSVC)
     endif()
 
     if(USE_VCPKG)
-        message(STATUS "MSVC build: Using vcpkg dependencies for CI")
+        message(STATUS "MSVC build: Using vcpkg dependencies")
         find_package(SDL2 CONFIG REQUIRED)
         find_package(glew REQUIRED)
         find_package(glm CONFIG REQUIRED)
@@ -47,41 +46,26 @@ if(MSVC)
         find_package(assimp CONFIG REQUIRED)
         find_path(STB_INCLUDE_DIR NAMES stb_image.h REQUIRED)
         find_package(OpenAL CONFIG REQUIRED)
-
         set(SDL2_LIBRARY SDL2::SDL2)
         set(SDL2MAIN_LIBRARY SDL2::SDL2main)
         set(GLEW_LIBRARY GLEW::GLEW)
         set(ASSIMP_LIBRARY assimp::assimp)
         set(OPENAL_LIBRARY OpenAL::OpenAL)
     else()
-        message(STATUS "MSVC build: Using local dependencies from Desktop")
-
-        # 1. glm (header-only)
+        message(STATUS "MSVC build: Using local dependencies")
         set(GLM_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../glm")
-
-        # 2. SDL2
         set(SDL2_DIR "${CMAKE_SOURCE_DIR}/../SDL2-2.32.10")
         set(SDL2_INCLUDE_DIR "${SDL2_DIR}/include")
         set(SDL2_LIBRARY "${SDL2_DIR}/lib/x64/SDL2.lib")
         set(SDL2MAIN_LIBRARY "${SDL2_DIR}/lib/x64/SDL2main.lib")
-
-        # 3. GLEW
         set(GLEW_DIR "${CMAKE_SOURCE_DIR}/../glew-2.3.1")
         set(GLEW_INCLUDE_DIR "${GLEW_DIR}/include")
         set(GLEW_LIBRARY "${GLEW_DIR}/lib/Release/x64/glew32.lib")
-
-        # 4. stb (header-only)
         set(STB_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../stb")
-
-        # 5. nlohmann_json (header-only)
         set(NLOHMANN_JSON_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../nlohmann_json")
-
-        # 6. assimp
         set(ASSIMP_DIR "${CMAKE_SOURCE_DIR}/../assimp-6.0.6")
         set(ASSIMP_INCLUDE_DIR "${ASSIMP_DIR}/include")
         set(ASSIMP_LIBRARY "${ASSIMP_DIR}/build/lib/assimp-vc145-mt.lib")
-
-        # 7. openal
         set(OPENAL_DIR "${CMAKE_SOURCE_DIR}/../openal-soft-1.25.2-bin")
         set(OPENAL_INCLUDE_DIR "${OPENAL_DIR}/include")
         set(OPENAL_LIBRARY "${OPENAL_DIR}/libs/Win64/OpenAL32.lib")
@@ -94,14 +78,12 @@ else()
     find_package(nlohmann_json REQUIRED)
     find_package(assimp REQUIRED)
     find_package(OpenAL REQUIRED)
-    find_path(STB_INCLUDE_DIR NAMES stb_image.h
-        #HINTS "${CMAKE_SOURCE_DIR}/../stb"
-        PATH_SUFFIXES stb
-        REQUIRED
-    )
+    find_path(STB_INCLUDE_DIR NAMES stb_image.h PATH_SUFFIXES stb REQUIRED)
 endif()
 
-# ---------- GIT ----------
+# ==========================================
+# Git Version (保持原样)
+# ==========================================
 if(GIT_FOUND)
     execute_process(COMMAND ${GIT_EXECUTABLE} log -1 --format=%h WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} OUTPUT_VARIABLE GIT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --abbrev-ref HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} OUTPUT_VARIABLE GIT_BRANCH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -114,18 +96,17 @@ if(NOT GIT_BRANCH)
 endif()
 configure_file(src/common/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
 
-# ---------- ImGui ----------
+# ==========================================
+# 第三方库 (imgui / imguizmo / stb 等)
+# ==========================================
 set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/../imgui)
 add_library(imgui STATIC
-    ${IMGUI_DIR}/imgui.cpp
-    ${IMGUI_DIR}/imgui_draw.cpp
-    ${IMGUI_DIR}/imgui_tables.cpp
-    ${IMGUI_DIR}/imgui_widgets.cpp
+    ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp
+    ${IMGUI_DIR}/imgui_tables.cpp ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
 )
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
-
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIR})
     target_link_libraries(imgui PUBLIC ${SDL2_LIBRARY} OpenGL::GL)
@@ -133,210 +114,147 @@ else()
     target_link_libraries(imgui PUBLIC SDL2::SDL2 OpenGL::GL)
 endif()
 
-# ---------- ImGuizmo ----------
 set(IMGUIZMO_DIR ${CMAKE_SOURCE_DIR}/../ImGuizmo/src/)
 add_library(imguizmo STATIC
-    ${IMGUIZMO_DIR}/ImGuizmo.cpp
-    ${IMGUIZMO_DIR}/GraphEditor.cpp
-    ${IMGUIZMO_DIR}/ImCurveEdit.cpp
-    ${IMGUIZMO_DIR}/ImGradient.cpp
-    ${IMGUIZMO_DIR}/ImSequencer.cpp
-    ${IMGUIZMO_DIR}/ImVectorEditor.cpp
+    ${IMGUIZMO_DIR}/ImGuizmo.cpp ${IMGUIZMO_DIR}/GraphEditor.cpp
+    ${IMGUIZMO_DIR}/ImCurveEdit.cpp ${IMGUIZMO_DIR}/ImGradient.cpp
+    ${IMGUIZMO_DIR}/ImSequencer.cpp ${IMGUIZMO_DIR}/ImVectorEditor.cpp
 )
 target_include_directories(imguizmo PUBLIC ${IMGUIZMO_DIR} ${IMGUI_DIR})
 target_link_libraries(imguizmo PUBLIC imgui)
 
 # ==========================================
-# core
+# SDK 接口库 (INTERFACE，纯头文件)
 # ==========================================
-add_library(core SHARED src/core/Log.cpp)
-target_compile_definitions(core PRIVATE CORE_EXPORTS)
-target_include_directories(core PUBLIC src/common)
+add_library(retro_sdk_public INTERFACE)
+target_include_directories(retro_sdk_public INTERFACE sdk/public)
+
+add_library(retro_sdk_game INTERFACE)
+target_include_directories(retro_sdk_game INTERFACE sdk/game)
+target_link_libraries(retro_sdk_game INTERFACE retro_sdk_public)
 
 # ==========================================
-# geometry
+# 新架构 (目标)
 # ==========================================
-add_library(geometry SHARED src/geometry/BVH.cpp)
-target_compile_definitions(geometry PRIVATE GEOMETRY_EXPORTS)
-target_include_directories(geometry PUBLIC src/geometry src/common)
 
+# 1. libplatform.dll
+add_library(retro_platform SHARED platform/Platform.cpp)
+target_compile_definitions(retro_platform PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(retro_platform PRIVATE retro_sdk_public)
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(geometry PUBLIC ${GLM_INCLUDE_DIR})
-    target_link_libraries(geometry PUBLIC core)
+    target_include_directories(retro_platform PRIVATE ${SDL2_INCLUDE_DIR})
+    target_link_libraries(retro_platform PRIVATE ${SDL2_LIBRARY})
 else()
-    target_link_libraries(geometry PUBLIC core glm::glm)
+    target_link_libraries(retro_platform PRIVATE SDL2::SDL2)
 endif()
+set_target_properties(retro_platform PROPERTIES OUTPUT_NAME "libplatform" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
 
-# ==========================================
-# physics
-# flags need to match:
-# JoltPhysics\Build\Build-MSVC\CMakeFiles\Jolt.dir\flags.make
-# ==========================================
-add_library(physics SHARED src/physics/Physics.cpp)
-target_compile_definitions(physics PRIVATE PHYSICS_EXPORTS)
-target_include_directories(physics PUBLIC src/common src/geometry)
+# 2. librenderer.dll
+add_library(retro_renderer SHARED 
+    renderer/Renderer.cpp
+    renderer/ParticleSystem.cpp
+    renderer/TextureCache.cpp
+    renderer/ModelLoader.cpp
+    renderer/ImGuiBackend.cpp
+)
+target_compile_definitions(retro_renderer PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(retro_renderer PRIVATE retro_sdk_public imgui)
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(retro_renderer PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(retro_renderer PRIVATE ${SDL2_LIBRARY} ${GLEW_LIBRARY} ${ASSIMP_LIBRARY} OpenGL::GL)
+else()
+    target_link_libraries(retro_renderer PRIVATE SDL2::SDL2 GLEW::GLEW assimp::assimp OpenGL::GL glm::glm nlohmann_json::nlohmann_json)
+endif()
+set_target_properties(retro_renderer PROPERTIES OUTPUT_NAME "librenderer" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
 
+# 3. libgeometry.dll (独立保留)
+add_library(retro_geometry SHARED src/geometry/BVH.cpp)
+target_compile_definitions(retro_geometry PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(retro_geometry PRIVATE retro_sdk_public)
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(retro_geometry PRIVATE ${GLM_INCLUDE_DIR})
+    target_link_libraries(retro_geometry PRIVATE ${GLM_INCLUDE_DIR})
+else()
+    target_link_libraries(retro_geometry PRIVATE glm::glm)
+endif()
+set_target_properties(retro_geometry PROPERTIES OUTPUT_NAME "libgeometry" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+
+# 4. libphysics.dll (实现 IPhysics)
+add_library(retro_physics SHARED src/physics/Physics.cpp)
+target_compile_definitions(retro_physics PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(retro_physics PRIVATE retro_sdk_public retro_geometry)
 if(MSVC)
-    target_include_directories(physics PUBLIC ${JOLT_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(physics PUBLIC core geometry ${JOLT_LIBRARY})
+    target_include_directories(retro_physics PRIVATE ${JOLT_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(retro_physics PRIVATE ${JOLT_LIBRARY})
     if(USE_VCPKG)
-        target_link_libraries(physics PUBLIC glm::glm)
+        target_link_libraries(retro_physics PRIVATE glm::glm)
     endif()
-    target_compile_definitions(physics PRIVATE
-        JPH_DEBUG_RENDERER
-        JPH_FLOATING_POINT_EXCEPTIONS_ENABLED
-        JPH_OBJECT_LAYER_BITS=16
-        JPH_OBJECT_STREAM
-        JPH_PROFILE_ENABLED
-        JPH_USE_CPU_COMPUTE
+    target_compile_definitions(retro_physics PRIVATE
+        JPH_DEBUG_RENDERER JPH_FLOATING_POINT_EXCEPTIONS_ENABLED JPH_OBJECT_LAYER_BITS=16
+        JPH_OBJECT_STREAM JPH_PROFILE_ENABLED JPH_USE_CPU_COMPUTE
     )
 else()
-    target_link_libraries(physics PUBLIC core geometry glm::glm Jolt::Jolt)
+    target_link_libraries(retro_physics PRIVATE glm::glm Jolt::Jolt)
 endif()
+set_target_properties(retro_physics PROPERTIES OUTPUT_NAME "libphysics" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
 
-# ==========================================
-# assets
-# ==========================================
-add_library(assets SHARED
-    src/assets/FileSystem.cpp
-    src/assets/TextureCache.cpp
-    src/assets/MapLoader.cpp
-    src/assets/Audio.cpp
-    src/assets/ModelLoader.cpp
+# 5. libengine.dll (Audio, FileSystem, Console, MapLoader)
+add_library(retro_engine SHARED
+    engine/Audio.cpp
+    engine/FileSystem.cpp
+    engine/Console.cpp
+    engine/MapLoader.cpp
 )
-target_compile_definitions(assets PRIVATE ASSET_EXPORTS)
-target_include_directories(assets PUBLIC src/assets src/common src/physics ${STB_INCLUDE_DIR})
+target_compile_definitions(retro_engine PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(retro_engine PRIVATE retro_sdk_public retro_sdk_game retro_physics retro_geometry)
 
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(assets PUBLIC ${GLEW_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR} ${OPENAL_INCLUDE_DIR})
-    target_link_libraries(assets PUBLIC core ${GLEW_LIBRARY} ${SDL2_LIBRARY} ${ASSIMP_LIBRARY} ${OPENAL_LIBRARY} OpenGL::GL)
-elseif(MSVC AND USE_VCPKG)
-    target_link_libraries(assets PUBLIC core GLEW::GLEW nlohmann_json::nlohmann_json SDL2::SDL2 glm::glm assimp::assimp OpenAL::OpenAL OpenGL::GL)
+    target_include_directories(retro_engine PRIVATE ${OPENAL_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(retro_engine PRIVATE ${OPENAL_LIBRARY})
 else()
-    target_link_libraries(assets PUBLIC core GLEW::GLEW nlohmann_json::nlohmann_json SDL2::SDL2 OpenAL::OpenAL assimp::assimp)
+    target_link_libraries(retro_engine PRIVATE OpenAL::OpenAL nlohmann_json::nlohmann_json glm::glm)
 endif()
+set_target_properties(retro_engine PROPERTIES OUTPUT_NAME "libengine" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
 
-# ---------- shader embedding ----------
-set(SHADER_DIR ${CMAKE_SOURCE_DIR}/src/shaders)
-set(SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/shaders_generated.h)
-file(GLOB SHADER_FILES ${SHADER_DIR}/*.vert ${SHADER_DIR}/*.frag)
-add_custom_command(
-    OUTPUT ${SHADER_GEN}
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py ${SHADER_DIR} ${SHADER_GEN}
-    DEPENDS ${SHADER_FILES} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py
-    COMMENT "Embedding GLSL shaders"
+# 6. libbase.dll
+add_library(retro_base SHARED
+    base/World.cpp
+    base/Entity.cpp
+    base/WeaponSystem.cpp
+    base/prop_physics.cpp
 )
-add_custom_target(shaders_gen DEPENDS ${SHADER_GEN})
-
-# ---------- editor ----------
-add_executable(editor
-    src/editor/Main.cpp src/editor/Globals.cpp src/editor/Brush.cpp
-    src/editor/Entity.cpp src/editor/UndoStack.cpp src/editor/Layout.cpp
-    src/editor/Property.cpp src/editor/Material.cpp
-    src/editor/View2D.cpp src/editor/MapIO.cpp src/editor/Menu.cpp
-    src/editor/GL.cpp src/editor/Picking.cpp src/editor/Gizmo.cpp
-    src/editor/Viewport.cpp src/editor/Input.cpp
-    src/editor/Common.cpp src/editor/Scene.cpp src/editor/Graph.cpp
-)
-add_dependencies(editor shaders_gen)
-add_custom_command(TARGET editor POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/misc/halflife2.json $<TARGET_FILE_DIR:editor>/editor.json
-)
-target_include_directories(editor PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} src/core)
-
+target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(editor PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(editor PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL core geometry assets)
+    target_include_directories(retro_base PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
+    target_link_libraries(retro_base PRIVATE retro_engine)
 else()
-    target_link_libraries(editor PRIVATE imgui imguizmo SDL2::SDL2main SDL2::SDL2 glm::glm GLEW::GLEW OpenGL::GL nlohmann_json::nlohmann_json core geometry assets)
+    target_link_libraries(retro_base PRIVATE glm::glm nlohmann_json::nlohmann_json retro_engine)
 endif()
+set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
 
-# ---------- bvh (map) ----------
-add_executable(bvh
-src/map/main.cpp src/map/JsonParser.cpp src/map/BrushBuilder.cpp
-src/map/LumpPacker.cpp src/map/LightBaker.cpp src/map/NavGridBuilder.cpp
-src/map/NodeGraphBuilder.cpp
+# 7. hl2game.dll
+add_library(hl2game SHARED
+    games/hl2/weapon_pistol.cpp
+    games/hl2/weapon_physcannon.cpp
+    games/hl2/WeaponTable.cpp
 )
-target_include_directories(bvh PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_definitions(hl2game PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(hl2game PRIVATE retro_sdk_public retro_sdk_game retro_base)
 if(MSVC AND NOT USE_VCPKG)
-target_include_directories(bvh PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-target_link_libraries(bvh PRIVATE core geometry assets)
+    target_include_directories(hl2game PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()
-target_link_libraries(bvh PRIVATE nlohmann_json::nlohmann_json core geometry assets)
+    target_link_libraries(hl2game PRIVATE glm::glm nlohmann_json::nlohmann_json)
 endif()
+set_target_properties(hl2game PROPERTIES OUTPUT_NAME "hl2game" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/hl2/bin")
 
-#==========================================
-# game
-#==========================================
-
-add_library(game SHARED
-    src/game/Level.cpp
-    src/game/Player.cpp
-    src/game/Weapon.cpp
-    src/game/AStar.cpp
-    src/game/Entity.cpp
-    src/game/World.cpp
-    src/game/entities/aiscripted_schedule.cpp
-    src/game/entities/func_door.cpp
-    src/game/entities/func_physbox.cpp
-    src/game/entities/game_ragdoll_manager.cpp
-    src/game/entities/item_ammo_357.cpp
-    src/game/entities/item_ammo_smg1_grenade.cpp
-    src/game/entities/item_battery.cpp
-    src/game/entities/item_healthkit.cpp
-    src/game/entities/item_item_crate.cpp
-    src/game/entities/item_suit.cpp
-    src/game/entities/math_counter.cpp
-    src/game/entities/npc_bullseye.cpp
-    src/game/entities/npc_crow.cpp
-    src/game/entities/npc_enemyfinder.cpp
-    src/game/entities/npc_headcrab_black.cpp
-    src/game/entities/npc_headcrab.cpp
-    src/game/entities/npc_maker.cpp
-    src/game/entities/npc_monk.cpp
-    src/game/entities/npc_template_maker.cpp
-    src/game/entities/npc_zombie_torso.cpp
-    src/game/entities/npc_zombie.cpp
-    src/game/entities/point_angularvelocitysensor.cpp
-    src/game/entities/point_enable_motion_fixup.cpp
-    src/game/entities/point_spotlight.cpp
-    src/game/entities/point_template.cpp
-    src/game/entities/prop_door_rotating.cpp
-    src/game/entities/prop_dynamic.cpp
-    src/game/entities/prop_physics_override.cpp
-    src/game/entities/prop_physics.cpp
-    src/game/entities/prop_ragdoll.cpp
-    src/game/entities/shadow_control.cpp
-    src/game/entities/trigger_multiple.cpp
-    src/game/entities/weapon_357.cpp
-    src/game/entities/weapon_crowbar.cpp
-    src/game/entities/weapon_frag.cpp
-    src/game/entities/weapon_physcannon.cpp
-    src/game/entities/weapon_pistol.cpp
-    src/game/entities/weapon_smg1.cpp
-)
-target_compile_definitions(game PRIVATE GAME_EXPORTS)
-target_include_directories(game PUBLIC src/game src/common src/physics ${CMAKE_CURRENT_BINARY_DIR})
+# 8. launcher.exe
+add_executable(launcher launcher/main.cpp)
+target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine retro_base)
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(game PUBLIC ${JOLT_INCLUDE_DIR} ${SDL2_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(game PUBLIC core geometry physics assets imgui ${SDL2_LIBRARY})
+    target_include_directories(launcher PRIVATE ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(launcher PRIVATE ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY})
 else()
-    target_link_libraries(game PUBLIC core geometry physics assets imgui glm::glm SDL2::SDL2 nlohmann_json::nlohmann_json)
+    target_link_libraries(launcher PRIVATE SDL2::SDL2main SDL2::SDL2 glm::glm)
 endif()
-
-#---------- retro ----------
-
-add_executable(retro 
-    src/retro/main.cpp 
-    src/retro/Render.cpp 
-    src/retro/Console.cpp
-    src/retro/ParticleSystem.cpp
-)
-add_dependencies(retro shaders_gen)
-target_include_directories(retro PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common src/physics ${CMAKE_CURRENT_BINARY_DIR})
-if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(retro PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(retro PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL core geometry assets game)
-else()
-    target_link_libraries(retro PRIVATE game imgui SDL2::SDL2main SDL2::SDL2 GLEW::GLEW OpenGL::GL)
-endif()
+set_target_properties(launcher PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")

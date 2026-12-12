@@ -37,7 +37,11 @@ public:
     virtual void SetBodyVelocity(uint32_t bodyId, float vx, float vy, float vz) = 0;
     virtual void SetBodyGravityFactor(uint32_t bodyId, float factor) = 0;
     virtual bool GetBodyPosition(uint32_t bodyId, float* x, float* y, float* z) = 0;
-};
 
-virtual bool CreateStaticMesh(const float* verts, uint32_t nv,
-                              const uint32_t* indices, uint32_t ni) = 0;
+    virtual bool CreateStaticMesh(const float* verts, uint32_t nv,
+                                const uint32_t* indices, uint32_t ni) = 0;
+
+    virtual bool  TraceStaticMesh(const float origin[3], const float dir[3],
+                                float maxDist, float* outNormal, float* outDist) = 0;
+    virtual void  SetBodyPosition(uint32_t bodyId, float x, float y, float z) = 0;                                  
+};
