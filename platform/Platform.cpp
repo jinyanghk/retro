@@ -71,6 +71,9 @@ public:
                     out->y = m_currentEvent.motion.y;
                     out->xrel = m_currentEvent.motion.xrel;
                     out->yrel = m_currentEvent.motion.yrel;
+                    // 👇 累加相对位移
+                    m_mouseDeltaX += out->xrel;
+                    m_mouseDeltaY += out->yrel;
                     return true;
                 case SDL_MOUSEBUTTONDOWN:
                     out->type = PlatformEvent::MouseButtonDown;
@@ -114,13 +117,11 @@ public:
     }
 
     void GetMouseDelta(float* dx, float* dy) override {
-        int x, y;
-        Uint32 buttons = SDL_GetMouseState(&x, &y);
-        static int lastX = x, lastY = y;
-        *dx = (float)(x - lastX);
-        *dy = (float)(y - lastY);
-        lastX = x;
-        lastY = y;
+        *dx = m_mouseDeltaX;
+        *dy = m_mouseDeltaY;
+        // 取完立刻清零，等待下一帧的累加
+        m_mouseDeltaX = 0.0f;
+        m_mouseDeltaY = 0.0f;
     }
 
     void SetRelativeMouse(bool enabled) override {
@@ -146,6 +147,8 @@ private:
     int m_height = 0;
     std::thread::id m_mainThreadId;
     SDL_Event m_currentEvent;
+    float m_mouseDeltaX = 0.0f;
+    float m_mouseDeltaY = 0.0f;
 };
 
 extern "C" RETRO_API IPlatform* CreatePlatform() { return new PlatformImpl(); }
