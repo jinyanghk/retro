@@ -106,23 +106,23 @@ public:
 
         auto shapeResult = JPH::CapsuleShapeSettings(17.0f, 14.0f).Create();
         if (shapeResult.IsValid()) {
-            m_enemyShape = shapeResult.Get();
-            m_enemyCharSettings = new JPH::CharacterVirtualSettings();
-            m_enemyCharSettings->mShape = m_enemyShape;
-            m_enemyCharSettings->mMaxSlopeAngle = JPH::DegreesToRadians(50.0f);
-            m_enemyCharSettings->mMaxStrength = 100.0f;
-            m_enemyCharSettings->mCharacterPadding = 0.02f;
-            m_enemyCharSettings->mPenetrationRecoverySpeed = 1.0f;
-            m_enemyCharSettings->mPredictiveContactDistance = 0.1f;
-            m_enemyCharSettings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -17.0f);
+            m_Shape = shapeResult.Get();
+            m_CharSettings = new JPH::CharacterVirtualSettings();
+            m_CharSettings->mShape = m_Shape;
+            m_CharSettings->mMaxSlopeAngle = JPH::DegreesToRadians(50.0f);
+            m_CharSettings->mMaxStrength = 100.0f;
+            m_CharSettings->mCharacterPadding = 0.02f;
+            m_CharSettings->mPenetrationRecoverySpeed = 1.0f;
+            m_CharSettings->mPredictiveContactDistance = 0.1f;
+            m_CharSettings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -17.0f);
         }
         return true;
     }
 
     void Shutdown() override {
-        m_enemyChars.clear();
-        m_enemyCharSettings = nullptr;
-        m_enemyShape = nullptr;
+        m_Chars.clear();
+        m_CharSettings = nullptr;
+        m_Shape = nullptr;
 
         delete m_physics; m_physics = nullptr;
         delete m_job_system; m_job_system = nullptr;
@@ -184,6 +184,40 @@ public:
 
         JPH::BodyID id = m_physics->GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::Activate);
         return id.GetIndexAndSequenceNumber();
+    }
+
+    void UpdateCharacter(int charId, const float vel[3], float dt, bool* outGrounded, float* outPos) override {
+        if (charId < 0 || charId >= (int)m_Chars.size() || !m_Chars[charId]) {
+            *outGrounded = false;
+            outPos[0] = outPos[1] = outPos[2] = 0.0f;
+            return;
+        }
+        auto* ch = m_Chars[charId].GetPtr();
+        ch->UpdateGroundVelocity();
+
+        float velY = ch->IsSupported() ? 0.0f : (ch->GetLinearVelocity().GetY() - 1200.0f * dt);
+        ch->SetLinearVelocity(JPH::Vec3(vel[0], velY, vel[2]));
+
+        JPH::CharacterVirtual::ExtendedUpdateSettings settings;
+        settings.mStickToFloorStepDown = JPH::Vec3(0.0f, -15.0f, 0.0f);
+        settings.mWalkStairsStepUp = JPH::Vec3(0.0f, 18.0f, 0.0f);
+
+        ch->ExtendedUpdate(dt, m_physics->GetGravity(), settings,
+            m_physics->GetDefaultBroadPhaseLayerFilter(Layers::MOVING),
+            m_physics->GetDefaultLayerFilter(Layers::MOVING),
+            {}, {}, *m_temp_allocator);
+
+        *outGrounded = ch->IsSupported();
+        auto p = ch->GetPosition();
+        outPos[0] = (float)p.GetX();
+        outPos[1] = (float)p.GetY();
+        outPos[2] = (float)p.GetZ();
+    }
+
+    void DestroyCharacter(int charId) override {
+        if (charId >= 0 && charId < (int)m_Chars.size()) {
+            m_Chars[charId] = nullptr;
+        }
     }
 
     void DestroyBody(uint32_t bodyId) override {
@@ -268,15 +302,14 @@ public:
         return false;
     }
 
-    // (可选) 保留给 hl2game 的角色方法，后续如果需要可以导出更多接口
-    int CreateEnemyCharacter(float x, float y, float z) {
-        auto char_ = new JPH::CharacterVirtual(m_enemyCharSettings, JPH::RVec3(x,y,z), JPH::Quat::sIdentity(), m_physics);
+    int CreateCharacter(float x, float y, float z) {
+        auto char_ = new JPH::CharacterVirtual(m_CharSettings, JPH::RVec3(x,y,z), JPH::Quat::sIdentity(), m_physics);
         char_->SetUp(JPH::Vec3::sAxisY());
-        for (size_t i = 0; i < m_enemyChars.size(); ++i) {
-            if (!m_enemyChars[i]) { m_enemyChars[i] = char_; return (int)i; }
+        for (size_t i = 0; i < m_Chars.size(); ++i) {
+            if (!m_Chars[i]) { m_Chars[i] = char_; return (int)i; }
         }
-        m_enemyChars.push_back(char_);
-        return (int)m_enemyChars.size() - 1;
+        m_Chars.push_back(char_);
+        return (int)m_Chars.size() - 1;
     }
 
 private:
@@ -287,9 +320,9 @@ private:
     ObjectVsBroadPhaseLayerFilterImpl m_obj_vs_bp_filter;
     ObjectLayerPairFilterImpl m_obj_vs_obj_filter;
 
-    JPH::Ref<JPH::CharacterVirtualSettings> m_enemyCharSettings;
-    JPH::Ref<JPH::Shape> m_enemyShape;
-    std::vector<JPH::Ref<JPH::CharacterVirtual>> m_enemyChars;
+    JPH::Ref<JPH::CharacterVirtualSettings> m_CharSettings;
+    JPH::Ref<JPH::Shape> m_Shape;
+    std::vector<JPH::Ref<JPH::CharacterVirtual>> m_Chars;
 };
 
 extern "C" RETRO_API IPhysics* CreatePhysics() { return new PhysicsSystem(); }

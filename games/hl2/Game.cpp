@@ -7,6 +7,47 @@
 #include "IFileSystem.h"
 #include "MapData.h"
 #include "PlayerState.h"
+#include "EntityFactory.h"
+
+#include "aiscripted_schedule.h"
+#include "func_door.h"
+#include "func_physbox.h"
+#include "game_ragdoll_manager.h"
+#include "item_ammo_357.h"
+#include "item_ammo_smg1_grenade.h"
+#include "item_battery.h"
+#include "item_healthkit.h"
+#include "item_item_crate.h"
+#include "item_suit.h"
+#include "math_counter.h"
+#include "npc_bullseye.h"
+#include "npc_crow.h"
+#include "npc_enemyfinder.h"
+#include "npc_headcrab_black.h"
+#include "npc_headcrab.h"
+#include "npc_maker.h"
+#include "npc_monk.h"
+#include "npc_template_maker.h"
+#include "npc_zombie_torso.h"
+#include "npc_zombie.h"
+#include "point_angularvelocitysensor.h"
+#include "point_enable_motion_fixup.h"
+#include "point_spotlight.h"
+#include "point_template.h"
+#include "prop_door_rotating.h"
+#include "prop_dynamic.h"
+#include "prop_physics_override.h"
+#include "prop_physics.h"
+#include "prop_ragdoll.h"
+#include "shadow_control.h"
+#include "trigger_multiple.h"
+#include "weapon_357.h"
+#include "weapon_crowbar.h"
+#include "weapon_frag.h"
+#include "weapon_physcannon.h"
+#include "weapon_pistol.h"
+#include "weapon_smg1.h"
+
 #include <iostream>
 #include <cmath>
 
@@ -17,6 +58,13 @@
 // 假设你在 libengine 里导出了 LoadMapBVH
 extern "C" __declspec(dllimport) bool LoadMapBVH(const char* filename, MapData& outData);
 
+void RegisterGameEntities(EntityFactory& factory) {
+    factory.Register("aiscripted_schedule", []() { return std::make_unique<aiscripted_schedule>(); });
+    factory.Register("prop_physics", []() { return std::make_unique<prop_physics>(); });
+    factory.Register("npc_zombie", []() { return std::make_unique<npc_zombie>(); });
+    factory.Register("weapon_pistol", []() { return std::make_unique<weapon_pistol>(); });
+}
+
 class HL2Game : public IGame {
 public:
     bool Initialize(EngineContext* ctx) override {
@@ -25,6 +73,9 @@ public:
 
         m_ctx->fs->Init("../hl2/");
         
+        // 👈 显式注册 HL2 实体
+        RegisterGameEntities(EntityFactory::Instance());
+
         // 1. 创建 World
         m_world = CreateWorld();
         m_world->Init(ctx);

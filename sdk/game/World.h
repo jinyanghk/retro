@@ -45,6 +45,12 @@ public:
     RETRO_API void Update(float dt);
     RETRO_API void Clear();
     RETRO_API void UpdatePlayer(float dt);    // 原 Player.cpp 的 sweep 逻辑
+    // Physics body <-> Entity（uint32_t，0=无效）
+    RETRO_API void RegisterBody(uint32_t bodyId, Entity* entity);
+    RETRO_API void UnregisterBody(uint32_t bodyId);
+    RETRO_API Entity* GetEntityFromBody(uint32_t bodyId) const;
+    RETRO_API void RadiusDamage(const glm::vec3& center, float radius, float maxDamage,
+                      float maxForce, Entity* attacker = nullptr);
 
     // Entity management
     template <typename T, typename... Args>
@@ -63,17 +69,9 @@ public:
     std::vector<Entity*> FindEntitiesByClass(const std::string& classname) const;
     const std::vector<std::unique_ptr<Entity>>& GetEntities() const { return m_entities; }
 
-    // Physics body <-> Entity（uint32_t，0=无效）
-    void    RegisterBody(uint32_t bodyId, Entity* entity);
-    void    UnregisterBody(uint32_t bodyId);
-    Entity* GetEntityFromBody(uint32_t bodyId) const;
-
     // Gameplay helpers
     // 三参数：内部硬编码忽略 m_playerBodyId
     WorldRaycastHit Raycast(const glm::vec3& origin, const glm::vec3& dir, float maxDist) const;
-
-    void RadiusDamage(const glm::vec3& center, float radius, float maxDamage,
-                      float maxForce, Entity* attacker = nullptr);
 
     // Player & NavGraph
     void      SetPlayerState(const glm::vec3& pos, float hp);

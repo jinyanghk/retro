@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cstring>
 
-// libbase 内部实体，继续用宏（hl2game 不用宏，用显式 RegisterGameEntities）
 REGISTER_ENTITY("prop_physics", prop_physics);
 
 void prop_physics::Spawn(World& world, const EntitySpawnData& data) {

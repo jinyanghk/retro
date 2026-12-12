@@ -1,0 +1,131 @@
+#include "npc_zombie.h"
+#include "EntityFactory.h"
+#include "World.h"
+#include "AStar.h"
+#include "MapData.h"
+#include "EngineContext.h"
+#include "IPhysics.h"
+#include <cmath>
+#include <algorithm>
+
+REGISTER_ENTITY("npc_zombie", npc_zombie);
+
+void npc_zombie::Spawn(World& world, const EntitySpawnData& data) {
+    Entity::Spawn(world, data);
+    if (data.record) m_position = data.record->origin;
+
+    if (m_health <= 0.0f) m_health = 100.0f;
+    m_yaw = m_angles.y;
+
+    // 1. 创建虚体角色（负责移动和寻路）
+    m_charId = m_ctx->physics->CreateCharacter(m_position.x, m_position.y + 36.0f, m_position.z);
+    
+    // 2. 可选：创建 Hitbox，这里暂时注释掉，因为接口需要补
+    // uint32_t hitboxId = ...;
+    // world.RegisterBody(hitboxId, this);
+}
+
+void npc_zombie::Think(World& world, float dt) {
+    if (m_state == AIState::Dead) return;
+
+    if (m_attackCooldown > 0.0f) m_attackCooldown -= dt;
+
+    glm::vec3 playerPos = world.GetPlayerPosition();
+    glm::vec3 toPlayer = playerPos - m_position;
+    toPlayer.y = 0.0f;
+    float dist = glm::length(toPlayer);
+
+    glm::vec3 moveVel(0.0f);
+
+    // ==========================================
+    // 1. 状态切换
+    // ==========================================
+    if (dist > m_aggroRange) {
+        m_state = AIState::Idle;
+    } 
+    else if (dist <= m_attackRange) {
+        m_state = AIState::Attack;
+        if (m_attackCooldown <= 0.0f) {
+            m_attackCooldown = 1.2f;
+            world.DamagePlayer(m_attackDamage);
+        }
+    } 
+    else {
+        m_state = AIState::Chase;
+    }
+
+    // ==========================================
+    // 2. 动作执行
+    // ==========================================
+    if (m_state == AIState::Chase) {
+        UpdateNavigation(world, playerPos, dt);
+
+        glm::vec3 moveTarget = !m_path.empty() ? m_path.front() : playerPos;
+        glm::vec3 dir = moveTarget - m_position;
+        dir.y = 0.0f;
+        float len = glm::length(dir);
+        
+        if (len > 0.1f) {
+            dir = glm::normalize(dir);
+            m_yaw = glm::degrees(std::atan2(dir.z, dir.x));
+            moveVel = glm::vec3(dir.x * m_moveSpeed, 0.0f, dir.z * m_moveSpeed);
+        }
+    } else if (m_state == AIState::Attack) {
+        if (dist > 0.1f) {
+            glm::vec3 dirToPlayer = glm::normalize(toPlayer);
+            m_yaw = glm::degrees(std::atan2(dirToPlayer.z, dirToPlayer.x));
+        }
+    }
+
+    // ==========================================
+    // 3. 物理移动
+    // ==========================================
+    bool grounded = false;
+    float newPos[3] = {0};
+    float velArr[3] = { moveVel.x, moveVel.y, moveVel.z };
+    
+    m_ctx->physics->UpdateCharacter(m_charId, velArr, dt, &grounded, newPos);
+    
+    m_position = glm::vec3(newPos[0], newPos[1] - 36.0f, newPos[2]);
+}
+
+void npc_zombie::UpdateNavigation(World& world, const glm::vec3& targetPos, float dt) {
+    m_repathTimer -= dt;
+    if (m_repathTimer <= 0.0f) {
+        m_repathTimer = 0.5f;
+        const MapData* map = world.GetMapData();
+        if (map) {
+            m_path = FindPath(*map, m_position, targetPos);
+        } else {
+            m_path = { targetPos };
+        }
+    }
+
+    if (!m_path.empty()) {
+        glm::vec3 flatDiff = m_path.front() - m_position;
+        flatDiff.y = 0.0f;
+        if (glm::length(flatDiff) < 28.0f && m_path.size() > 1) {
+            m_path.erase(m_path.begin());
+        }
+    }
+}
+
+void npc_zombie::TakeDamage(World& world, float amount, Entity* attacker, const glm::vec3& force) {
+    if (m_state == AIState::Dead) return;
+
+    m_health -= amount;
+    if (m_health <= 0.0f) {
+        m_health = 0.0f;
+        m_state = AIState::Dead;
+        FireOutput(world, "OnDeath", attacker);
+        MarkForKill();
+    }
+}
+
+void npc_zombie::Destroy(World& world) {
+    if (m_charId >= 0) {
+        m_ctx->physics->DestroyCharacter(m_charId);
+        m_charId = -1;
+    }
+    Entity::Destroy(world);
+}

@@ -256,7 +256,7 @@ add_library(retro_base SHARED
     base/World.cpp
     base/Entity.cpp
     base/WeaponSystem.cpp
-    base/prop_physics.cpp
+    base/AStar.cpp
 )
 target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
@@ -271,6 +271,9 @@ set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "" RUNT
 # 7. hl2game.dll
 add_library(hl2game SHARED
     games/hl2/Game.cpp
+    games/hl2/aiscripted_schedule.cpp
+    games/hl2/prop_physics.cpp
+    games/hl2/npc_zombie.cpp
     games/hl2/weapon_pistol.cpp
     games/hl2/weapon_physcannon.cpp
     games/hl2/WeaponTable.cpp

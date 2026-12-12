@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 #include "MapData.h"   // EntitySpawnData::record = const MapData::EntityKV*
+#include "RetroAPI.h"
 
 class World;
 struct EngineContext;
@@ -30,7 +31,7 @@ struct EntitySpawnData {
     glm::vec3   GetVec3  (const std::string& key, const glm::vec3& def = glm::vec3(0.0f)) const;
 };
 
-class Entity {
+class RETRO_API Entity {
 public:
     virtual ~Entity() = default;
 

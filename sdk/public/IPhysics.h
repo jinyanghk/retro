@@ -30,6 +30,9 @@ public:
                                float mass, uint32_t layer,
                                void* userData) = 0;
 
+    virtual int CreateCharacter(float x, float y, float z) = 0;
+    virtual void UpdateCharacter(int charId, const float vel[3], float dt, bool* outGrounded, float* outPos) = 0;
+    virtual void DestroyCharacter(int charId) = 0;
     virtual void DestroyBody(uint32_t bodyId) = 0;
     virtual void* GetUserData(uint32_t bodyId) = 0;
 
