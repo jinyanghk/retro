@@ -81,12 +81,12 @@ void RegisterGameEntities(EntityFactory& factory) {
     factory.Register("npc_zombie_torso", []() { return std::make_unique<npc_zombie_torso>(); });
     factory.Register("npc_zombie", []() { return std::make_unique<npc_zombie>(); });
     factory.Register("point_angularvelocitysensor", []() { return std::make_unique<point_angularvelocitysensor>(); });
-    factory.Register("point_enable_motion_fixup)", []() { return std::make_unique<point_enable_motion_fixup>(); });
-    factory.Register("point_spotlight)", []() { return std::make_unique<point_spotlight>(); });
-    factory.Register("point_template)", []() { return std::make_unique<point_template>(); });
-    factory.Register("prop_door_rotating)", []() { return std::make_unique<prop_door_rotating>(); });
-    factory.Register("prop_dynamic)", []() { return std::make_unique<prop_dynamic>(); });
-    factory.Register("prop_physics_override)", []() { return std::make_unique<prop_physics_override>(); });
+    factory.Register("point_enable_motion_fixup", []() { return std::make_unique<point_enable_motion_fixup>(); });
+    factory.Register("point_spotlight", []() { return std::make_unique<point_spotlight>(); });
+    factory.Register("point_template", []() { return std::make_unique<point_template>(); });
+    factory.Register("prop_door_rotating", []() { return std::make_unique<prop_door_rotating>(); });
+    factory.Register("prop_dynamic", []() { return std::make_unique<prop_dynamic>(); });
+    factory.Register("prop_physics_override", []() { return std::make_unique<prop_physics_override>(); });
     factory.Register("prop_physics", []() { return std::make_unique<prop_physics>(); });
     factory.Register("prop_ragdoll", []() { return std::make_unique<prop_ragdoll>(); });
     factory.Register("shadow_control", []() { return std::make_unique<shadow_control>(); });
@@ -94,6 +94,7 @@ void RegisterGameEntities(EntityFactory& factory) {
     factory.Register("weapon_357", []() { return std::make_unique<weapon_357>(); });
     factory.Register("weapon_crowbar", []() { return std::make_unique<weapon_crowbar>(); });
     factory.Register("weapon_frag", []() { return std::make_unique<weapon_frag>(); });
+    factory.Register("weapon_physcannon", []() { return std::make_unique<weapon_physcannon>(); });
     factory.Register("weapon_pistol", []() { return std::make_unique<weapon_pistol>(); });
     factory.Register("weapon_smg1", []() { return std::make_unique<weapon_smg1>(); });
 }
