@@ -94,7 +94,7 @@ endif()
 if(NOT GIT_BRANCH)
     set(GIT_BRANCH "main")
 endif()
-configure_file(src/common/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
+configure_file(common/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
 
 # ==========================================
 # 第三方库 (imgui / imguizmo / stb 等)
@@ -147,7 +147,7 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(retro_platform PRIVATE SDL2::SDL2)
 endif()
-set_target_properties(retro_platform PROPERTIES OUTPUT_NAME "libplatform" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+set_target_properties(retro_platform PROPERTIES OUTPUT_NAME "libplatform" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 
 # 2. librenderer.dll
 add_library(retro_renderer SHARED 
@@ -165,24 +165,24 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(retro_renderer PRIVATE SDL2::SDL2 GLEW::GLEW assimp::assimp OpenGL::GL glm::glm nlohmann_json::nlohmann_json)
 endif()
-set_target_properties(retro_renderer PROPERTIES OUTPUT_NAME "librenderer" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+set_target_properties(retro_renderer PROPERTIES OUTPUT_NAME "librenderer" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 
 # 3. libgeometry.dll (独立保留)
-add_library(retro_geometry SHARED src/geometry/BVH.cpp)
-target_compile_definitions(retro_geometry PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_geometry PRIVATE retro_sdk_public)
-if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(retro_geometry PRIVATE ${GLM_INCLUDE_DIR})
-    target_link_libraries(retro_geometry PRIVATE ${GLM_INCLUDE_DIR})
-else()
-    target_link_libraries(retro_geometry PRIVATE glm::glm)
-endif()
-set_target_properties(retro_geometry PROPERTIES OUTPUT_NAME "libgeometry" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+#add_library(retro_geometry SHARED geometry/BVH.cpp)
+#target_compile_definitions(retro_geometry PRIVATE RETRO_EXPORT_DLL)
+#target_link_libraries(retro_geometry PRIVATE retro_sdk_public)
+#if(MSVC AND NOT USE_VCPKG)
+#    target_include_directories(retro_geometry PRIVATE ${GLM_INCLUDE_DIR})
+#    target_link_libraries(retro_geometry PRIVATE ${GLM_INCLUDE_DIR})
+#else()
+#    target_link_libraries(retro_geometry PRIVATE glm::glm)
+#endif()
+#set_target_properties(retro_geometry PROPERTIES OUTPUT_NAME "libgeometry" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 
 # 4. libphysics.dll (实现 IPhysics)
-add_library(retro_physics SHARED src/physics/Physics.cpp)
+add_library(retro_physics SHARED physics/Physics.cpp)
 target_compile_definitions(retro_physics PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_physics PRIVATE retro_sdk_public retro_geometry)
+target_link_libraries(retro_physics PRIVATE retro_sdk_public)
 if(MSVC)
     target_include_directories(retro_physics PRIVATE ${JOLT_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(retro_physics PRIVATE ${JOLT_LIBRARY})
@@ -196,7 +196,7 @@ if(MSVC)
 else()
     target_link_libraries(retro_physics PRIVATE glm::glm Jolt::Jolt)
 endif()
-set_target_properties(retro_physics PROPERTIES OUTPUT_NAME "libphysics" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+set_target_properties(retro_physics PROPERTIES OUTPUT_NAME "libphysics" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 
 # 5. libengine.dll (Audio, FileSystem, Console, MapLoader)
 add_library(retro_engine SHARED
@@ -206,7 +206,7 @@ add_library(retro_engine SHARED
     engine/MapLoader.cpp
 )
 target_compile_definitions(retro_engine PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_engine PRIVATE retro_sdk_public retro_sdk_game retro_physics retro_geometry)
+target_link_libraries(retro_engine PRIVATE retro_sdk_public retro_sdk_game retro_physics)
 
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_engine PRIVATE ${OPENAL_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
@@ -214,7 +214,7 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(retro_engine PRIVATE OpenAL::OpenAL nlohmann_json::nlohmann_json glm::glm)
 endif()
-set_target_properties(retro_engine PROPERTIES OUTPUT_NAME "libengine" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+set_target_properties(retro_engine PROPERTIES OUTPUT_NAME "libengine" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 
 # 6. libbase.dll
 add_library(retro_base SHARED
@@ -231,7 +231,7 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(retro_base PRIVATE glm::glm nlohmann_json::nlohmann_json retro_engine)
 endif()
-set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 
 # 7. hl2game.dll
 add_library(hl2game SHARED
@@ -246,15 +246,18 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(hl2game PRIVATE glm::glm nlohmann_json::nlohmann_json)
 endif()
-set_target_properties(hl2game PROPERTIES OUTPUT_NAME "hl2game" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/hl2/bin")
+set_target_properties(hl2game PROPERTIES OUTPUT_NAME "libgame" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/hl2/bin")
 
 # 8. launcher.exe
 add_executable(launcher launcher/main.cpp)
 target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine retro_base)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(launcher PRIVATE ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
-    target_link_libraries(launcher PRIVATE ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY})
+    target_link_libraries(launcher PRIVATE ${SDL2_LIBRARY})
 else()
-    target_link_libraries(launcher PRIVATE SDL2::SDL2main SDL2::SDL2 glm::glm)
+    target_link_libraries(launcher PRIVATE SDL2::SDL2 glm::glm)
 endif()
-set_target_properties(launcher PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+set_target_properties(launcher PROPERTIES
+    WIN32_EXECUTABLE FALSE  # 必须是 FALSE，强制控制台
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
+)

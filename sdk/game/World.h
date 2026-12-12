@@ -13,6 +13,8 @@
 #include "Weapon.h"
 #include "WeaponSystem.h"
 
+#include "RetroAPI.h"
+
 struct EngineContext;
 class  EntityFactory;
 
@@ -153,3 +155,6 @@ private:
     WeaponState  m_weaponState;
     WeaponSystem m_weaponSystem;
 };
+
+extern "C" RETRO_API World* CreateWorld();
+extern "C" RETRO_API void DestroyWorld(World* world);
