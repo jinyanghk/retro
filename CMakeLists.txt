@@ -186,7 +186,7 @@ add_library(retro_renderer SHARED
 add_dependencies(retro_renderer engine_shaders_gen)
 target_compile_definitions(retro_renderer PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_renderer PRIVATE retro_sdk_public imgui)
-target_include_directories(retro_renderer PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_include_directories(retro_renderer PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${STB_INCLUDE_DIR})
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_renderer PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(retro_renderer PRIVATE ${SDL2_LIBRARY} ${GLEW_LIBRARY} ${ASSIMP_LIBRARY} OpenGL::GL)

@@ -1,5 +1,7 @@
 #include "IRenderer.h"
 #include "RetroAPI.h"
+#include "TextureCache.h"
+
 #include <iostream>
 #include <GL/glew.h>
 #ifdef _MSC_VER
@@ -47,6 +49,19 @@ public:
         // 编译 Shader
         CompileShaders();
 
+        TextureCache::Init();
+
+        // 创建 1x1 白色贴图用于保底
+        glGenTextures(1, &m_whiteTex);
+        glBindTexture(GL_TEXTURE_2D, m_whiteTex);
+        uint32_t whitePixel = 0xFFFFFFFF;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &whitePixel);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+        glEnable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE); // 先彻底关掉
+
         // 初始化 ImGui
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -93,7 +108,9 @@ public:
         ImGui::End();
     }
 
-    void SubmitMap(const float* verts, uint32_t nv, const uint32_t* indices, uint32_t ni) override {
+    void SubmitMap(const float* verts, uint32_t nv, 
+                   const uint32_t* indices, uint32_t ni,
+                   const MapMaterialGroupPOD* groups, uint32_t groupCount) override {
         if (m_hasMap) return;
         m_mapIndexCount = ni;
 
@@ -120,8 +137,22 @@ public:
         glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, stride, (void*)(9 * sizeof(float)));
 
         glBindVertexArray(0);
+
+        // 保存材质组
+        for (uint32_t i = 0; i < groupCount; ++i) {
+            MaterialGroup g;
+            g.indexOffset = groups[i].indexOffset;
+            g.indexCount = groups[i].indexCount;
+            // 👇 直接从真实缓存里拿贴图
+            g.textureId = TextureCache::GetTexture(groups[i].name); 
+            m_materialGroups.push_back(g);
+        }
+
         m_hasMap = true;
-        std::cout << "[Renderer] Uploaded map to GPU: " << nv << " verts, " << ni << " indices.\n";
+        std::cout << "[Renderer] Uploaded map to GPU: " 
+                  << nv << " verts, " 
+                  << ni << " indices, "
+                  << groupCount << " material groups.\n";
     }
 
     void SubmitStaticModels(const StaticModelDrawItem* items, uint32_t count) override {
@@ -138,32 +169,27 @@ public:
 
     void EndFrame() override {
         if (m_hasMap) {
-            // 1. 检查 Shader 是否链接成功
-            GLint isLinked = 0;
-            glGetProgramiv(m_shaderProgram, GL_LINK_STATUS, &isLinked);
-            if (!isLinked) {
-                std::cerr << "[Renderer] Map Shader is NOT linked!\n";
-            } else {
-                // 2. 检查矩阵是否传进去了
-                GLint mvpLoc = glGetUniformLocation(m_shaderProgram, "uMVP");
-                GLint modelLoc = glGetUniformLocation(m_shaderProgram, "uModel");
-                
-                if (mvpLoc == -1) std::cerr << "[Renderer] uMVP location is -1 (Name mismatch!)\n";
-                if (modelLoc == -1) std::cerr << "[Renderer] uModel location is -1\n";
+            glUseProgram(m_shaderProgram);
+            GLint mvpLoc = glGetUniformLocation(m_shaderProgram, "uMVP");
+            glUniformMatrix4fv(mvpLoc, 1, GL_FALSE, glm::value_ptr(m_mvp));
+            glm::mat4 model = glm::mat4(1.0f);
+            glUniformMatrix4fv(glGetUniformLocation(m_shaderProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(model));
 
-                glUseProgram(m_shaderProgram);
-                if (mvpLoc != -1) glUniformMatrix4fv(mvpLoc, 1, GL_FALSE, glm::value_ptr(m_mvp));
-                if (modelLoc != -1) {
-                    glm::mat4 model = glm::mat4(1.0f);
-                    glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
-                }
+            // 设置贴图槽位
+            glUniform1i(glGetUniformLocation(m_shaderProgram, "uTex"), 0);
+            glActiveTexture(GL_TEXTURE0);
 
-                // 3. 画地图
-                glBindVertexArray(m_mapVAO);
-                glDrawElements(GL_TRIANGLES, m_mapIndexCount, GL_UNSIGNED_INT, 0);
-                glBindVertexArray(0);
-                glUseProgram(0);
+            glBindVertexArray(m_mapVAO);
+            
+            // 👇 按材质组分批绘制
+            for (const auto& g : m_materialGroups) {
+                glBindTexture(GL_TEXTURE_2D, g.textureId);
+                // 使用 offset 绘制部分索引
+                glDrawElements(GL_TRIANGLES, g.indexCount, GL_UNSIGNED_INT, (void*)(g.indexOffset * sizeof(uint32_t)));
             }
+
+            glBindVertexArray(0);
+            glUseProgram(0);
         }
 
         ImGui::Render();
@@ -226,6 +252,13 @@ private:
         glDeleteShader(fs);
     }
 
+    struct MaterialGroup {
+        uint32_t indexOffset;
+        uint32_t indexCount;
+        GLuint textureId; // 未来接入真正的贴图
+    };
+    std::vector<MaterialGroup> m_materialGroups;
+
     SDL_GLContext m_glContext = nullptr;
     int m_width = 0;
     int m_height = 0;
@@ -239,6 +272,8 @@ private:
     glm::mat4 m_proj;
     glm::mat4 m_mvp;
     glm::vec3 m_camPos;
+
+    GLuint m_whiteTex = 0;
 
 };
 

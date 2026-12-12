@@ -49,6 +49,13 @@ struct GameRenderSnapshotPOD {
     float crosshairHitTimer = 0.0f;
 };
 
+// 地图材质组数据（POD）
+struct MapMaterialGroupPOD {
+    char name[64];
+    uint32_t indexOffset;
+    uint32_t indexCount;
+};
+
 class IRenderer {
 public:
     virtual ~IRenderer() = default;
@@ -62,8 +69,10 @@ public:
     // 👇 改成三参数（把相机位置也传进去，方便以后做粒子或 3D 音效）
     virtual void SetCamera(const float view[16], const float proj[16], const float pos[3]) = 0;
     
-    // 👇 改成直接传裸指针
-    virtual void SubmitMap(const float* verts, uint32_t nv, const uint32_t* indices, uint32_t ni) = 0;
+    // 👇 替换掉之前的 SubmitMap
+    virtual void SubmitMap(const float* verts, uint32_t nv, 
+                           const uint32_t* indices, uint32_t ni,
+                           const MapMaterialGroupPOD* groups, uint32_t groupCount) = 0;
 
     virtual void SubmitStaticModels(const StaticModelDrawItem* items, uint32_t count) = 0;
     virtual void SubmitGameSnapshot(const GameRenderSnapshotPOD* snap) = 0;

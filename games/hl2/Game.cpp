@@ -131,15 +131,23 @@ public:
 
         // 2. 提交地图（只提交一次）
         if (!m_mapSubmitted) {
+            // 转换材质组
+            std::vector<MapMaterialGroupPOD> groups;
+            for (auto& g : m_mapData.materialGroups) {
+                MapMaterialGroupPOD pod{};
+                strncpy(pod.name, g.name.c_str(), 63);
+                pod.indexOffset = g.indexOffset;
+                pod.indexCount = g.indexCount;
+                groups.push_back(pod);
+            }
+
             m_ctx->renderer->SubmitMap(
                 m_mapData.verts.data(), m_mapData.nv,
-                m_mapData.indices.data(), m_mapData.ni
+                m_mapData.indices.data(), m_mapData.ni,
+                groups.data(), (uint32_t)groups.size()
             );
             m_mapSubmitted = true;
         }
-
-        // 3. 提交实体
-        // （这里先空着，下一步把 Box 等实体渲染加进去）
     }
 
     void Shutdown() override {
