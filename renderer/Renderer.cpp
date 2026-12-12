@@ -7,10 +7,16 @@
 #else
 #include <SDL2/SDL.h>
 #endif
+#include <glm/glm.hpp>
+#include <glm/gtc/type_ptr.hpp>
 // ImGui 核心与后端
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_opengl3.h"
+
+#include "engine_shaders.h"
+
+static float main_scale = 1.0f;
 
 class RendererImpl : public IRenderer {
 public:
@@ -34,7 +40,12 @@ public:
         }
 
         glEnable(GL_DEPTH_TEST);
-        glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_FRONT); // 如果画面是反的，改成 GL_BACK
+        glClearColor(0.2f, 0.2f, 0.2f, 1.0f);
+
+        // 编译 Shader
+        CompileShaders();
 
         // 初始化 ImGui
         IMGUI_CHECKVERSION();
@@ -42,6 +53,10 @@ public:
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         ImGui::StyleColorsDark();
+        main_scale = ImGui_ImplSDL2_GetContentScaleForDisplay(0);
+        ImGuiStyle& style = ImGui::GetStyle();
+        style.ScaleAllSizes(main_scale);
+        style.FontScaleDpi = main_scale;  
         ImGui_ImplSDL2_InitForOpenGL(window, m_glContext);
         ImGui_ImplOpenGL3_Init("#version 330");
 
@@ -50,6 +65,11 @@ public:
     }
 
     void Shutdown() override {
+        if (m_mapVAO) glDeleteVertexArrays(1, &m_mapVAO);
+        if (m_mapVBO) glDeleteBuffers(1, &m_mapVBO);
+        if (m_mapEBO) glDeleteBuffers(1, &m_mapEBO);
+        if (m_shaderProgram) glDeleteProgram(m_shaderProgram);
+
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplSDL2_Shutdown();
         ImGui::DestroyContext();
@@ -60,27 +80,48 @@ public:
         m_width = width;
         m_height = height;
         glViewport(0, 0, width, height);
-        glClearColor(0.1f, 0.1f, 0.15f, 1.0f); // 偏蓝的深色
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        // ImGui 帧开始
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
         ImGui::NewFrame();
-
-        // 👇 临时测试 UI，验证 ImGui 是否工作
+        
         ImGui::Begin("Debug Window");
-        ImGui::Text("Hello from librenderer.dll!");
         ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
+        ImGui::Text("Camera Pos: %.1f, %.1f, %.1f", m_camPos.x, m_camPos.y, m_camPos.z);
+        if (m_hasMap) ImGui::Text("Map Indices: %u", m_mapIndexCount);
         ImGui::End();
     }
 
-    void SetCamera(const float view[16], const float proj[16]) override {
-        // 保存起来，以后给 SubmitXXX 用
-    }
+    void SubmitMap(const float* verts, uint32_t nv, const uint32_t* indices, uint32_t ni) override {
+        if (m_hasMap) return;
+        m_mapIndexCount = ni;
 
-    void SubmitMap(const MapDrawItem* items, uint32_t count) override {
-        // 暂时什么都不画
+        glGenVertexArrays(1, &m_mapVAO);
+        glGenBuffers(1, &m_mapVBO);
+        glGenBuffers(1, &m_mapEBO);
+
+        glBindVertexArray(m_mapVAO);
+        
+        glBindBuffer(GL_ARRAY_BUFFER, m_mapVBO);
+        glBufferData(GL_ARRAY_BUFFER, nv * 11 * sizeof(float), verts, GL_STATIC_DRAW);
+
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_mapEBO);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, ni * sizeof(uint32_t), indices, GL_STATIC_DRAW);
+
+        GLsizei stride = 11 * sizeof(float);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void*)0);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void*)(3 * sizeof(float)));
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, (void*)(6 * sizeof(float)));
+        glEnableVertexAttribArray(3);
+        glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, stride, (void*)(9 * sizeof(float)));
+
+        glBindVertexArray(0);
+        m_hasMap = true;
+        std::cout << "[Renderer] Uploaded map to GPU: " << nv << " verts, " << ni << " indices.\n";
     }
 
     void SubmitStaticModels(const StaticModelDrawItem* items, uint32_t count) override {
@@ -96,6 +137,35 @@ public:
     }
 
     void EndFrame() override {
+        if (m_hasMap) {
+            // 1. 检查 Shader 是否链接成功
+            GLint isLinked = 0;
+            glGetProgramiv(m_shaderProgram, GL_LINK_STATUS, &isLinked);
+            if (!isLinked) {
+                std::cerr << "[Renderer] Map Shader is NOT linked!\n";
+            } else {
+                // 2. 检查矩阵是否传进去了
+                GLint mvpLoc = glGetUniformLocation(m_shaderProgram, "uMVP");
+                GLint modelLoc = glGetUniformLocation(m_shaderProgram, "uModel");
+                
+                if (mvpLoc == -1) std::cerr << "[Renderer] uMVP location is -1 (Name mismatch!)\n";
+                if (modelLoc == -1) std::cerr << "[Renderer] uModel location is -1\n";
+
+                glUseProgram(m_shaderProgram);
+                if (mvpLoc != -1) glUniformMatrix4fv(mvpLoc, 1, GL_FALSE, glm::value_ptr(m_mvp));
+                if (modelLoc != -1) {
+                    glm::mat4 model = glm::mat4(1.0f);
+                    glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
+                }
+
+                // 3. 画地图
+                glBindVertexArray(m_mapVAO);
+                glDrawElements(GL_TRIANGLES, m_mapIndexCount, GL_UNSIGNED_INT, 0);
+                glBindVertexArray(0);
+                glUseProgram(0);
+            }
+        }
+
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
@@ -107,10 +177,69 @@ public:
         // 在这里我们暂时不处理，等 launcher 真正把事件传过来
     }
 
+    void SetCamera(const float view[16], const float proj[16], const float pos[3]) override {
+        memcpy(glm::value_ptr(m_view), view, sizeof(float) * 16);
+        memcpy(glm::value_ptr(m_proj), proj, sizeof(float) * 16);
+        m_mvp = m_proj * m_view; // 👈 算好 MVP
+        m_camPos = glm::vec3(pos[0], pos[1], pos[2]);
+    }
+
 private:
+    void CompileShaders() {
+        GLuint vs = glCreateShader(GL_VERTEX_SHADER);
+        glShaderSource(vs, 1, &Shaders::game_common_vert, NULL);
+        glCompileShader(vs);
+
+        // 👇 检查顶点着色器错误
+        GLint success;
+        char infoLog[1024];
+        glGetShaderiv(vs, GL_COMPILE_STATUS, &success);
+        if (!success) {
+            glGetShaderInfoLog(vs, 1024, NULL, infoLog);
+            std::cerr << "[Renderer] Vertex Shader Compile Error:\n" << infoLog << "\n";
+        }
+
+        GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(fs, 1, &Shaders::game_map_frag, NULL);
+        glCompileShader(fs);
+
+        // 👇 检查片元着色器错误
+        glGetShaderiv(fs, GL_COMPILE_STATUS, &success);
+        if (!success) {
+            glGetShaderInfoLog(fs, 1024, NULL, infoLog);
+            std::cerr << "[Renderer] Fragment Shader Compile Error:\n" << infoLog << "\n";
+        }
+
+        m_shaderProgram = glCreateProgram();
+        glAttachShader(m_shaderProgram, vs);
+        glAttachShader(m_shaderProgram, fs);
+        glLinkProgram(m_shaderProgram);
+        
+        // 👇 检查链接错误
+        glGetProgramiv(m_shaderProgram, GL_LINK_STATUS, &success);
+        if (!success) {
+            glGetProgramInfoLog(m_shaderProgram, 1024, NULL, infoLog);
+            std::cerr << "[Renderer] Shader Link Error:\n" << infoLog << "\n";
+        }
+
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+    }
+
     SDL_GLContext m_glContext = nullptr;
     int m_width = 0;
     int m_height = 0;
+
+    GLuint m_shaderProgram = 0;
+    GLuint m_mapVAO = 0, m_mapVBO = 0, m_mapEBO = 0;
+    GLuint m_mapIndexCount = 0;
+    bool m_hasMap = false;
+    
+    glm::mat4 m_view;
+    glm::mat4 m_proj;
+    glm::mat4 m_mvp;
+    glm::vec3 m_camPos;
+
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

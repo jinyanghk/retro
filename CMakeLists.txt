@@ -96,6 +96,32 @@ if(NOT GIT_BRANCH)
 endif()
 configure_file(common/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
 
+
+# ---------- engine shader embedding ----------
+set(ENGINE_SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders/engine)
+set(ENGINE_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/engine_shaders.h)
+file(GLOB ENGINE_SHADER_FILES ${ENGINE_SHADER_DIR}/*.vert ${ENGINE_SHADER_DIR}/*.frag)
+add_custom_command(
+    OUTPUT ${ENGINE_SHADER_GEN}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py ${ENGINE_SHADER_DIR} ${ENGINE_SHADER_GEN}
+    DEPENDS ${ENGINE_SHADER_FILES} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py
+    COMMENT "Embedding Engine GLSL shaders"
+)
+add_custom_target(engine_shaders_gen DEPENDS ${ENGINE_SHADER_GEN})
+
+# ---------- editor shader embedding ----------
+set(EDITOR_SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders/editor)
+set(EDITOR_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/editor_shaders.h)
+file(GLOB EDITOR_SHADER_FILES ${EDITOR_SHADER_DIR}/*.vert ${EDITOR_SHADER_DIR}/*.frag)
+add_custom_command(
+    OUTPUT ${EDITOR_SHADER_GEN}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py ${EDITOR_SHADER_DIR} ${EDITOR_SHADER_GEN}
+    DEPENDS ${EDITOR_SHADER_FILES} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py
+    COMMENT "Embedding Editor GLSL shaders"
+)
+add_custom_target(editor_shaders_gen DEPENDS ${EDITOR_SHADER_GEN})
+
+
 # ==========================================
 # 第三方库 (imgui / imguizmo / stb 等)
 # ==========================================
@@ -157,8 +183,10 @@ add_library(retro_renderer SHARED
     renderer/ModelLoader.cpp
     renderer/ImGuiBackend.cpp
 )
+add_dependencies(retro_renderer engine_shaders_gen)
 target_compile_definitions(retro_renderer PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_renderer PRIVATE retro_sdk_public imgui)
+target_include_directories(retro_renderer PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_renderer PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(retro_renderer PRIVATE ${SDL2_LIBRARY} ${GLEW_LIBRARY} ${ASSIMP_LIBRARY} OpenGL::GL)

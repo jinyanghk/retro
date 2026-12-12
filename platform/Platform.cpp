@@ -8,9 +8,16 @@
 #include <iostream>
 #include <thread>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 class PlatformImpl : public IPlatform {
 public:
     bool Init(const char* title, int width, int height) override {
+        #ifdef _WIN32
+            ::SetProcessDPIAware();
+        #endif        
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
             std::cerr << "[Platform] SDL_Init failed: " << SDL_GetError() << "\n";
             return false;
@@ -45,50 +52,49 @@ public:
     }
 
     bool PollEvent(PlatformEvent* out) override {
-        if (!SDL_PollEvent(&m_currentEvent)) return false;
-
-        // 转换 SDL 事件为纯 POD 的 PlatformEvent
-        switch (m_currentEvent.type) {
-            case SDL_QUIT:
-                out->type = PlatformEvent::Quit;
-                return true;
-            case SDL_KEYDOWN:
-                out->type = PlatformEvent::KeyDown;
-                out->key = m_currentEvent.key.keysym.scancode;
-                return true;
-            case SDL_KEYUP:
-                out->type = PlatformEvent::KeyUp;
-                out->key = m_currentEvent.key.keysym.scancode;
-                return true;
-            case SDL_MOUSEMOTION:
-                out->type = PlatformEvent::MouseMove;
-                out->x = m_currentEvent.motion.x;
-                out->y = m_currentEvent.motion.y;
-                out->xrel = m_currentEvent.motion.xrel;
-                out->yrel = m_currentEvent.motion.yrel;
-                return true;
-            case SDL_MOUSEBUTTONDOWN:
-                out->type = PlatformEvent::MouseButtonDown;
-                out->button = m_currentEvent.button.button;
-                return true;
-            case SDL_MOUSEBUTTONUP:
-                out->type = PlatformEvent::MouseButtonUp;
-                out->button = m_currentEvent.button.button;
-                return true;
-            case SDL_WINDOWEVENT:
-                if (m_currentEvent.window.event == SDL_WINDOWEVENT_RESIZED) {
-                    out->type = PlatformEvent::WindowResize;
-                    out->x = m_currentEvent.window.data1;
-                    out->y = m_currentEvent.window.data2;
-                    m_width = out->x;
-                    m_height = out->y;
+        while (SDL_PollEvent(&m_currentEvent)) {
+            switch (m_currentEvent.type) {
+                case SDL_QUIT:
+                    out->type = PlatformEvent::Quit;
                     return true;
-                }
-                break;
-            default:
-                break;
+                case SDL_KEYDOWN:
+                    out->type = PlatformEvent::KeyDown;
+                    out->key = m_currentEvent.key.keysym.scancode;
+                    return true;
+                case SDL_KEYUP:
+                    out->type = PlatformEvent::KeyUp;
+                    out->key = m_currentEvent.key.keysym.scancode;
+                    return true;
+                case SDL_MOUSEMOTION:
+                    out->type = PlatformEvent::MouseMove;
+                    out->x = m_currentEvent.motion.x;
+                    out->y = m_currentEvent.motion.y;
+                    out->xrel = m_currentEvent.motion.xrel;
+                    out->yrel = m_currentEvent.motion.yrel;
+                    return true;
+                case SDL_MOUSEBUTTONDOWN:
+                    out->type = PlatformEvent::MouseButtonDown;
+                    out->button = m_currentEvent.button.button;
+                    return true;
+                case SDL_MOUSEBUTTONUP:
+                    out->type = PlatformEvent::MouseButtonUp;
+                    out->button = m_currentEvent.button.button;
+                    return true;
+                case SDL_WINDOWEVENT:
+                    if (m_currentEvent.window.event == SDL_WINDOWEVENT_RESIZED) {
+                        out->type = PlatformEvent::WindowResize;
+                        out->x = m_currentEvent.window.data1;
+                        out->y = m_currentEvent.window.data2;
+                        m_width = out->x;
+                        m_height = out->y;
+                        return true;
+                    }
+                    break;
+                default:
+                    break;
+            }
         }
-        return false; // 未处理的事件
+        return false;
     }
 
     bool IsMainThread() const override {

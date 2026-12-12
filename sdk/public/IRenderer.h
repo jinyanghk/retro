@@ -53,29 +53,23 @@ class IRenderer {
 public:
     virtual ~IRenderer() = default;
 
-    // nativeWindow 是 IPlatform::GetNativeWindow() 返回的 void*
     virtual bool Init(void* nativeWindow) = 0;
     virtual void Shutdown() = 0;
 
     virtual void BeginFrame(int width, int height) = 0;
-
-    // 相机
-    virtual void SetCamera(const float view[16], const float proj[16]) = 0;
-
-    // 提交
-    virtual void SubmitMap(const MapDrawItem* items, uint32_t count) = 0;
-    virtual void SubmitStaticModels(const StaticModelDrawItem* items, uint32_t count) = 0;
-    virtual void SubmitGameSnapshot(const GameRenderSnapshotPOD* snap) = 0;
-
-    // ImGui：libengine 构建 ImDrawData，librenderer 画
-    virtual void SubmitImGui(void* imDrawData) = 0;
-
     virtual void EndFrame() = 0;
 
-    // 粒子系统（librenderer 内部）
+    // 👇 改成三参数（把相机位置也传进去，方便以后做粒子或 3D 音效）
+    virtual void SetCamera(const float view[16], const float proj[16], const float pos[3]) = 0;
+    
+    // 👇 改成直接传裸指针
+    virtual void SubmitMap(const float* verts, uint32_t nv, const uint32_t* indices, uint32_t ni) = 0;
+
+    virtual void SubmitStaticModels(const StaticModelDrawItem* items, uint32_t count) = 0;
+    virtual void SubmitGameSnapshot(const GameRenderSnapshotPOD* snap) = 0;
+    virtual void SubmitImGui(void* imDrawData) = 0;
+
     virtual void SpawnSpark(const float pos[3], int count) = 0;
     virtual void UpdateParticles(float dt) = 0;
-
-    // 内部转 SDL_Event*
-    virtual void ProcessImGuiEvent(void* nativeEvent) = 0;  
+    virtual void ProcessImGuiEvent(void* nativeEvent) = 0;
 };

@@ -10,6 +10,10 @@
 #include <iostream>
 #include <cmath>
 
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+#include <cstring>
+
 // 假设你在 libengine 里导出了 LoadMapBVH
 extern "C" __declspec(dllimport) bool LoadMapBVH(const char* filename, MapData& outData);
 
@@ -26,15 +30,14 @@ public:
         m_world->Init(ctx);
 
         // 2. 加载地图
-        MapData mapData;
-        if (!LoadMapBVH("../hl2/maps/d1_town_01.bvh", mapData)) {
+        if (!LoadMapBVH("../hl2/maps/d1_town_01.bvh", m_mapData)) {
             std::cerr << "Failed to load map!\n";
             return false;
         }
-        m_world->LoadFromMap(mapData);
+        m_world->LoadFromMap(m_mapData);
         m_ctx->physics->CreateStaticMesh(
-            mapData.collisionVerts.data(), mapData.cnv,
-            mapData.collisionIndices.data(), mapData.cni
+            m_mapData.collisionVerts.data(), m_mapData.cnv,
+            m_mapData.collisionIndices.data(), m_mapData.cni
         );
 
         // 3. 生成玩家
@@ -53,7 +56,7 @@ public:
     }
 
     void OnEvent(const PlatformEvent& e) override {
-        if (e.type == PlatformEvent::KeyDown && e.key == 1) { // ESC 键
+        if (e.type == PlatformEvent::KeyDown && e.key == 41) { // ESC 键
             m_ctx->platform->SetRelativeMouse(false);
         }
     }
@@ -112,7 +115,31 @@ public:
     }
 
     void Render() override {
-        // 这里以后加上 SubmitMap 和 SubmitGameSnapshot
+        // 1. 计算相机
+        glm::vec3 eye = m_world->GetPlayer().GetEyePos();
+        glm::vec3 forward = m_world->GetPlayer().GetForward();
+        glm::vec3 up(0.0f, 1.0f, 0.0f);
+        
+        glm::mat4 view = glm::lookAt(eye, eye + forward, up);
+        glm::mat4 proj = glm::perspective(glm::radians(85.0f), 1280.0f / 720.0f, 0.1f, 100000.0f);
+        
+        float viewArr[16], projArr[16], posArr[3] = { eye.x, eye.y, eye.z };
+        memcpy(viewArr, glm::value_ptr(view), sizeof(viewArr));
+        memcpy(projArr, glm::value_ptr(proj), sizeof(projArr));
+
+        m_ctx->renderer->SetCamera(viewArr, projArr, posArr);
+
+        // 2. 提交地图（只提交一次）
+        if (!m_mapSubmitted) {
+            m_ctx->renderer->SubmitMap(
+                m_mapData.verts.data(), m_mapData.nv,
+                m_mapData.indices.data(), m_mapData.ni
+            );
+            m_mapSubmitted = true;
+        }
+
+        // 3. 提交实体
+        // （这里先空着，下一步把 Box 等实体渲染加进去）
     }
 
     void Shutdown() override {
@@ -126,6 +153,8 @@ private:
     EngineContext* m_ctx = nullptr;
     World* m_world = nullptr;
     uint32_t m_playerBody = 0;
+    bool m_mapSubmitted = false;
+    MapData m_mapData;
 };
 
 extern "C" __declspec(dllexport) IGame* CreateGame(EngineContext* ctx) { return new HL2Game(); }
