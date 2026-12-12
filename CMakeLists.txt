@@ -272,11 +272,43 @@ set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "" RUNT
 add_library(hl2game SHARED
     games/hl2/Game.cpp
     games/hl2/aiscripted_schedule.cpp
-    games/hl2/prop_physics.cpp
+    games/hl2/func_door.cpp
+    games/hl2/func_physbox.cpp
+    games/hl2/game_ragdoll_manager.cpp
+    games/hl2/item_ammo_357.cpp
+    games/hl2/item_ammo_smg1_grenade.cpp
+    games/hl2/item_battery.cpp
+    games/hl2/item_healthkit.cpp
+    games/hl2/item_item_crate.cpp
+    games/hl2/item_suit.cpp
+    games/hl2/math_counter.cpp
+    games/hl2/npc_bullseye.cpp
+    games/hl2/npc_crow.cpp
+    games/hl2/npc_enemyfinder.cpp
+    games/hl2/npc_headcrab_black.cpp
+    games/hl2/npc_headcrab.cpp
+    games/hl2/npc_maker.cpp
+    games/hl2/npc_monk.cpp
+    games/hl2/npc_template_maker.cpp
+    games/hl2/npc_zombie_torso.cpp
     games/hl2/npc_zombie.cpp
-    games/hl2/weapon_pistol.cpp
+    games/hl2/point_angularvelocitysensor.cpp
+    games/hl2/point_enable_motion_fixup.cpp
+    games/hl2/point_spotlight.cpp
+    games/hl2/point_template.cpp
+    games/hl2/prop_door_rotating.cpp
+    games/hl2/prop_dynamic.cpp
+    games/hl2/prop_physics_override.cpp
+    games/hl2/prop_physics.cpp
+    games/hl2/prop_ragdoll.cpp
+    games/hl2/shadow_control.cpp
+    games/hl2/trigger_multiple.cpp
+    games/hl2/weapon_357.cpp
+    games/hl2/weapon_crowbar.cpp
+    games/hl2/weapon_frag.cpp
     games/hl2/weapon_physcannon.cpp
-    games/hl2/WeaponTable.cpp
+    games/hl2/weapon_pistol.cpp
+    games/hl2/weapon_smg1.cpp
 )
 target_compile_definitions(hl2game PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2game PRIVATE retro_sdk_public retro_sdk_game retro_base retro_engine)

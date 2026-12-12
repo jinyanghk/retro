@@ -14,6 +14,11 @@
 
 void World::Init(EngineContext* ctx) {
     m_ctx = ctx;
+    // 👇 因为 World 在 libbase 里，它能直接访问 EntityFactory
+    if (m_ctx && !m_ctx->entityFactory) {
+        static EntityFactory s_factory; // 👈 放在 libbase 的静态区，全进程唯一
+        m_ctx->entityFactory = (void*)&s_factory;
+    }
 }
 
 void World::Clear() {
@@ -75,7 +80,7 @@ void World::LoadFromMap(const MapData& mapData) {
             continue;
         }
 
-        auto ent = EntityFactory::Instance().Create(rec.classname);
+        auto ent = static_cast<EntityFactory*>(m_ctx->entityFactory)->Create(rec.classname);
         if (!ent) continue;
 
         EntitySpawnData spawnData;

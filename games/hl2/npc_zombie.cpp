@@ -8,8 +8,6 @@
 #include <cmath>
 #include <algorithm>
 
-REGISTER_ENTITY("npc_zombie", npc_zombie);
-
 void npc_zombie::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
     if (data.record) m_position = data.record->origin;

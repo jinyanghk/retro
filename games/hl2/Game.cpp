@@ -60,9 +60,42 @@ extern "C" __declspec(dllimport) bool LoadMapBVH(const char* filename, MapData& 
 
 void RegisterGameEntities(EntityFactory& factory) {
     factory.Register("aiscripted_schedule", []() { return std::make_unique<aiscripted_schedule>(); });
-    factory.Register("prop_physics", []() { return std::make_unique<prop_physics>(); });
+    factory.Register("func_door", []() { return std::make_unique<func_door>(); });
+    factory.Register("func_physbox", []() { return std::make_unique<func_physbox>(); });
+    factory.Register("game_ragdoll_manager", []() { return std::make_unique<game_ragdoll_manager>(); });
+    factory.Register("item_ammo_357", []() { return std::make_unique<item_ammo_357>(); });
+    factory.Register("item_ammo_smg1_grenade", []() { return std::make_unique<item_ammo_smg1_grenade>(); });
+    factory.Register("item_battery", []() { return std::make_unique<item_battery>(); });
+    factory.Register("item_healthkit", []() { return std::make_unique<item_healthkit>(); });
+    factory.Register("item_item_crate", []() { return std::make_unique<item_item_crate>(); });
+    factory.Register("item_suit", []() { return std::make_unique<item_suit>(); });
+    factory.Register("math_counter", []() { return std::make_unique<math_counter>(); });
+    factory.Register("npc_bullseye", []() { return std::make_unique<npc_bullseye>(); });
+    factory.Register("npc_crow", []() { return std::make_unique<npc_crow>(); });
+    factory.Register("npc_enemyfinder", []() { return std::make_unique<npc_enemyfinder>(); });
+    factory.Register("npc_headcrab_black", []() { return std::make_unique<npc_headcrab_black>(); });
+    factory.Register("npc_headcrab", []() { return std::make_unique<npc_headcrab>(); });
+    factory.Register("npc_maker", []() { return std::make_unique<npc_maker>(); });
+    factory.Register("npc_monk", []() { return std::make_unique<npc_monk>(); });
+    factory.Register("npc_template_maker", []() { return std::make_unique<npc_template_maker>(); });
+    factory.Register("npc_zombie_torso", []() { return std::make_unique<npc_zombie_torso>(); });
     factory.Register("npc_zombie", []() { return std::make_unique<npc_zombie>(); });
+    factory.Register("point_angularvelocitysensor", []() { return std::make_unique<point_angularvelocitysensor>(); });
+    factory.Register("point_enable_motion_fixup)", []() { return std::make_unique<point_enable_motion_fixup>(); });
+    factory.Register("point_spotlight)", []() { return std::make_unique<point_spotlight>(); });
+    factory.Register("point_template)", []() { return std::make_unique<point_template>(); });
+    factory.Register("prop_door_rotating)", []() { return std::make_unique<prop_door_rotating>(); });
+    factory.Register("prop_dynamic)", []() { return std::make_unique<prop_dynamic>(); });
+    factory.Register("prop_physics_override)", []() { return std::make_unique<prop_physics_override>(); });
+    factory.Register("prop_physics", []() { return std::make_unique<prop_physics>(); });
+    factory.Register("prop_ragdoll", []() { return std::make_unique<prop_ragdoll>(); });
+    factory.Register("shadow_control", []() { return std::make_unique<shadow_control>(); });
+    factory.Register("trigger_multiple", []() { return std::make_unique<trigger_multiple>(); });
+    factory.Register("weapon_357", []() { return std::make_unique<weapon_357>(); });
+    factory.Register("weapon_crowbar", []() { return std::make_unique<weapon_crowbar>(); });
+    factory.Register("weapon_frag", []() { return std::make_unique<weapon_frag>(); });
     factory.Register("weapon_pistol", []() { return std::make_unique<weapon_pistol>(); });
+    factory.Register("weapon_smg1", []() { return std::make_unique<weapon_smg1>(); });
 }
 
 class HL2Game : public IGame {
@@ -73,12 +106,15 @@ public:
 
         m_ctx->fs->Init("../hl2/");
         
-        // 👈 显式注册 HL2 实体
-        RegisterGameEntities(EntityFactory::Instance());
-
         // 1. 创建 World
         m_world = CreateWorld();
         m_world->Init(ctx);
+
+        // 从 ctx 拿到工厂指针并注册
+        EntityFactory* factory = static_cast<EntityFactory*>(m_ctx->entityFactory);
+        if (factory) {
+            RegisterGameEntities(*factory);
+        }
 
         // 2. 加载地图
         if (!LoadMapBVH("../hl2/maps/d1_town_01.bvh", m_mapData)) {

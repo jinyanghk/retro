@@ -8,8 +8,6 @@
 #include <algorithm>
 #include <cstring>
 
-REGISTER_ENTITY("prop_physics", prop_physics);
-
 void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
 
