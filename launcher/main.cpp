@@ -66,10 +66,10 @@ int main(int argc, char* argv[]) {
         std::cerr << "Failed to init physics\n";
         return 1;
     }
-    if (!ctx->audio->Init()) {
-        std::cerr << "Failed to init audio\n";
-        return 1;
-    }
+    //if (!ctx->audio->Init()) {
+    //    std::cerr << "Failed to init audio\n";
+    //    return 1;
+    //}
 
     // 3. 动态加载 hl2game.dll
     // 注意：这里路径根据你的实际 exe 运行目录调整。假设 exe 在 bin/，游戏在 hl2/bin/

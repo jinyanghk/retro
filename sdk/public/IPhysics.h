@@ -46,5 +46,7 @@ public:
 
     virtual bool  TraceStaticMesh(const float origin[3], const float dir[3],
                                 float maxDist, float* outNormal, float* outDist) = 0;
-    virtual void  SetBodyPosition(uint32_t bodyId, float x, float y, float z) = 0;                                  
+    virtual void  SetBodyPosition(uint32_t bodyId, float x, float y, float z) = 0; 
+    
+    virtual uint32_t CreateTrapBody(const float center[3], const float halfExtents[3], void* userData) = 0;                                 
 };

@@ -141,6 +141,11 @@ public:
         return &m_currentEvent;
     }
 
+    bool IsMouseButtonDown(uint32_t button) const override {
+        Uint32 mask = SDL_GetMouseState(nullptr, nullptr);
+        return (mask & SDL_BUTTON(button)) != 0;
+    }
+
 private:
     SDL_Window* m_window = nullptr;
     int m_width = 0;

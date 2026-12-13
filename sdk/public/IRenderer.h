@@ -86,4 +86,6 @@ public:
     virtual void SubmitEntities(const GameRenderBoxPOD* boxes, uint32_t count) = 0;
 
     virtual void SetGameRoot(const char* root) = 0;
+
+    virtual void SetPlayerHealth(float health) = 0;
 };

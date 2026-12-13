@@ -312,6 +312,27 @@ public:
         return (int)m_Chars.size() - 1;
     }
 
+    uint32_t CreateTrapBody(const float center[3], const float halfExtents[3], void* userData) override {
+        JPH::BoxShapeSettings shape(JPH::Vec3(halfExtents[0], halfExtents[1], halfExtents[2]));
+        JPH::BodyCreationSettings settings(
+            shape.Create().Get(),
+            JPH::RVec3(center[0], center[1], center[2]),
+            JPH::Quat::sIdentity(),
+            JPH::EMotionType::Kinematic,
+            Layers::MOVING
+        );
+        settings.mGravityFactor = 0.0f;
+        settings.mAllowDynamicOrKinematic = true;
+        settings.mRestitution = 0.0f;
+        settings.mFriction = 1.0f;
+        settings.mIsSensor = true; // 传感器，不阻挡丧尸移动
+        settings.mCollideKinematicVsNonDynamic = false;
+        settings.mUserData = (uintptr_t)userData;
+
+        JPH::BodyID id = m_physics->GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+        return id.GetIndexAndSequenceNumber();
+    }
+
 private:
     JPH::PhysicsSystem* m_physics = nullptr;
     JPH::TempAllocatorImpl* m_temp_allocator = nullptr;

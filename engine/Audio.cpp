@@ -24,6 +24,16 @@ public:
         return true;
     }
 
+    bool Init(const char* gameRoot) override {
+        if (gameRoot) {
+            m_rootDir = gameRoot;
+            if (m_rootDir.back() != '/' && m_rootDir.back() != '\\') {
+                m_rootDir += "/";
+            }
+        }
+        return Init();
+    }
+    
     void Shutdown() override {
         alDeleteSources(MAX_SOURCES, g_sourcePool);
         if (g_context) alcDestroyContext(g_context);
@@ -82,15 +92,20 @@ public:
         alListenerfv(AL_ORIENTATION, orient);
     }
 
+    uint32_t PlaySfxByPath(const char* path, const float pos[3], float volume, bool loop) override {
+        // 复用你现有的 Play3D 逻辑，它内部其实已经处理了 GetOrLoadBuffer
+        return Play3D(path, pos, volume, loop); 
+    }
+
 private:
     uint32_t GetOrLoadBuffer(const char* path) {
-        std::string strPath(path);
-        auto it = m_soundCache.find(strPath);
+        std::string fullPath = m_rootDir + path; // 👈 拼接根目录
+        auto it = m_soundCache.find(fullPath);
         if (it != m_soundCache.end()) return it->second;
 
-        ALuint buffer = LoadWavToBuffer(strPath);
+        ALuint buffer = LoadWavToBuffer(fullPath);
         if (buffer != 0) {
-            m_soundCache[strPath] = buffer;
+            m_soundCache[fullPath] = buffer;
         }
         return buffer;
     }
@@ -139,6 +154,7 @@ private:
     int g_nextSourceIndex = 0;
     
     std::unordered_map<std::string, ALuint> m_soundCache;
+    std::string m_rootDir;
 };
 
 extern "C" RETRO_API IAudio* CreateAudio() { return new AudioSystem(); }

@@ -3,6 +3,7 @@
 #include "TextureCache.h"
 #include "ModelLoader.h"
 #include "AnimationHelper.h"
+#include "ImGuiBackend.h"
 
 #include <iostream>
 #include <vector>
@@ -21,8 +22,6 @@
 #include "imgui_impl_opengl3.h"
 
 #include "engine_shaders.h"
-
-static float main_scale = 1.0f;
 
 struct AnimatedModel {
     std::vector<Mesh> meshes;
@@ -76,17 +75,7 @@ public:
         glDisable(GL_CULL_FACE); // 先彻底关掉
 
         // 初始化 ImGui
-        IMGUI_CHECKVERSION();
-        ImGui::CreateContext();
-        ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        ImGui::StyleColorsDark();
-        main_scale = ImGui_ImplSDL2_GetContentScaleForDisplay(0);
-        ImGuiStyle& style = ImGui::GetStyle();
-        style.ScaleAllSizes(main_scale);
-        style.FontScaleDpi = main_scale;  
-        ImGui_ImplSDL2_InitForOpenGL(window, m_glContext);
-        ImGui_ImplOpenGL3_Init("#version 330");
+        InitImGuiBackend(window, m_glContext);
 
         // 初始化实体渲染资源（Cube 和 Shader）
         InitEntityRenderResources();
@@ -132,9 +121,7 @@ public:
         if (m_mapEBO) glDeleteBuffers(1, &m_mapEBO);
         if (m_shaderProgram) glDeleteProgram(m_shaderProgram);
 
-        ImGui_ImplOpenGL3_Shutdown();
-        ImGui_ImplSDL2_Shutdown();
-        ImGui::DestroyContext();
+        ShutdownImGuiBackend();
         SDL_GL_DeleteContext(m_glContext);
     }
 
@@ -144,15 +131,30 @@ public:
         glViewport(0, 0, width, height);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplSDL2_NewFrame();
-        ImGui::NewFrame();
-        
+        // 1. 开始 ImGui 帧
+        BeginImGuiFrame();
+
+        // 2. 调试面板
         ImGui::Begin("Debug Window");
         ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
         ImGui::Text("Camera Pos: %.1f, %.1f, %.1f", m_camPos.x, m_camPos.y, m_camPos.z);
         if (m_hasMap) ImGui::Text("Map Indices: %u", m_mapIndexCount);
         ImGui::End();
+
+        // 3. 画准星和血量
+        ImDrawList* drawList = ImGui::GetBackgroundDrawList();
+        float cx = width * 0.5f;
+        float cy = height * 0.5f;
+        
+        // 准星
+        ImU32 crossColor = IM_COL32(50, 255, 50, 255);
+        drawList->AddLine(ImVec2(cx - 8, cy), ImVec2(cx + 8, cy), crossColor, 2.0f);
+        drawList->AddLine(ImVec2(cx, cy - 8), ImVec2(cx, cy + 8), crossColor, 2.0f);
+
+        // 血量
+        char hpText[32];
+        snprintf(hpText, sizeof(hpText), "HP: %.0f", m_playerHealth);
+        drawList->AddText(ImVec2(24.0f, height - 42.0f), IM_COL32(255, 50, 50, 255), hpText);
     }
 
     void SubmitMap(const float* verts, uint32_t nv, 
@@ -380,15 +382,14 @@ public:
             }
         }
 
-        ImGui::Render();
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        EndImGuiFrame();
     }
 
     void SpawnSpark(const float pos[3], int count) override {}
     void UpdateParticles(float dt) override {}
+
     void ProcessImGuiEvent(void* nativeEvent) override {
-        // 处理 SDL 事件给 ImGui
-        // 在这里我们暂时不处理，等 launcher 真正把事件传过来
+        ::ProcessImGuiEvent(nativeEvent);
     }
 
     void SetCamera(const float view[16], const float proj[16], const float pos[3]) override {
@@ -407,6 +408,8 @@ public:
     void SetGameRoot(const char* root) override {
         if (root) m_gameRoot = root;
     }
+
+    void SetPlayerHealth(float health) override { m_playerHealth = health; }
 
 private:
     void CompileShaders() {
@@ -566,6 +569,8 @@ private:
     std::unordered_map<std::string, AnimatedModel> m_animatedModels;
     
     GameRenderSnapshotPOD m_weaponSnapshot;
+
+    float m_playerHealth = 100.0f;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

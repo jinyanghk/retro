@@ -8,6 +8,7 @@
 #include "MapData.h"
 #include "PlayerState.h"
 #include "EntityFactory.h"
+#include "IAudio.h"
 
 #include "WeaponTable.h"
 
@@ -108,6 +109,7 @@ public:
         std::cout << "[HL2Game] Initializing...\n";
 
         m_ctx->fs->Init("../hl2/");
+        m_ctx->audio->Init(m_ctx->fs->GetGameRoot());
         
         // 1. 创建 World
         m_world = CreateWorld();
@@ -147,7 +149,8 @@ public:
 
     void OnEvent(const PlatformEvent& e) override {
         if (e.type == PlatformEvent::KeyDown && e.key == 41) { // ESC 键
-            m_ctx->platform->SetRelativeMouse(false);
+            m_mouseCaptured = !m_mouseCaptured; // 切换锁定状态
+            m_ctx->platform->SetRelativeMouse(m_mouseCaptured);
         }
     }
 
@@ -190,6 +193,19 @@ public:
             p.isGrounded = false;
         }
 
+        // 👇 --- 4. 武器开火 ---
+        // 检测鼠标左键是否按下（SDL 左键通常是 1）
+        // 如果你在 platform 层没暴露鼠标按键，临时用键盘 F 键代替：m_ctx->platform->IsKeyDown(9)
+        bool primaryFire = m_mouseCaptured && m_ctx->platform->IsMouseButtonDown(1);
+        
+        static float fireCooldown = 0.0f;
+        if (fireCooldown > 0.0f) fireCooldown -= dt;
+
+        if (primaryFire && fireCooldown <= 0.0f) {
+            fireCooldown = 0.15f; // 限制射速
+            FireHitscan(p);
+        }
+
         // --- 4. 更新玩家物理 ---
         m_world->UpdatePlayer(dt);
         
@@ -201,6 +217,37 @@ public:
         float px, py, pz;
         if (m_ctx->physics->GetBodyPosition(m_playerBody, &px, &py, &pz)) {
             // 如果你用 Kinematic 也可以 SetBodyPosition 同步
+        }
+    }
+
+    // 👇 新增射线检测函数
+    void FireHitscan(PlayerState& p) {
+        glm::vec3 eyePos = p.GetEyePos();
+        glm::vec3 dir = p.GetForward();
+
+        // 👇 1. 播放枪声
+        // 因为我们现在固定是手枪，直接从表里拿路径
+        const auto& data = GetWeaponViewTable().at(0); 
+        float soundPos[3] = { eyePos.x, eyePos.y, eyePos.z };
+        m_ctx->audio->PlaySfxByPath(data.fireSound.c_str(), soundPos, 1.0f, false);
+
+        float o[3] = { eyePos.x, eyePos.y, eyePos.z };
+        float d[3] = { dir.x, dir.y, dir.z };
+        RaycastResult rr;
+        
+        // 从眼位发射射线，最远 4000 米，检测所有层（0x3）
+        if (m_ctx->physics->Raycast(o, d, 4000.0f, 0x3, m_playerBody, &rr) && rr.hit) {
+            printf("[Fire] Hit body at distance %.1f\n", rr.distance);
+            
+            if (rr.userData) {
+                // 你之前把 Entity* 存在了物理引擎的 userData 里
+                Entity* hitEntity = static_cast<Entity*>(rr.userData);
+                printf("[Fire] Hit Entity: %s!\n", hitEntity->GetClassname().c_str());
+                
+                // 造成 25 点伤害，并附加一个沿着射线方向的力（把木箱打飞）
+                glm::vec3 force = dir * 500.0f;
+                hitEntity->TakeDamage(*m_world, 25.0f, nullptr, force);
+            }
         }
     }
 
@@ -291,6 +338,8 @@ public:
         snap.weaponScale[2] = data.scale.z;
 
         m_ctx->renderer->SubmitGameSnapshot(&snap);      
+
+        m_ctx->renderer->SetPlayerHealth(m_world->GetPlayer().health);
        
     }
 
@@ -307,6 +356,7 @@ private:
     uint32_t m_playerBody = 0;
     bool m_mapSubmitted = false;
     MapData m_mapData;
+    bool m_mouseCaptured = true;
 };
 
 extern "C" __declspec(dllexport) IGame* CreateGame(EngineContext* ctx) { return new HL2Game(); }

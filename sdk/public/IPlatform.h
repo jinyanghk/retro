@@ -53,4 +53,6 @@ public:
 
     // SDL_Event*，给 ImGui 后端用
     virtual void* GetNativeEvent() = 0;
+
+    virtual bool IsMouseButtonDown(uint32_t button) const = 0;
 };
