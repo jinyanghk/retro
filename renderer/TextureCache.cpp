@@ -12,6 +12,7 @@
 #include <glm/glm.hpp>
 
 std::unordered_map<std::string, unsigned int> TextureCache::s_cache;
+std::string g_gameRoot = "../hl2/"; // 默认值
 
 // 👇 内置的路径解析器（替代旧的 FileSystem::ResolveMaterial）
 static std::string ResolvePath(const std::string& materialName) {
@@ -19,14 +20,13 @@ static std::string ResolvePath(const std::string& materialName) {
     std::transform(lowerMat.begin(), lowerMat.end(), lowerMat.begin(), ::tolower);
     std::replace(lowerMat.begin(), lowerMat.end(), '\\', '/');
 
-    std::string baseDir = "../hl2/"; 
 
     if (lowerMat.find(".png") != std::string::npos || 
         lowerMat.find(".tga") != std::string::npos || 
         lowerMat.find(".dds") != std::string::npos) {
-        return baseDir + "materials/" + lowerMat;
+        return g_gameRoot + "materials/" + lowerMat;
     }
-    return baseDir + "materials/" + lowerMat + ".png";
+    return g_gameRoot + "materials/" + lowerMat + ".png";
 }
 
 void TextureCache::Init() {
@@ -130,13 +130,25 @@ unsigned int TextureCache::GetCubemap(const std::vector<std::string>& facePaths)
     return texID;
 }
 
+void SetTextureCacheRoot(const char* root) {
+    if (root) g_gameRoot = root;
+}
+
 unsigned int TextureCache::GetTextureByPath(const std::string& fullPath) {
     auto it = s_cache.find(fullPath);
     if (it != s_cache.end()) return it->second;
 
+    // 👇 加上正确的根目录前缀
+    std::string realPath = "../hl2/" + fullPath; 
+
+    // 如果它已经自带了 ../hl2/，就不要重复加
+    if (fullPath.find("../hl2/") == 0) {
+        realPath = fullPath;
+    }
+
     int w = 0, h = 0, channels = 0;
     stbi_set_flip_vertically_on_load(true);  
-    unsigned char* pixels = stbi_load(fullPath.c_str(), &w, &h, &channels, 4);
+    unsigned char* pixels = stbi_load(realPath.c_str(), &w, &h, &channels, 4);
 
     GLuint tex = 0;
     if (pixels) {

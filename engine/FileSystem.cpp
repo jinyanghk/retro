@@ -45,6 +45,10 @@ public:
         return f.good();
     }
 
+    const char* GetGameRoot() const override {
+        return m_baseDir.c_str();
+    }
+
 private:
     std::string m_baseDir;
     std::string m_fileBuffer; // 保持指针有效的内部缓存

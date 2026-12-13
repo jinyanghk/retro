@@ -13,4 +13,6 @@ public:
     virtual const char* ReadFile(const char* relPath, uint32_t* outSize) = 0;
 
     virtual bool Exists(const char* relPath) = 0;
+
+    virtual const char* GetGameRoot() const = 0;
 };

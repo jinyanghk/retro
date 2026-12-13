@@ -1,9 +1,11 @@
 #include "IRenderer.h"
 #include "RetroAPI.h"
 #include "TextureCache.h"
+#include "ModelLoader.h"
 
 #include <iostream>
 #include <vector>
+#include <unordered_map>
 #include <GL/glew.h>
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -20,6 +22,14 @@
 #include "engine_shaders.h"
 
 static float main_scale = 1.0f;
+
+struct AnimatedModel {
+    std::vector<Mesh> meshes;
+    std::unordered_map<std::string, BoneInfo> boneMap;
+    int boneCounter = 0;
+    std::vector<Animation> anims;
+    const aiScene* scene = nullptr;
+};
 
 class RendererImpl : public IRenderer {
 public:
@@ -79,6 +89,32 @@ public:
 
         // 初始化实体渲染资源（Cube 和 Shader）
         InitEntityRenderResources();
+
+        auto compile_shader = [](GLenum type, const char* src) {
+            GLuint s = glCreateShader(type); 
+            glShaderSource(s, 1, &src, nullptr); 
+            glCompileShader(s); 
+            // 可以加个错误检查
+            GLint success;
+            glGetShaderiv(s, GL_COMPILE_STATUS, &success);
+            if (!success) {
+                char infoLog[512];
+                glGetShaderInfoLog(s, 512, nullptr, infoLog);
+                printf("[Shader] Compile error: %s\n", infoLog);
+            }
+            return s;
+        };        
+        auto link_program = [&](const char* vs_src, const char* fs_src) {
+            GLuint vs = compile_shader(GL_VERTEX_SHADER, vs_src);
+            GLuint fs = compile_shader(GL_FRAGMENT_SHADER, fs_src);
+            GLuint prog = glCreateProgram();
+            glAttachShader(prog, vs); glAttachShader(prog, fs); glLinkProgram(prog);
+            glDeleteShader(vs); glDeleteShader(fs);
+            return prog;
+        };
+
+        m_modelProgram = link_program(Shaders::entity_model_vert, Shaders::entity_model_frag);
+        m_weaponProgram = link_program(Shaders::entity_skinned_vert, Shaders::game_weapon_skinned_frag);
 
         std::cout << "[Renderer] Initialized OpenGL " << glGetString(GL_VERSION) << "\n";
         return true;
@@ -165,7 +201,8 @@ public:
     }
 
     void SubmitGameSnapshot(const GameRenderSnapshotPOD* snap) override {
-        // 暂时什么都不画
+        m_renderBoxes.assign(snap->boxes, snap->boxes + snap->boxCount);
+        m_weaponSnapshot = *snap; // 拷贝武器数据
     }
 
     void SubmitImGui(void* imDrawData) override {
@@ -197,27 +234,112 @@ public:
             glUseProgram(0);
         }
 
-        // 渲染实体方块
         if (!m_renderBoxes.empty()) {
-            glUseProgram(m_cubeShader);
-            GLint mvpLoc = glGetUniformLocation(m_cubeShader, "uMVP");
-            GLint colorLoc = glGetUniformLocation(m_cubeShader, "uColor");
+            // 使用静态模型着色器
+            glUseProgram(m_modelProgram);
+            glDisable(GL_CULL_FACE);
             
-            glBindVertexArray(m_cubeVAO);  // 👈 确保绑定了！
+            // 传基础光照参数（这是 entity_model.frag 需要的）
+            glm::vec3 sunDir   = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
+            glm::vec3 sunColor = glm::vec3(0.55f, 0.65f, 0.85f);
+            glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f);
+            glUniform3fv(glGetUniformLocation(m_modelProgram, "uSunDir"),   1, &sunDir[0]);
+            glUniform3fv(glGetUniformLocation(m_modelProgram, "uSunColor"), 1, &sunColor[0]);
+            glUniform3fv(glGetUniformLocation(m_modelProgram, "uAmbient"),  1, &ambient[0]);
+            glUniform3fv(glGetUniformLocation(m_modelProgram, "uCameraPos"),1, &m_camPos[0]);
+
             for (const auto& box : m_renderBoxes) {
-                glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(box.center[0], box.center[1], box.center[2]));
-                model = glm::scale(model, glm::vec3(box.halfExtents[0], box.halfExtents[1], box.halfExtents[2]) * 2.0f);
+                std::string modelName = box.modelName;
                 
-                glUniformMatrix4fv(mvpLoc, 1, GL_FALSE, glm::value_ptr(m_mvp * model));
-                glUniform3fv(colorLoc, 1, box.color);
+                // 👇 如果没有模型名，先跳过（或者画白盒）
+                if (modelName.empty()) {
+                    // 如果不想留白盒，直接 continue;
+                    continue;
+                }
+
+                // 懒加载模型
+                if (m_staticModels.find(modelName) == m_staticModels.end()) {
+                    std::cout << "[Renderer] Loading model: " << modelName << "\n";
+                    m_staticModels[modelName] = ModelLoader::LoadStaticModel("../hl2/" + modelName);
+                }
+
+                const auto& meshes = m_staticModels[modelName];
+                if (meshes.empty()) continue;
+
+                // 计算矩阵
+                glm::mat4 modelMat = glm::translate(glm::mat4(1.0f), glm::vec3(box.center[0], box.center[1], box.center[2]));
+                modelMat = glm::rotate(modelMat, glm::radians(box.yaw), glm::vec3(0, 1, 0));
                 
-                glDrawArrays(GL_TRIANGLES, 0, 36);
+                glm::mat4 mvp = m_mvp * modelMat;
+                glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
+                glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(modelMat));
+
+                // 画模型
+                for (const auto& mesh : meshes) {
+                    glActiveTexture(GL_TEXTURE0);
+                    glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : m_whiteTex);
+                    glUniform1i(glGetUniformLocation(m_modelProgram, "uTex"), 0);
+
+                    glActiveTexture(GL_TEXTURE1);
+                    glBindTexture(GL_TEXTURE_2D, mesh.normalMapID ? mesh.normalMapID : m_whiteTex);
+                    glUniform1i(glGetUniformLocation(m_modelProgram, "uNormalMap"), 1);
+
+                    glBindVertexArray(mesh.VAO);
+                    glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
+                }
             }
-            glBindVertexArray(0);  // 画完解绑
             glUseProgram(0);
+        }
+        
+        // ==========================================
+        // 3. 渲染第一人称武器
+        // ==========================================
+        if (m_weaponSnapshot.weaponModelPath[0] != '\0') {
+            std::string weaponPath = m_weaponSnapshot.weaponModelPath;
             
-            m_renderBoxes.clear();
-        }  
+            // 懒加载
+            if (m_animatedModels.find(weaponPath) == m_animatedModels.end()) {
+                AnimatedModel wModel;
+                LoadedModelData data = ModelLoader::LoadModel(m_gameRoot + weaponPath, wModel.boneMap, wModel.boneCounter, wModel.anims);
+                wModel.meshes = data.meshes;
+                wModel.scene = data.scene;
+                m_animatedModels[weaponPath] = wModel;
+            } // 👈 确保这个右大括号在这里！
+
+            // 👇 这里必须能拿到 weapon
+            const auto& weapon = m_animatedModels[weaponPath];
+            if (!weapon.meshes.empty()) {
+                glUseProgram(m_weaponProgram);
+                glDisable(GL_CULL_FACE);
+
+                std::vector<glm::mat4> gunBones(100, glm::mat4(1.0f));
+                glUniformMatrix4fv(glGetUniformLocation(m_weaponProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(gunBones[0]));
+
+                glm::mat4 gunProj = glm::perspective(glm::radians(60.0f), (float)m_width / (float)m_height, 0.05f, 10.0f);
+                glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(m_weaponSnapshot.weaponOffset[0], m_weaponSnapshot.weaponOffset[1], m_weaponSnapshot.weaponOffset[2]));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[0]), glm::vec3(1, 0, 0));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[1]), glm::vec3(0, 1, 0));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[2]), glm::vec3(0, 0, 1));
+                gunBase = glm::scale(gunBase, glm::vec3(m_weaponSnapshot.weaponScale[0], m_weaponSnapshot.weaponScale[1], m_weaponSnapshot.weaponScale[2])); 
+
+                glm::mat4 gunMvp = gunProj * gunBase;
+                glUniformMatrix4fv(glGetUniformLocation(m_weaponProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(gunMvp));
+                glUniformMatrix4fv(glGetUniformLocation(m_weaponProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(gunBase));
+
+                glm::vec3 fakeLight = glm::normalize(glm::vec3(0.0f, -1.0f, -1.0f));
+                glUniform3fv(glGetUniformLocation(m_weaponProgram, "uFakeLightDir"), 1, glm::value_ptr(fakeLight));
+
+                for (const auto& mesh : weapon.meshes) {
+                    glActiveTexture(GL_TEXTURE0);
+                    glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : m_whiteTex);
+                    glUniform1i(glGetUniformLocation(m_weaponProgram, "uTex"), 0);
+
+                    glBindVertexArray(mesh.VAO);
+                    glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
+                }
+                glUseProgram(0);
+            }
+        }
 
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
@@ -240,6 +362,10 @@ public:
     void SubmitEntities(const GameRenderBoxPOD* boxes, uint32_t count) override {
         //printf("[Renderer] Received %u entity boxes\n", count); // 👈 加上这句
         m_renderBoxes.assign(boxes, boxes + count);
+    }
+
+    void SetGameRoot(const char* root) override {
+        if (root) m_gameRoot = root;
     }
 
 private:
@@ -388,9 +514,17 @@ private:
     glm::vec3 m_camPos;
 
     GLuint m_whiteTex = 0;
+    std::string m_gameRoot = "../hl2/"; // 默认值
 
     std::vector<GameRenderBoxPOD> m_renderBoxes;
     GLuint m_cubeVAO = 0, m_cubeVBO = 0, m_cubeShader = 0;
+
+    GLuint m_modelProgram = 0;
+    GLuint m_weaponProgram = 0;
+    std::unordered_map<std::string, std::vector<Mesh>> m_staticModels; 
+    std::unordered_map<std::string, AnimatedModel> m_animatedModels;
+    
+    GameRenderSnapshotPOD m_weaponSnapshot;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

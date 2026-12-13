@@ -385,26 +385,14 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
     out.clear();
     for (const auto& ent : m_entities) {
         if (ent->IsPendingKill()) continue;
-
         EntityRenderData data{};
         glm::vec3 pos = ent->GetPosition();
-        
-        data.center[0] = pos.x;
-        data.center[1] = pos.y + 16.0f; // 保守偏移
-        data.center[2] = pos.z;
-        
-        // 默认大小
-        data.halfExtents[0] = 16.0f;
-        data.halfExtents[1] = 16.0f;
-        data.halfExtents[2] = 16.0f;
-
-        // 👇 只传数字 ID，不包含任何 HL2 业务判断！
-        // 具体的映射由 hl2game 去填，或者直接在 hl2game 的 Render 里判断
-        data.classId = 0; 
-
+        data.center[0] = pos.x; data.center[1] = pos.y + 16.0f; data.center[2] = pos.z;
+        data.halfExtents[0] = 16; data.halfExtents[1] = 16; data.halfExtents[2] = 16;
+        data.classId = 0;
+        strncpy(data.modelName, ent->GetRenderModel().c_str(), 255); // 👈 拿真实的模型名
         out.push_back(data);
     }
-    //printf("[World] GetRenderEntities returning %zu entities\n", out.size()); // 👈 加上这句
 }
 
 World* CreateWorld() { return new World(); }
