@@ -4,8 +4,13 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#ifdef __APPLE__
+#include <OpenAL/al.h>
+#include <OpenAL/alc.h>
+#else
 #include <AL/al.h>
 #include <AL/alc.h>
+#endif
 
 #define DR_WAV_IMPLEMENTATION
 #include "dr_wav.h"
