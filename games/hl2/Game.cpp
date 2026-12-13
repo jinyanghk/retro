@@ -9,6 +9,8 @@
 #include "PlayerState.h"
 #include "EntityFactory.h"
 
+#include "WeaponTable.h"
+
 #include "aiscripted_schedule.h"
 #include "func_door.h"
 #include "func_physbox.h"
@@ -267,14 +269,26 @@ public:
         }        
 
         GameRenderSnapshotPOD snap{};
-        snap.boxes = nullptr; // 👈 设置为 nullptr，不要传了
+        snap.boxes = nullptr; 
         snap.boxCount = 0;
         
-        // 临时写死手枪路径和参数
-        strncpy(snap.weaponModelPath, "models/weapons/v_pistol_dx7.gltf", 255);
-        snap.weaponOffset[0] = 0.0f; snap.weaponOffset[1] = 0.0f; snap.weaponOffset[2] = 0.1f;
-        snap.weaponRotation[1] = -180.0f;
-        snap.weaponScale[0] = 0.02f; snap.weaponScale[1] = 0.02f; snap.weaponScale[2] = 0.02f;
+        // 临时写死为手枪 (ID=0)
+        int currentWeapon = 0;
+        const auto& data = GetWeaponViewTable().at(currentWeapon);
+
+        strncpy(snap.weaponModelPath, data.modelPath.c_str(), 255);
+        
+        snap.weaponOffset[0] = data.offset.x;
+        snap.weaponOffset[1] = data.offset.y;
+        snap.weaponOffset[2] = data.offset.z;
+        
+        snap.weaponRotation[0] = data.rotation.x;
+        snap.weaponRotation[1] = data.rotation.y;
+        snap.weaponRotation[2] = data.rotation.z;
+        
+        snap.weaponScale[0] = data.scale.x;
+        snap.weaponScale[1] = data.scale.y;
+        snap.weaponScale[2] = data.scale.z;
 
         m_ctx->renderer->SubmitGameSnapshot(&snap);      
        

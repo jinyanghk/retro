@@ -324,35 +324,39 @@ public:
 
 
         // ==========================================
-        // 3. 渲染第一人称武器
+        // 3. 渲染第一人称武器 (暴力复古版)
         // ==========================================
         if (m_weaponSnapshot.weaponModelPath[0] != '\0') {
             std::string weaponPath = m_weaponSnapshot.weaponModelPath;
             
-            // 懒加载
+            // 懒加载（这次不要强制重载，恢复正常的缓存机制）
             if (m_animatedModels.find(weaponPath) == m_animatedModels.end()) {
                 AnimatedModel wModel;
                 LoadedModelData data = ModelLoader::LoadModel(m_gameRoot + weaponPath, wModel.boneMap, wModel.boneCounter, wModel.anims);
                 wModel.meshes = data.meshes;
                 wModel.scene = data.scene;
                 m_animatedModels[weaponPath] = wModel;
-            } // 👈 确保这个右大括号在这里！
+            }
 
-            // 👇 这里必须能拿到 weapon
             const auto& weapon = m_animatedModels[weaponPath];
+            
             if (!weapon.meshes.empty()) {
-                glUseProgram(m_weaponProgram);
+                // 👇 1. 强行重置所有状态
+                glUseProgram(0);
+                glBindVertexArray(0);
                 glDisable(GL_CULL_FACE);
+                glDisable(GL_DEPTH_TEST); // 关键：关深度测试！
+                glClear(GL_DEPTH_BUFFER_BIT); 
+
+                glUseProgram(m_weaponProgram);
 
                 std::vector<glm::mat4> gunBones(100, glm::mat4(1.0f));
                 glUniformMatrix4fv(glGetUniformLocation(m_weaponProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(gunBones[0]));
 
-                glm::mat4 gunProj = glm::perspective(glm::radians(60.0f), (float)m_width / (float)m_height, 0.05f, 10.0f);
-                glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(m_weaponSnapshot.weaponOffset[0], m_weaponSnapshot.weaponOffset[1], m_weaponSnapshot.weaponOffset[2]));
-                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[0]), glm::vec3(1, 0, 0));
-                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[1]), glm::vec3(0, 1, 0));
-                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[2]), glm::vec3(0, 0, 1));
-                gunBase = glm::scale(gunBase, glm::vec3(m_weaponSnapshot.weaponScale[0], m_weaponSnapshot.weaponScale[1], m_weaponSnapshot.weaponScale[2])); 
+                // 👇 2. 强行用 0.01f 近平面和 -0.5f 位置
+                glm::mat4 gunProj = glm::perspective(glm::radians(60.0f), (float)m_width / (float)m_height, 0.01f, 100.0f);
+                glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, -0.5f)); 
+                gunBase = glm::scale(gunBase, glm::vec3(0.02f)); 
 
                 glm::mat4 gunMvp = gunProj * gunBase;
                 glUniformMatrix4fv(glGetUniformLocation(m_weaponProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(gunMvp));
@@ -369,6 +373,9 @@ public:
                     glBindVertexArray(mesh.VAO);
                     glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
                 }
+                
+                // 👇 3. 画完后恢复深度测试，防止影响 ImGui
+                glEnable(GL_DEPTH_TEST);
                 glUseProgram(0);
             }
         }
