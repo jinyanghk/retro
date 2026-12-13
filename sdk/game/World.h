@@ -36,6 +36,14 @@ struct WorldRaycastHit {
     Entity*   entity   = nullptr;
 };
 
+// 通用的实体快照数据（绝对不包含任何具体的游戏业务）
+struct EntityRenderData {
+    float center[3];
+    float halfExtents[3];
+    uint32_t classId;   // 0=通用道具, 1=NPC, 2=玩家, 等等（只传数字 ID）
+    float yaw;
+};
+
 class World {
 public:
     RETRO_API World() = default;
@@ -51,6 +59,7 @@ public:
     RETRO_API Entity* GetEntityFromBody(uint32_t bodyId) const;
     RETRO_API void RadiusDamage(const glm::vec3& center, float radius, float maxDamage,
                       float maxForce, Entity* attacker = nullptr);
+    RETRO_API void GetRenderEntities(std::vector<EntityRenderData>& out) const;
 
     // Entity management
     template <typename T, typename... Args>

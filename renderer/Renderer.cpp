@@ -3,6 +3,7 @@
 #include "TextureCache.h"
 
 #include <iostream>
+#include <vector>
 #include <GL/glew.h>
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -48,6 +49,7 @@ public:
 
         // 编译 Shader
         CompileShaders();
+        CompileEntityShader();
 
         TextureCache::Init();
 
@@ -74,6 +76,9 @@ public:
         style.FontScaleDpi = main_scale;  
         ImGui_ImplSDL2_InitForOpenGL(window, m_glContext);
         ImGui_ImplOpenGL3_Init("#version 330");
+
+        // 初始化实体渲染资源（Cube 和 Shader）
+        InitEntityRenderResources();
 
         std::cout << "[Renderer] Initialized OpenGL " << glGetString(GL_VERSION) << "\n";
         return true;
@@ -192,6 +197,28 @@ public:
             glUseProgram(0);
         }
 
+        // 渲染实体方块
+        if (!m_renderBoxes.empty()) {
+            glUseProgram(m_cubeShader);
+            GLint mvpLoc = glGetUniformLocation(m_cubeShader, "uMVP");
+            GLint colorLoc = glGetUniformLocation(m_cubeShader, "uColor");
+            
+            glBindVertexArray(m_cubeVAO);  // 👈 确保绑定了！
+            for (const auto& box : m_renderBoxes) {
+                glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(box.center[0], box.center[1], box.center[2]));
+                model = glm::scale(model, glm::vec3(box.halfExtents[0], box.halfExtents[1], box.halfExtents[2]) * 2.0f);
+                
+                glUniformMatrix4fv(mvpLoc, 1, GL_FALSE, glm::value_ptr(m_mvp * model));
+                glUniform3fv(colorLoc, 1, box.color);
+                
+                glDrawArrays(GL_TRIANGLES, 0, 36);
+            }
+            glBindVertexArray(0);  // 画完解绑
+            glUseProgram(0);
+            
+            m_renderBoxes.clear();
+        }  
+
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
@@ -208,6 +235,11 @@ public:
         memcpy(glm::value_ptr(m_proj), proj, sizeof(float) * 16);
         m_mvp = m_proj * m_view; // 👈 算好 MVP
         m_camPos = glm::vec3(pos[0], pos[1], pos[2]);
+    }
+
+    void SubmitEntities(const GameRenderBoxPOD* boxes, uint32_t count) override {
+        //printf("[Renderer] Received %u entity boxes\n", count); // 👈 加上这句
+        m_renderBoxes.assign(boxes, boxes + count);
     }
 
 private:
@@ -252,6 +284,88 @@ private:
         glDeleteShader(fs);
     }
 
+    // 专门编译实体的着色器
+    void CompileEntityShader() {
+        GLuint vs = glCreateShader(GL_VERTEX_SHADER);
+        glShaderSource(vs, 1, &Shaders::entity_solid_vert, NULL);
+        glCompileShader(vs);
+
+        GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(fs, 1, &Shaders::entity_solid_frag, NULL);
+        glCompileShader(fs);
+
+        m_cubeShader = glCreateProgram();
+        glAttachShader(m_cubeShader, vs);
+        glAttachShader(m_cubeShader, fs);
+        glLinkProgram(m_cubeShader);
+
+        GLint success;
+        glGetProgramiv(m_cubeShader, GL_LINK_STATUS, &success);
+        if (!success) {
+            char infoLog[512];
+            glGetProgramInfoLog(m_cubeShader, 512, NULL, infoLog);
+            std::cerr << "[Renderer] Entity Shader Link Error:\n" << infoLog << "\n";
+        }
+
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+    }
+
+    void InitEntityRenderResources() {
+        // ==========================================
+        // 1. 生成用于渲染实体的 Cube VAO/VBO
+        // ==========================================
+        float cubeVerts[] = {
+            // 六个面，每个面两个三角形，共 36 个顶点
+            -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,
+             0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f, -0.5f,
+            -0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
+             0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f, -0.5f,  0.5f,
+            -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f, -0.5f,
+            -0.5f, -0.5f, -0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,
+             0.5f,  0.5f,  0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f, -0.5f,
+             0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,  0.5f,
+            -0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f,  0.5f,
+             0.5f, -0.5f,  0.5f, -0.5f, -0.5f,  0.5f, -0.5f, -0.5f, -0.5f,
+            -0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f,  0.5f,
+             0.5f,  0.5f,  0.5f, -0.5f,  0.5f,  0.5f, -0.5f,  0.5f, -0.5f
+        };
+        glGenVertexArrays(1, &m_cubeVAO);
+        glGenBuffers(1, &m_cubeVBO);
+        glBindVertexArray(m_cubeVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, m_cubeVBO);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(cubeVerts), cubeVerts, GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+
+        // ==========================================
+        // 2. 编译实体纯色 Shader
+        // ==========================================
+        GLuint vs = glCreateShader(GL_VERTEX_SHADER);
+        glShaderSource(vs, 1, &Shaders::entity_solid_vert, NULL);
+        glCompileShader(vs);
+
+        GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(fs, 1, &Shaders::entity_solid_frag, NULL);
+        glCompileShader(fs);
+
+        m_cubeShader = glCreateProgram();
+        glAttachShader(m_cubeShader, vs);
+        glAttachShader(m_cubeShader, fs);
+        glLinkProgram(m_cubeShader);
+
+        GLint success;
+        glGetProgramiv(m_cubeShader, GL_LINK_STATUS, &success);
+        if (!success) {
+            char infoLog[512];
+            glGetProgramInfoLog(m_cubeShader, 512, NULL, infoLog);
+            std::cerr << "[Renderer] Entity Shader Link Error:\n" << infoLog << "\n";
+        }
+
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+    }
+
     struct MaterialGroup {
         uint32_t indexOffset;
         uint32_t indexCount;
@@ -275,6 +389,8 @@ private:
 
     GLuint m_whiteTex = 0;
 
+    std::vector<GameRenderBoxPOD> m_renderBoxes;
+    GLuint m_cubeVAO = 0, m_cubeVBO = 0, m_cubeShader = 0;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

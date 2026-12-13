@@ -236,6 +236,36 @@ public:
             );
             m_mapSubmitted = true;
         }
+
+        std::vector<EntityRenderData> entities;
+        m_world->GetRenderEntities(entities);
+
+        // 把通用数据转换为渲染用的 POD
+        std::vector<GameRenderBoxPOD> boxes;
+        for (const auto& e : entities) {
+            GameRenderBoxPOD box{};
+            box.center[0] = e.center[0];
+            box.center[1] = e.center[1];
+            box.center[2] = e.center[2];
+            
+            // 映射大小
+            box.halfExtents[0] = e.halfExtents[0];
+            box.halfExtents[1] = e.halfExtents[1];
+            box.halfExtents[2] = e.halfExtents[2];
+
+            // 👇 真正决定颜色的地方
+            // 但因为我们目前没有把类名传过来，如果你需要按类名上色，
+            // 可以把 classId 在 World 里稍微具体一点（比如 1=物理道具，2=NPC）
+            
+            // 临时通用颜色（全白）
+            box.color[0] = 1.0f; box.color[1] = 1.0f; box.color[2] = 1.0f;
+            
+            boxes.push_back(box);
+        }
+
+        if (!boxes.empty()) {          
+            m_ctx->renderer->SubmitEntities(boxes.data(), (uint32_t)boxes.size());
+        }        
     }
 
     void Shutdown() override {

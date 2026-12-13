@@ -21,11 +21,12 @@ struct StaticModelDrawItem {
 struct GameRenderBoxPOD {
     float center[3]     = {};
     float halfExtents[3] = {};
-    float color[3]      = {1.0f, 1.0f, 1.0f};
+    float color[3]      = {1.0f, 1.0f, 1.0f}; // 用于方块渲染的颜色
     float yaw           = 0.0f;
+    
     int   entityType    = 0;   // 0=physbox 1=door 2=barrel 3=zombie
     int   animState     = 0;
-    char  modelName[256] = {};
+    char  modelName[256] = {}; // 预留：以后用来加载 3D 模型
 };
 
 struct GameRenderSnapshotPOD {
@@ -81,4 +82,6 @@ public:
     virtual void SpawnSpark(const float pos[3], int count) = 0;
     virtual void UpdateParticles(float dt) = 0;
     virtual void ProcessImGuiEvent(void* nativeEvent) = 0;
+
+    virtual void SubmitEntities(const GameRenderBoxPOD* boxes, uint32_t count) = 0;
 };
