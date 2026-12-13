@@ -20,3 +20,9 @@
 
 // 跨 DLL 的纯 C 导出函数用这个
 #define RETRO_EXTERN_C extern "C" RETRO_API
+
+#if defined(_WIN32)
+    #define RETRO_DLLIMPORT __declspec(dllimport)
+#else
+    #define RETRO_DLLIMPORT
+#endif

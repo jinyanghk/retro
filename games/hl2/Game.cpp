@@ -60,7 +60,7 @@
 #include <cstring>
 
 // 假设你在 libengine 里导出了 LoadMapBVH
-extern "C" __declspec(dllimport) bool LoadMapBVH(const char* filename, MapData& outData);
+extern "C" RETRO_DLLIMPORT bool LoadMapBVH(const char* filename, MapData& outData);
 
 void RegisterGameEntities(EntityFactory& factory) {
     factory.Register("aiscripted_schedule", []() { return std::make_unique<aiscripted_schedule>(); });
