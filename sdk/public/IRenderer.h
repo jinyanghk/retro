@@ -24,6 +24,7 @@ struct GameRenderBoxPOD {
     float color[3]      = {1.0f, 1.0f, 1.0f}; // 用于方块渲染的颜色
     float yaw           = 0.0f;
     
+    int   entityType     = 0;
     int   animState     = 0;
     char  modelName[256] = {}; // 预留：以后用来加载 3D 模型
 };

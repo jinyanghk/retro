@@ -54,7 +54,7 @@ void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
     if (id == 0) {
         printf("[Prop] ERROR: Failed to create physics body for %s!\n", m_modelName.c_str());
     } else {
-        printf("[Prop] Body %u created for %s\n", id, m_modelName.c_str());
+        //printf("[Prop] Body %u created for %s\n", id, m_modelName.c_str());
     }
     world.RegisterBody(id, this);
 
@@ -77,8 +77,8 @@ void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
         m_health      = 20.0f;
     }
 
-    printf("[Prop] Spawned: %s, Breakable:%d, Explosive:%d\n",
-           m_modelName.c_str(), m_isBreakable, m_isExplosive);
+    //printf("[Prop] Spawned: %s, Breakable:%d, Explosive:%d\n",
+    //       m_modelName.c_str(), m_isBreakable, m_isExplosive);
 }
 
 void prop_physics::Think(World& world, float dt) {

@@ -253,6 +253,10 @@ public:
             box.halfExtents[1] = e.halfExtents[1];
             box.halfExtents[2] = e.halfExtents[2];
             
+            // 👇 关键！补上这两行
+            box.entityType = e.entityType;
+            box.animState = e.animState; 
+
             strncpy(box.modelName, e.modelName, 255); // 👈 用真实的模型名
 
             boxes.push_back(box);
@@ -263,8 +267,8 @@ public:
         }        
 
         GameRenderSnapshotPOD snap{};
-        snap.boxes = boxes.data();
-        snap.boxCount = (int)boxes.size();
+        snap.boxes = nullptr; // 👈 设置为 nullptr，不要传了
+        snap.boxCount = 0;
         
         // 临时写死手枪路径和参数
         strncpy(snap.weaponModelPath, "models/weapons/v_pistol_dx7.gltf", 255);
@@ -272,7 +276,8 @@ public:
         snap.weaponRotation[1] = -180.0f;
         snap.weaponScale[0] = 0.02f; snap.weaponScale[1] = 0.02f; snap.weaponScale[2] = 0.02f;
 
-        m_ctx->renderer->SubmitGameSnapshot(&snap);        
+        m_ctx->renderer->SubmitGameSnapshot(&snap);      
+       
     }
 
     void Shutdown() override {

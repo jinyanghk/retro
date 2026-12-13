@@ -2,6 +2,7 @@
 #include "RetroAPI.h"
 #include "TextureCache.h"
 #include "ModelLoader.h"
+#include "AnimationHelper.h"
 
 #include <iostream>
 #include <vector>
@@ -113,7 +114,12 @@ public:
             return prog;
         };
 
-        m_modelProgram = link_program(Shaders::entity_model_vert, Shaders::entity_model_frag);
+        // 1. 用于静态模型（木箱）的极简 Shader
+        m_staticModelProgram = link_program(Shaders::entity_model_vert, Shaders::entity_model_frag);
+        
+        // 2. 用于骨骼动画（丧尸）的蒙皮 Shader
+        m_modelProgram = link_program(Shaders::entity_skinned_vert, Shaders::entity_model_frag);
+
         m_weaponProgram = link_program(Shaders::entity_skinned_vert, Shaders::game_weapon_skinned_frag);
 
         std::cout << "[Renderer] Initialized OpenGL " << glGetString(GL_VERSION) << "\n";
@@ -201,8 +207,8 @@ public:
     }
 
     void SubmitGameSnapshot(const GameRenderSnapshotPOD* snap) override {
-        m_renderBoxes.assign(snap->boxes, snap->boxes + snap->boxCount);
-        m_weaponSnapshot = *snap; // 拷贝武器数据
+        // 不要再执行 assign 了，只拷贝武器数据
+        m_weaponSnapshot = *snap; 
     }
 
     void SubmitImGui(void* imDrawData) override {
@@ -234,63 +240,89 @@ public:
             glUseProgram(0);
         }
 
-        if (!m_renderBoxes.empty()) {
-            // 使用静态模型着色器
+        // 1. 获取全局时间
+        float globalTime = (float)SDL_GetTicks() / 1000.0f;
+
+        for (const auto& box : m_renderBoxes) {
+            std::string modelName = box.modelName;
+            if (modelName.empty()) continue;
+
+            // 懒加载
+            if (m_animatedModels.find(modelName) == m_animatedModels.end()) {
+                AnimatedModel animModel;
+                LoadedModelData data = ModelLoader::LoadModel(m_gameRoot + modelName, animModel.boneMap, animModel.boneCounter, animModel.anims);
+                animModel.meshes = data.meshes;
+                animModel.scene = data.scene;
+                m_animatedModels[modelName] = animModel;
+            }
+
+            const auto& model = m_animatedModels[modelName];
+            if (model.meshes.empty()) continue;
+
+            // 1. 激活骨骼 Shader
             glUseProgram(m_modelProgram);
-            glDisable(GL_CULL_FACE);
+
+            // 2. 根据旧代码，计算真实的世界矩阵
+            // 注意：如果丧尸悬空或者沉入地下，可以微调这个 + 10.0f 的偏移量
+            glm::vec3 feetPos = glm::vec3(box.center[0], box.center[1] - box.halfExtents[1] + 10.0f, box.center[2]);
+            glm::mat4 modelMat = glm::mat4(1.0f);
+            modelMat = glm::translate(modelMat, feetPos);
+            modelMat = glm::rotate(modelMat, glm::radians(box.yaw), glm::vec3(0, 1, 0));
+            modelMat = glm::scale(modelMat, glm::vec3(1.0f)); 
+
+            glm::mat4 mvp = m_mvp * modelMat;
+            glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
+            glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(modelMat));
+
+            // 3. 计算骨骼动画矩阵
+            std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
             
-            // 传基础光照参数（这是 entity_model.frag 需要的）
+            if (model.scene && !model.anims.empty() && box.entityType == 3) {
+                std::string targetAnim = "Idle01"; 
+                if (box.animState == 1) targetAnim = "a_walk2";
+                if (box.animState == 2) targetAnim = "attackD";
+                
+                int animIdx = -1;
+                for (size_t a = 0; a < model.anims.size(); ++a) {
+                    if (model.anims[a].name.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
+                }
+
+                if (animIdx >= 0) {
+                    const auto& anim = model.anims[animIdx];
+                    float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                    
+                    // 👇 调用你旧代码里的动画计算
+                    AnimHelper::BuildSkinningMatrices(
+                        model.scene->mRootNode,
+                        anim, animTime,
+                        model.boneMap, 
+                        boneMatrices
+                    );
+                }
+            }
+            glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(boneMatrices[0]));
+
+            // 4. 传光照参数
             glm::vec3 sunDir   = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
             glm::vec3 sunColor = glm::vec3(0.55f, 0.65f, 0.85f);
-            glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f);
+            glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f); 
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uSunDir"),   1, &sunDir[0]);
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uSunColor"), 1, &sunColor[0]);
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uAmbient"),  1, &ambient[0]);
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uCameraPos"),1, &m_camPos[0]);
 
-            for (const auto& box : m_renderBoxes) {
-                std::string modelName = box.modelName;
-                
-                // 👇 如果没有模型名，先跳过（或者画白盒）
-                if (modelName.empty()) {
-                    // 如果不想留白盒，直接 continue;
-                    continue;
-                }
+            // 5. 画模型
+            for (const auto& mesh : model.meshes) {
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : m_whiteTex);
+                glUniform1i(glGetUniformLocation(m_modelProgram, "uTex"), 0);
 
-                // 懒加载模型
-                if (m_staticModels.find(modelName) == m_staticModels.end()) {
-                    std::cout << "[Renderer] Loading model: " << modelName << "\n";
-                    m_staticModels[modelName] = ModelLoader::LoadStaticModel("../hl2/" + modelName);
-                }
-
-                const auto& meshes = m_staticModels[modelName];
-                if (meshes.empty()) continue;
-
-                // 计算矩阵
-                glm::mat4 modelMat = glm::translate(glm::mat4(1.0f), glm::vec3(box.center[0], box.center[1], box.center[2]));
-                modelMat = glm::rotate(modelMat, glm::radians(box.yaw), glm::vec3(0, 1, 0));
-                
-                glm::mat4 mvp = m_mvp * modelMat;
-                glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
-                glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(modelMat));
-
-                // 画模型
-                for (const auto& mesh : meshes) {
-                    glActiveTexture(GL_TEXTURE0);
-                    glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : m_whiteTex);
-                    glUniform1i(glGetUniformLocation(m_modelProgram, "uTex"), 0);
-
-                    glActiveTexture(GL_TEXTURE1);
-                    glBindTexture(GL_TEXTURE_2D, mesh.normalMapID ? mesh.normalMapID : m_whiteTex);
-                    glUniform1i(glGetUniformLocation(m_modelProgram, "uNormalMap"), 1);
-
-                    glBindVertexArray(mesh.VAO);
-                    glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
-                }
+                glBindVertexArray(mesh.VAO);
+                glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
             }
-            glUseProgram(0);
         }
-        
+
+
         // ==========================================
         // 3. 渲染第一人称武器
         // ==========================================
@@ -360,8 +392,9 @@ public:
     }
 
     void SubmitEntities(const GameRenderBoxPOD* boxes, uint32_t count) override {
-        //printf("[Renderer] Received %u entity boxes\n", count); // 👈 加上这句
         m_renderBoxes.assign(boxes, boxes + count);
+        //printf("[Renderer] Received %u boxes. Box[0] Pos: %.1f, %.1f, %.1f\n", 
+        //       count, m_renderBoxes[0].center[0], m_renderBoxes[0].center[1], m_renderBoxes[0].center[2]);
     }
 
     void SetGameRoot(const char* root) override {
@@ -519,6 +552,7 @@ private:
     std::vector<GameRenderBoxPOD> m_renderBoxes;
     GLuint m_cubeVAO = 0, m_cubeVBO = 0, m_cubeShader = 0;
 
+    GLuint m_staticModelProgram = 0;
     GLuint m_modelProgram = 0;
     GLuint m_weaponProgram = 0;
     std::unordered_map<std::string, std::vector<Mesh>> m_staticModels; 

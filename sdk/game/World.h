@@ -42,6 +42,8 @@ struct EntityRenderData {
     float halfExtents[3];
     uint32_t classId;   // 0=通用道具, 1=NPC, 2=玩家, 等等（只传数字 ID）
     float yaw;
+    int entityType;
+    int animState;     // 👈 确保有
     char modelName[256]; // 👈 加上这个
 };
 
