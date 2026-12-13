@@ -9,6 +9,7 @@
 #include "PlayerState.h"
 #include "EntityFactory.h"
 #include "IAudio.h"
+#include "RetroAPI.h"
 
 #include "WeaponTable.h"
 
@@ -359,5 +360,5 @@ private:
     bool m_mouseCaptured = true;
 };
 
-extern "C" __declspec(dllexport) IGame* CreateGame(EngineContext* ctx) { return new HL2Game(); }
-extern "C" __declspec(dllexport) void DestroyGame(IGame* game) { delete game; }
+RETRO_EXTERN_C IGame* CreateGame(EngineContext* ctx) { return new HL2Game(); }
+RETRO_EXTERN_C void DestroyGame(IGame* game) { delete game; }

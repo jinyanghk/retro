@@ -326,8 +326,9 @@ public:
 
 
         // ==========================================
-        // 3. 渲染第一人称武器 (暴力复古版)
+        // 3. 渲染第一人称武器
         // ==========================================
+        
         if (m_weaponSnapshot.weaponModelPath[0] != '\0') {
             std::string weaponPath = m_weaponSnapshot.weaponModelPath;
             
@@ -343,23 +344,56 @@ public:
             const auto& weapon = m_animatedModels[weaponPath];
             
             if (!weapon.meshes.empty()) {
-                // 👇 1. 强行重置所有状态
-                glUseProgram(0);
-                glBindVertexArray(0);
-                glDisable(GL_CULL_FACE);
-                glDisable(GL_DEPTH_TEST); // 关键：关深度测试！
-                glClear(GL_DEPTH_BUFFER_BIT); 
-
                 glUseProgram(m_weaponProgram);
 
+                // 关剔除
+                glDisable(GL_CULL_FACE);
+
                 std::vector<glm::mat4> gunBones(100, glm::mat4(1.0f));
+                
+                // 👇 核心：找到对应的动画并计算
+                if (weapon.scene && !weapon.anims.empty()) {
+                    std::string targetAnim = "idle"; 
+                    if (m_weaponSnapshot.weaponAnimState == 1) targetAnim = "fire";
+                    if (m_weaponSnapshot.weaponAnimState == 2) targetAnim = "reload";
+
+                    int animIdx = -1;
+                    for (size_t a = 0; a < weapon.anims.size(); ++a) {
+                        std::string lowerName = weapon.anims[a].name;
+                        std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), ::tolower);
+                        if (lowerName.find(targetAnim) != std::string::npos) { 
+                            animIdx = (int)a; 
+                            break; 
+                        }
+                    }
+
+                    if (animIdx >= 0) {
+                        const auto& anim = weapon.anims[animIdx];
+                        float globalTime = (float)SDL_GetTicks() / 1000.0f;
+                        float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                        
+                        AnimHelper::BuildSkinningMatrices(
+                            weapon.scene->mRootNode, 
+                            anim, animTime, 
+                            weapon.boneMap, 
+                            gunBones
+                        );
+                    }
+                }
+
                 glUniformMatrix4fv(glGetUniformLocation(m_weaponProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(gunBones[0]));
 
-                // 👇 2. 强行用 0.01f 近平面和 -0.5f 位置
+                // 1. 投影矩阵 (近裁剪面设为 0.01f 保证极近的枪也能显示)
                 glm::mat4 gunProj = glm::perspective(glm::radians(60.0f), (float)m_width / (float)m_height, 0.01f, 100.0f);
-                glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, -0.5f)); 
-                gunBase = glm::scale(gunBase, glm::vec3(0.02f)); 
 
+                // 2. 模型矩阵 (完全读取快照数据)
+                glm::mat4 gunBase = glm::translate(glm::mat4(1.0f), glm::vec3(m_weaponSnapshot.weaponOffset[0], m_weaponSnapshot.weaponOffset[1], m_weaponSnapshot.weaponOffset[2]));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[0]), glm::vec3(1, 0, 0));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[1]), glm::vec3(0, 1, 0));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[2]), glm::vec3(0, 0, 1));
+                gunBase = glm::scale(gunBase, glm::vec3(m_weaponSnapshot.weaponScale[0], m_weaponSnapshot.weaponScale[1], m_weaponSnapshot.weaponScale[2])); 
+
+                // 3. 传入 Shader
                 glm::mat4 gunMvp = gunProj * gunBase;
                 glUniformMatrix4fv(glGetUniformLocation(m_weaponProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(gunMvp));
                 glUniformMatrix4fv(glGetUniformLocation(m_weaponProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(gunBase));
@@ -376,8 +410,6 @@ public:
                     glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
                 }
                 
-                // 👇 3. 画完后恢复深度测试，防止影响 ImGui
-                glEnable(GL_DEPTH_TEST);
                 glUseProgram(0);
             }
         }
