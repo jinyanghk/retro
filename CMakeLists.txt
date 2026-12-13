@@ -195,17 +195,25 @@ else()
 endif()
 set_target_properties(retro_renderer PROPERTIES OUTPUT_NAME "librenderer" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 
-# 3. libgeometry.dll (独立保留)
-#add_library(retro_geometry SHARED geometry/BVH.cpp)
-#target_compile_definitions(retro_geometry PRIVATE RETRO_EXPORT_DLL)
-#target_link_libraries(retro_geometry PRIVATE retro_sdk_public)
-#if(MSVC AND NOT USE_VCPKG)
-#    target_include_directories(retro_geometry PRIVATE ${GLM_INCLUDE_DIR})
-#    target_link_libraries(retro_geometry PRIVATE ${GLM_INCLUDE_DIR})
-#else()
-#    target_link_libraries(retro_geometry PRIVATE glm::glm)
-#endif()
-#set_target_properties(retro_geometry PROPERTIES OUTPUT_NAME "libgeometry" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+# ---------- retro_compiler ----------
+add_executable(retro_compiler
+    compiler/main.cpp 
+    compiler/JsonParser.cpp 
+    compiler/BrushBuilder.cpp
+    compiler/LumpPacker.cpp 
+    compiler/LightBaker.cpp 
+    compiler/NavGridBuilder.cpp
+    compiler/NodeGraphBuilder.cpp
+)
+target_include_directories(retro_compiler PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(retro_compiler PRIVATE retro_sdk_game)
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(retro_compiler PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    #target_link_libraries(retro_compiler PRIVATE core geometry assets)
+else()
+    target_link_libraries(retro_compiler PRIVATE nlohmann_json::nlohmann_json)
+endif()
+set_target_properties(retro_compiler PROPERTIES OUTPUT_NAME "bvh" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
 
 # 4. libphysics.dll (实现 IPhysics)
 add_library(retro_physics SHARED physics/Physics.cpp)
