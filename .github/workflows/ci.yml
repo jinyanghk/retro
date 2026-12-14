@@ -34,6 +34,14 @@ jobs:
           repository: jrouwe/JoltPhysics
           path: JoltPhysics
 
+      - name: Restore Steamworks SDK
+        if: env.HAS_STEAM_SDK == 'true'
+        env:
+          HAS_STEAM_SDK: ${{ secrets.STEAMWORKS_SDK_BASE64 != '' }}
+          SDK_B64: ${{ secrets.STEAMWORKS_SDK_BASE64 }}
+        run: |
+          python3 -c 'import os, base64, zipfile, io; zipfile.ZipFile(io.BytesIO(base64.b64decode(os.environ["SDK_B64"]))).extractall(".")'
+
       - name: Install Ubuntu dependencies
         run: |
           sudo apt-get update
@@ -101,6 +109,15 @@ jobs:
         with:
           repository: jrouwe/JoltPhysics
           path: JoltPhysics
+
+      - name: Restore Steamworks SDK
+        if: env.HAS_STEAM_SDK == 'true'
+        env:
+          HAS_STEAM_SDK: ${{ secrets.STEAMWORKS_SDK_BASE64 != '' }}
+          SDK_B64: ${{ secrets.STEAMWORKS_SDK_BASE64 }}
+        shell: pwsh
+        run: |
+          python -c 'import os, base64, zipfile, io; zipfile.ZipFile(io.BytesIO(base64.b64decode(os.environ["SDK_B64"]))).extractall(".")'
 
       - name: Cache JoltPhysics & vcpkg (Windows)
         id: cache-win-deps
@@ -186,6 +203,14 @@ jobs:
         with:
           repository: nothings/stb
           path: stb
+
+      - name: Restore Steamworks SDK
+        if: env.HAS_STEAM_SDK == 'true'
+        env:
+          HAS_STEAM_SDK: ${{ secrets.STEAMWORKS_SDK_BASE64 != '' }}
+          SDK_B64: ${{ secrets.STEAMWORKS_SDK_BASE64 }}
+        run: |
+          python3 -c 'import os, base64, zipfile, io; zipfile.ZipFile(io.BytesIO(base64.b64decode(os.environ["SDK_B64"]))).extractall(".")'
 
       - name: Install macOS dependencies
         run: brew install sdl2 openal-soft glew glm nlohmann-json assimp

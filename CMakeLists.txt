@@ -49,6 +49,20 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(OpenGL REQUIRED)
 
 # ==========================================
+# Steamworks SDK
+# ==========================================
+set(STEAMWORKS_SDK_DIR "${CMAKE_SOURCE_DIR}/../sdk" CACHE PATH "Path to Steamworks SDK")
+if(EXISTS "${STEAMWORKS_SDK_DIR}/redistributable_bin")
+    if(WIN32)
+        set(STEAM_BIN "${STEAMWORKS_SDK_DIR}/redistributable_bin/win64/steam_api64.dll")
+    elseif(APPLE)
+        set(STEAM_BIN "${STEAMWORKS_SDK_DIR}/redistributable_bin/osx/libsteam_api.dylib")
+    elseif(UNIX)
+        set(STEAM_BIN "${STEAMWORKS_SDK_DIR}/redistributable_bin/linux64/libsteam_api.so")
+    endif()
+endif()
+
+# ==========================================
 # Dependency Lookup & Paths
 # ==========================================
 if(MSVC)
@@ -285,7 +299,7 @@ set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "")
 set_retro_output_dirs(retro_base "${RETRO_BIN_DIR}")
 
 # 6. launcher
-add_executable(launcher launcher/main.cpp)
+add_executable(launcher launcher/main.cpp launcher/steam_bridge.cpp)
 target_include_directories(launcher PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine retro_base)
 if(MSVC AND NOT USE_VCPKG)
@@ -296,7 +310,14 @@ else()
 endif()
 set_target_properties(launcher PROPERTIES WIN32_EXECUTABLE FALSE)
 set_retro_output_dirs(launcher "${RETRO_BIN_DIR}")
-
+if(EXISTS "${STEAM_BIN}")
+    add_custom_command(TARGET launcher POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${STEAM_BIN}"
+            "${RETRO_BIN_DIR}"
+        COMMENT "Copying Steamworks redistributable library to ${RETRO_BIN_DIR}"
+    )
+endif()
 
 # 7. compiler
 add_executable(retro_compiler
