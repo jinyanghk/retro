@@ -149,9 +149,15 @@ public:
     }
 
     void OnEvent(const PlatformEvent& e) override {
-        if (e.type == PlatformEvent::KeyDown && e.key == 41) { // ESC 键
-            m_mouseCaptured = !m_mouseCaptured; // 切换锁定状态
-            m_ctx->platform->SetRelativeMouse(m_mouseCaptured);
+        if (e.type == PlatformEvent::KeyDown) {
+            if (e.key == 41) { // ESC
+                m_mouseCaptured = !m_mouseCaptured;
+                m_ctx->platform->SetRelativeMouse(m_mouseCaptured);
+            }
+            // 数字键 1, 2, 3 对应的 SDL Scancode 是 30, 31, 32
+            else if (e.key == 30) { m_currentWeapon = 0; m_weaponSwitchCooldown = 0.3f; }// 1 -> 手枪
+            else if (e.key == 31) { m_currentWeapon = 1; m_weaponSwitchCooldown = 0.3f; }// 2 -> 弩
+            else if (e.key == 32) { m_currentWeapon = 2; m_weaponSwitchCooldown = 0.3f; }// 3 -> 重力枪
         }
     }
 
@@ -202,8 +208,10 @@ public:
         static float fireCooldown = 0.0f;
         if (fireCooldown > 0.0f) fireCooldown -= dt;
 
+        if (m_weaponSwitchCooldown > 0.0f) m_weaponSwitchCooldown -= dt;
+
         // 在 Update 里开火的时候
-        if (primaryFire && fireCooldown <= 0.0f) {
+        if (primaryFire && fireCooldown <= 0.0f &&  m_weaponSwitchCooldown <= 0.0f) {
             fireCooldown = 0.15f;
             FireHitscan(p);
             
@@ -241,7 +249,7 @@ public:
 
         // 👇 1. 播放枪声
         // 因为我们现在固定是手枪，直接从表里拿路径
-        const auto& data = GetWeaponViewTable().at(0); 
+        const auto& data = GetWeaponViewTable().at(m_currentWeapon); 
         float soundPos[3] = { eyePos.x, eyePos.y, eyePos.z };
         m_ctx->audio->PlaySfxByPath(data.fireSound.c_str(), soundPos, 1.0f, false);
 
@@ -333,9 +341,7 @@ public:
         snap.boxes = nullptr; 
         snap.boxCount = 0;
         
-        // 临时写死为手枪 (ID=0)
-        int currentWeapon = 0;
-        const auto& data = GetWeaponViewTable().at(currentWeapon);
+        const auto& data = GetWeaponViewTable().at(m_currentWeapon);
 
         strncpy(snap.weaponModelPath, data.modelPath.c_str(), 255);
         
@@ -375,6 +381,8 @@ private:
     bool m_mouseCaptured = true;
     int m_weaponAnimState = 0;
     float m_weaponAnimTimer = 0.0f;    
+    int m_currentWeapon = 0; // 0=手枪, 1=弩, 2=重力枪
+    float m_weaponSwitchCooldown = 0.0f;
 };
 
 RETRO_EXTERN_C IGame* CreateGame(EngineContext* ctx) { return new HL2Game(); }
