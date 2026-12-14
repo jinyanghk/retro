@@ -4,7 +4,9 @@
 #include <vector>
 #include <unordered_map>
 
-class TextureCache {
+#include "RetroAPI.h"
+
+class RETRO_API TextureCache {
 public:
     static void Init();
     static void Shutdown();
