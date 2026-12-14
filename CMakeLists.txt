@@ -298,7 +298,7 @@ set_target_properties(launcher PROPERTIES WIN32_EXECUTABLE FALSE)
 set_retro_output_dirs(launcher "${RETRO_BIN_DIR}")
 
 
-# 7. compiler (bvh)
+# 7. compiler
 add_executable(retro_compiler
     compiler/main.cpp 
     compiler/JsonParser.cpp 
@@ -308,7 +308,7 @@ add_executable(retro_compiler
     compiler/NavGridBuilder.cpp
     compiler/NodeGraphBuilder.cpp
 )
-target_include_directories(retro_compiler PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR})
+target_include_directories(retro_compiler PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(retro_compiler PRIVATE retro_sdk_game)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_compiler PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
@@ -318,7 +318,28 @@ endif()
 set_target_properties(retro_compiler PROPERTIES OUTPUT_NAME "bvh" PREFIX "")
 set_retro_output_dirs(retro_compiler "${RETRO_BIN_DIR}")
 
-# 8. editor (placeholder)
+# 8. editor
+add_executable(retro_editor
+    editor/Main.cpp editor/Globals.cpp editor/Brush.cpp
+    editor/Entity.cpp editor/UndoStack.cpp editor/Layout.cpp
+    editor/Property.cpp editor/Material.cpp editor/Log.cpp
+    editor/View2D.cpp editor/MapIO.cpp editor/Menu.cpp
+    editor/GL.cpp editor/Picking.cpp editor/Gizmo.cpp
+    editor/Viewport.cpp editor/Input.cpp editor/BVH.cpp
+    editor/Common.cpp editor/Scene.cpp editor/Graph.cpp
+    editor/FileSystem.cpp
+)
+add_dependencies(retro_editor editor_shaders_gen)
+target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game retro_engine retro_renderer)
+target_include_directories(retro_editor PRIVATE renderer ${CMAKE_CURRENT_BINARY_DIR})
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(retro_editor PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(retro_editor PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL)
+else()
+    target_link_libraries(retro_editor PRIVATE imgui imguizmo SDL2::SDL2main SDL2::SDL2 glm::glm GLEW::GLEW OpenGL::GL nlohmann_json::nlohmann_json)
+endif()
+set_target_properties(retro_editor PROPERTIES OUTPUT_NAME "editor" PREFIX "")
+set_retro_output_dirs(retro_editor "${RETRO_BIN_DIR}")
 
 # 9. libgame (for hl2)
 add_library(hl2game SHARED
