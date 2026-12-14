@@ -8,10 +8,12 @@
 #include "IGame.h"
 #include "IPlatform.h"
 #include "IRenderer.h"
-#include "IPhysics.h"     // 👈 加上
-#include "IAudio.h"       // 👈 加上
-#include "IFileSystem.h"  // 👈 加上
+#include "IPhysics.h"
+#include "IAudio.h"
+#include "IFileSystem.h"
 #include "EngineBoot.h"
+
+#include "steam_bridge.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -19,7 +21,7 @@
 #include <dlfcn.h>
 #endif
 
-// 定义 hl2game.dll 导出的函数指针
+// 定义 libgame 导出的函数指针
 typedef IGame* (*CreateGameFn)(EngineContext*);
 typedef void (*DestroyGameFn)(IGame*);
 
@@ -50,6 +52,8 @@ void UnloadLib(void* handle) {
 int main(int argc, char* argv[]) {
     std::cout << "=== Retro Engine Launcher ===\n";
 
+    SteamBridge_Init();
+
     // 1. 初始化引擎上下文
     EngineContext* ctx = CreateEngineContext();
 
@@ -71,7 +75,7 @@ int main(int argc, char* argv[]) {
     //    return 1;
     //}
 
-    // 3. 动态加载 hl2game.dll
+    // 3. 动态加载 libgame
     // 注意：这里路径根据你的实际 exe 运行目录调整。假设 exe 在 bin/，游戏在 hl2/bin/
     const char* gameDllPath = "../hl2/bin/libgame.dll"; 
     void* gameLib = LoadLib(gameDllPath);
@@ -131,6 +135,8 @@ int main(int argc, char* argv[]) {
     DestroyGame(game);
     UnloadLib(gameLib);
     DestroyEngineContext(ctx);
+
+    SteamBridge_Shutdown();
 
     std::cout << "=== Engine Shutdown ===\n";
     return 0;
