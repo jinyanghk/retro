@@ -5,6 +5,30 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(USE_VCPKG "Use vcpkg packages on Windows" OFF)
+option(STEAM_BUILD "Enforce Steam client ownership check on startup" OFF)
+
+# Ensure executables find shared libraries in their own directory on Linux & macOS
+set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
+if(APPLE)
+    set(CMAKE_INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+    set(CMAKE_INSTALL_RPATH "$ORIGIN")
+endif()
+
+# Helper to place outputs in exact directories across both single-config (Ninja/Make) and multi-config (MSVC/Xcode)
+function(set_retro_output_dirs target out_dir)
+    set_target_properties(${target} PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${out_dir}"
+        RUNTIME_OUTPUT_DIRECTORY "${out_dir}"
+        ARCHIVE_OUTPUT_DIRECTORY "${out_dir}"
+        LIBRARY_OUTPUT_DIRECTORY_RELEASE "${out_dir}"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${out_dir}"
+        ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${out_dir}"
+        LIBRARY_OUTPUT_DIRECTORY_DEBUG "${out_dir}"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${out_dir}"
+        ARCHIVE_OUTPUT_DIRECTORY_DEBUG "${out_dir}"
+    )
+endfunction()
 
 if(MSVC)
     add_compile_definitions(NOMINMAX _CRT_SECURE_NO_WARNINGS)
@@ -26,7 +50,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(OpenGL REQUIRED)
 
 # ==========================================
-# Dependency Lookup & Paths (保持你原来的逻辑)
+# Dependency Lookup & Paths
 # ==========================================
 if(MSVC)
     set(JOLT_DIR "${CMAKE_SOURCE_DIR}/../JoltPhysics")
@@ -82,7 +106,7 @@ else()
 endif()
 
 # ==========================================
-# Git Version (保持原样)
+# Git Version
 # ==========================================
 if(GIT_FOUND)
     execute_process(COMMAND ${GIT_EXECUTABLE} log -1 --format=%h WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} OUTPUT_VARIABLE GIT_HASH OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -96,8 +120,9 @@ if(NOT GIT_BRANCH)
 endif()
 configure_file(common/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
 
-
-# ---------- engine shader embedding ----------
+# ==========================================
+# Engine & Editor Shader Embedding
+# ==========================================
 set(ENGINE_SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders/engine)
 set(ENGINE_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/engine_shaders.h)
 file(GLOB ENGINE_SHADER_FILES ${ENGINE_SHADER_DIR}/*.vert ${ENGINE_SHADER_DIR}/*.frag)
@@ -109,7 +134,6 @@ add_custom_command(
 )
 add_custom_target(engine_shaders_gen DEPENDS ${ENGINE_SHADER_GEN})
 
-# ---------- editor shader embedding ----------
 set(EDITOR_SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders/editor)
 set(EDITOR_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/editor_shaders.h)
 file(GLOB EDITOR_SHADER_FILES ${EDITOR_SHADER_DIR}/*.vert ${EDITOR_SHADER_DIR}/*.frag)
@@ -121,9 +145,8 @@ add_custom_command(
 )
 add_custom_target(editor_shaders_gen DEPENDS ${EDITOR_SHADER_GEN})
 
-
 # ==========================================
-# 第三方库 (imgui / imguizmo / stb 等)
+# Third-Party Libraries (imgui / imguizmo)
 # ==========================================
 set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/../imgui)
 add_library(imgui STATIC
@@ -150,7 +173,7 @@ target_include_directories(imguizmo PUBLIC ${IMGUIZMO_DIR} ${IMGUI_DIR})
 target_link_libraries(imguizmo PUBLIC imgui)
 
 # ==========================================
-# SDK 接口库 (INTERFACE，纯头文件)
+# SDK Interface Libraries
 # ==========================================
 add_library(retro_sdk_public INTERFACE)
 target_include_directories(retro_sdk_public INTERFACE sdk/public)
@@ -160,10 +183,13 @@ target_include_directories(retro_sdk_game INTERFACE sdk/game)
 target_link_libraries(retro_sdk_game INTERFACE retro_sdk_public)
 
 # ==========================================
-# 新架构 (目标)
+# Engine & Game Targets
 # ==========================================
+set(RETRO_BIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/bin")
+set(HL2_BIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/hl2/bin")
+file(MAKE_DIRECTORY "${RETRO_BIN_DIR}" "${HL2_BIN_DIR}")
 
-# 1. libplatform.dll
+# 1. libplatform
 add_library(retro_platform SHARED platform/Platform.cpp)
 target_compile_definitions(retro_platform PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_platform PRIVATE retro_sdk_public)
@@ -173,9 +199,10 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(retro_platform PRIVATE SDL2::SDL2)
 endif()
-set_target_properties(retro_platform PROPERTIES OUTPUT_NAME "libplatform" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+set_target_properties(retro_platform PROPERTIES OUTPUT_NAME "libplatform" PREFIX "")
+set_retro_output_dirs(retro_platform "${RETRO_BIN_DIR}")
 
-# 2. librenderer.dll
+# 2. librenderer
 add_library(retro_renderer SHARED 
     renderer/Renderer.cpp
     renderer/ParticleSystem.cpp
@@ -193,29 +220,10 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(retro_renderer PRIVATE SDL2::SDL2 GLEW::GLEW assimp::assimp OpenGL::GL glm::glm nlohmann_json::nlohmann_json)
 endif()
-set_target_properties(retro_renderer PROPERTIES OUTPUT_NAME "librenderer" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+set_target_properties(retro_renderer PROPERTIES OUTPUT_NAME "librenderer" PREFIX "")
+set_retro_output_dirs(retro_renderer "${RETRO_BIN_DIR}")
 
-# ---------- retro_compiler ----------
-add_executable(retro_compiler
-    compiler/main.cpp 
-    compiler/JsonParser.cpp 
-    compiler/BrushBuilder.cpp
-    compiler/LumpPacker.cpp 
-    compiler/LightBaker.cpp 
-    compiler/NavGridBuilder.cpp
-    compiler/NodeGraphBuilder.cpp
-)
-target_include_directories(retro_compiler PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/common ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(retro_compiler PRIVATE retro_sdk_game)
-if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(retro_compiler PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    #target_link_libraries(retro_compiler PRIVATE core geometry assets)
-else()
-    target_link_libraries(retro_compiler PRIVATE nlohmann_json::nlohmann_json)
-endif()
-set_target_properties(retro_compiler PROPERTIES OUTPUT_NAME "bvh" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
-
-# 4. libphysics.dll (实现 IPhysics)
+# 3. libphysics
 add_library(retro_physics SHARED physics/Physics.cpp)
 target_compile_definitions(retro_physics PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_physics PRIVATE retro_sdk_public)
@@ -232,9 +240,10 @@ if(MSVC)
 else()
     target_link_libraries(retro_physics PRIVATE glm::glm Jolt::Jolt)
 endif()
-set_target_properties(retro_physics PROPERTIES OUTPUT_NAME "libphysics" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+set_target_properties(retro_physics PROPERTIES OUTPUT_NAME "libphysics" PREFIX "")
+set_retro_output_dirs(retro_physics "${RETRO_BIN_DIR}")
 
-# 5. libengine.dll (Audio, FileSystem, Console, MapLoader)
+# 4. libengine
 add_library(retro_engine SHARED
     engine/Audio.cpp
     engine/EngineContext.cpp
@@ -250,16 +259,16 @@ target_link_libraries(retro_engine PRIVATE
     retro_platform 
     retro_renderer
 )
-
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_engine PRIVATE ${OPENAL_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(retro_engine PRIVATE ${OPENAL_LIBRARY})
 else()
     target_link_libraries(retro_engine PRIVATE OpenAL::OpenAL nlohmann_json::nlohmann_json glm::glm)
 endif()
-set_target_properties(retro_engine PROPERTIES OUTPUT_NAME "libengine" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+set_target_properties(retro_engine PROPERTIES OUTPUT_NAME "libengine" PREFIX "")
+set_retro_output_dirs(retro_engine "${RETRO_BIN_DIR}")
 
-# 6. libbase.dll
+# 5. libbase
 add_library(retro_base SHARED
     base/World.cpp
     base/Entity.cpp
@@ -267,16 +276,99 @@ add_library(retro_base SHARED
     base/AStar.cpp
 )
 target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
+target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game retro_engine)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_base PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
-    target_link_libraries(retro_base PRIVATE retro_engine)
 else()
-    target_link_libraries(retro_base PRIVATE glm::glm nlohmann_json::nlohmann_json retro_engine)
+    target_link_libraries(retro_base PRIVATE glm::glm nlohmann_json::nlohmann_json)
 endif()
-set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "")
+set_retro_output_dirs(retro_base "${RETRO_BIN_DIR}")
 
-# 7. hl2game.dll
+# 6. launcher
+add_executable(launcher launcher/main.cpp)
+target_include_directories(launcher PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine retro_base)
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(launcher PRIVATE ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(launcher PRIVATE ${SDL2_LIBRARY})
+else()
+    target_link_libraries(launcher PRIVATE SDL2::SDL2 glm::glm)
+endif()
+set_target_properties(launcher PROPERTIES WIN32_EXECUTABLE FALSE)
+set_retro_output_dirs(launcher "${RETRO_BIN_DIR}")
+
+if(STEAM_BUILD)
+    target_sources(launcher PRIVATE steam/steam_bridge.cpp)
+    target_compile_definitions(launcher PRIVATE STEAM_BUILD)
+    target_include_directories(launcher PRIVATE steam)
+
+    # Copy Steamworks redistributable library into bin/
+    set(STEAMWORKS_SDK_DIR "${CMAKE_SOURCE_DIR}/../sdk" CACHE PATH "Path to Steamworks SDK")
+    if(EXISTS "${STEAMWORKS_SDK_DIR}/redistributable_bin")
+        if(WIN32)
+            set(STEAM_BIN "${STEAMWORKS_SDK_DIR}/redistributable_bin/win64/steam_api64.dll")
+        elseif(APPLE)
+            set(STEAM_BIN "${STEAMWORKS_SDK_DIR}/redistributable_bin/osx/libsteam_api.dylib")
+        elseif(UNIX)
+            set(STEAM_BIN "${STEAMWORKS_SDK_DIR}/redistributable_bin/linux64/libsteam_api.so")
+        endif()
+
+        if(EXISTS "${STEAM_BIN}")
+            add_custom_command(TARGET launcher POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${STEAM_BIN}"
+                    "${RETRO_BIN_DIR}"
+                COMMENT "Copying Steamworks redistributable library to ${RETRO_BIN_DIR}"
+            )
+        endif()
+    endif()
+endif()
+
+# 7. compiler
+add_executable(retro_compiler
+    compiler/main.cpp 
+    compiler/JsonParser.cpp 
+    compiler/BrushBuilder.cpp
+    compiler/LumpPacker.cpp 
+    compiler/LightBaker.cpp 
+    compiler/NavGridBuilder.cpp
+    compiler/NodeGraphBuilder.cpp
+)
+target_include_directories(retro_compiler PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(retro_compiler PRIVATE retro_sdk_game)
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(retro_compiler PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+else()
+    target_link_libraries(retro_compiler PRIVATE nlohmann_json::nlohmann_json glm::glm)
+endif()
+set_target_properties(retro_compiler PROPERTIES OUTPUT_NAME "bvh" PREFIX "")
+set_retro_output_dirs(retro_compiler "${RETRO_BIN_DIR}")
+
+# 8. editor
+add_executable(retro_editor
+    editor/Main.cpp editor/Globals.cpp editor/Brush.cpp
+    editor/Entity.cpp editor/UndoStack.cpp editor/Layout.cpp
+    editor/Property.cpp editor/Material.cpp editor/Log.cpp
+    editor/View2D.cpp editor/MapIO.cpp editor/Menu.cpp
+    editor/GL.cpp editor/Picking.cpp editor/Gizmo.cpp
+    editor/Viewport.cpp editor/Input.cpp editor/BVH.cpp
+    editor/Common.cpp editor/Scene.cpp editor/Graph.cpp
+    editor/FileSystem.cpp
+)
+add_dependencies(retro_editor editor_shaders_gen)
+target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game retro_engine retro_renderer)
+target_include_directories(retro_editor PRIVATE renderer ${CMAKE_CURRENT_BINARY_DIR})
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(retro_editor PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(retro_editor PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL)
+else()
+    target_link_libraries(retro_editor PRIVATE imgui imguizmo SDL2::SDL2main SDL2::SDL2 glm::glm GLEW::GLEW OpenGL::GL nlohmann_json::nlohmann_json)
+endif()
+set_target_properties(retro_editor PROPERTIES OUTPUT_NAME "editor" PREFIX "")
+set_retro_output_dirs(retro_editor "${RETRO_BIN_DIR}")
+
+# 9. libgame (for hl2)
 add_library(hl2game SHARED
     games/hl2/Game.cpp
     games/hl2/aiscripted_schedule.cpp
@@ -325,18 +417,5 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(hl2game PRIVATE glm::glm nlohmann_json::nlohmann_json)
 endif()
-set_target_properties(hl2game PROPERTIES OUTPUT_NAME "libgame" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/hl2/bin")
-
-# 8. launcher.exe
-add_executable(launcher launcher/main.cpp)
-target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine retro_base)
-if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(launcher PRIVATE ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
-    target_link_libraries(launcher PRIVATE ${SDL2_LIBRARY})
-else()
-    target_link_libraries(launcher PRIVATE SDL2::SDL2 glm::glm)
-endif()
-set_target_properties(launcher PROPERTIES
-    WIN32_EXECUTABLE FALSE  # 必须是 FALSE，强制控制台
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
-)
+set_target_properties(hl2game PROPERTIES OUTPUT_NAME "libgame" PREFIX "")
+set_retro_output_dirs(hl2game "${HL2_BIN_DIR}")

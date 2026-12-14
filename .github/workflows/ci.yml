@@ -34,6 +34,16 @@ jobs:
           repository: jrouwe/JoltPhysics
           path: JoltPhysics
 
+      - name: Restore Steamworks SDK
+        if: env.HAS_STEAM_TOKEN == 'true'
+        env:
+          HAS_STEAM_TOKEN: ${{ secrets.STEAM_SDK_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.STEAM_SDK_TOKEN }}
+        run: |
+          gh release download v1.65 --repo jinyanghk/steamworks-sdk-private --pattern "sdk.zip"
+          python3 -c 'import zipfile; zipfile.ZipFile("sdk.zip").extractall(".")'
+          rm sdk.zip
+
       - name: Install Ubuntu dependencies
         run: |
           sudo apt-get update
@@ -61,18 +71,19 @@ jobs:
 
       - name: Configure & Build retro
         run: |
-          cmake -S retro -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S retro -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTEAM_BUILD=ON
           cmake --build build-linux
 
       - name: Upload Linux Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: retro-linux-x64
+          if-no-files-found: error
           path: |
-            build-linux/retro
-            build-linux/editor
-            build-linux/bvh
-            build-linux/*.so*
+            build-linux/bin/launcher
+            build-linux/bin/bvh
+            build-linux/bin/*.so*
+            build-linux/hl2/bin/*.so*
 
   build-windows:
     runs-on: windows-latest
@@ -100,6 +111,17 @@ jobs:
         with:
           repository: jrouwe/JoltPhysics
           path: JoltPhysics
+
+      - name: Restore Steamworks SDK
+        if: env.HAS_STEAM_TOKEN == 'true'
+        env:
+          HAS_STEAM_TOKEN: ${{ secrets.STEAM_SDK_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.STEAM_SDK_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release download v1.65 --repo jinyanghk/steamworks-sdk-private --pattern "sdk.zip"
+          python -c 'import zipfile; zipfile.ZipFile("sdk.zip").extractall(".")'
+          Remove-Item sdk.zip
 
       - name: Cache JoltPhysics & vcpkg (Windows)
         id: cache-win-deps
@@ -140,16 +162,19 @@ jobs:
           cmake -S retro -B build-msvc ^
             -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake ^
             -DVCPKG_TARGET_TRIPLET=x64-windows ^
-            -DUSE_VCPKG=ON
+            -DUSE_VCPKG=ON ^
+            -DSTEAM_BUILD=ON
           cmake --build build-msvc --config Release
 
       - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: retro-windows-x64
+          if-no-files-found: error
           path: |
-            build-msvc/Release/*.exe
-            build-msvc/Release/*.dll
+            build-msvc/bin/*.exe
+            build-msvc/bin/*.dll
+            build-msvc/hl2/bin/*.dll
 
   build-macos:
     runs-on: macos-15
@@ -184,6 +209,16 @@ jobs:
           repository: nothings/stb
           path: stb
 
+      - name: Restore Steamworks SDK
+        if: env.HAS_STEAM_TOKEN == 'true'
+        env:
+          HAS_STEAM_TOKEN: ${{ secrets.STEAM_SDK_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.STEAM_SDK_TOKEN }}
+        run: |
+          gh release download v1.65 --repo jinyanghk/steamworks-sdk-private --pattern "sdk.zip"
+          python3 -c 'import zipfile; zipfile.ZipFile("sdk.zip").extractall(".")'
+          rm sdk.zip
+
       - name: Install macOS dependencies
         run: brew install sdl2 openal-soft glew glm nlohmann-json assimp
 
@@ -208,15 +243,17 @@ jobs:
       - name: Configure & Build retro
         run: |
           cmake -S retro -B build-macos -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/stb
+            -DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/stb \
+            -DSTEAM_BUILD=ON
           cmake --build build-macos -j
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: retro-macos-arm64
+          if-no-files-found: error
           path: |
-            build-macos/retro
-            build-macos/editor
-            build-macos/bvh
-            build-macos/*.dylib
+            build-macos/bin/launcher
+            build-macos/bin/bvh
+            build-macos/bin/*.dylib
+            build-macos/hl2/bin/*.dylib
