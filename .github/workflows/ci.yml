@@ -68,11 +68,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: retro-linux-x64
+          if-no-files-found: error
           path: |
-            build-linux/retro
-            build-linux/editor
-            build-linux/bvh
-            build-linux/*.so*
+            build-linux/bin/launcher
+            build-linux/bin/bvh
+            build-linux/bin/*.so*
+            build-linux/hl2/bin/*.so*
 
   build-windows:
     runs-on: windows-latest
@@ -147,9 +148,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: retro-windows-x64
+          if-no-files-found: error
           path: |
-            build-msvc/Release/*.exe
-            build-msvc/Release/*.dll
+            build-msvc/bin/*.exe
+            build-msvc/bin/*.dll
+            build-msvc/hl2/bin/*.dll
 
   build-macos:
     runs-on: macos-15
@@ -215,8 +218,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: retro-macos-arm64
+          if-no-files-found: error
           path: |
-            build-macos/retro
-            build-macos/editor
-            build-macos/bvh
-            build-macos/*.dylib
+            build-macos/bin/launcher
+            build-macos/bin/bvh
+            build-macos/bin/*.dylib
+            build-macos/hl2/bin/*.dylib
