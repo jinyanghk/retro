@@ -71,7 +71,7 @@ jobs:
 
       - name: Configure & Build retro
         run: |
-          cmake -S retro -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S retro -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTEAM_BUILD=ON
           cmake --build build-linux
 
       - name: Upload Linux Artifacts
@@ -162,7 +162,8 @@ jobs:
           cmake -S retro -B build-msvc ^
             -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake ^
             -DVCPKG_TARGET_TRIPLET=x64-windows ^
-            -DUSE_VCPKG=ON
+            -DUSE_VCPKG=ON ^
+            -DSTEAM_BUILD=ON
           cmake --build build-msvc --config Release
 
       - name: Upload Windows Artifacts
@@ -242,7 +243,8 @@ jobs:
       - name: Configure & Build retro
         run: |
           cmake -S retro -B build-macos -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/stb
+            -DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/stb \
+            -DSTEAM_BUILD=ON
           cmake --build build-macos -j
 
       - name: Upload macOS Artifacts

@@ -13,7 +13,9 @@
 #include "IFileSystem.h"
 #include "EngineBoot.h"
 
+#ifdef STEAM_BUILD
 #include "steam_bridge.h"
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -52,7 +54,9 @@ void UnloadLib(void* handle) {
 int main(int argc, char* argv[]) {
     std::cout << "=== Retro Engine Launcher ===\n";
 
+#ifdef STEAM_BUILD
     SteamBridge_Init();
+#endif
 
     // 1. 初始化引擎上下文
     EngineContext* ctx = CreateEngineContext();
@@ -136,7 +140,9 @@ int main(int argc, char* argv[]) {
     UnloadLib(gameLib);
     DestroyEngineContext(ctx);
 
+#ifdef STEAM_BUILD    
     SteamBridge_Shutdown();
+#endif
 
     std::cout << "=== Engine Shutdown ===\n";
     return 0;
