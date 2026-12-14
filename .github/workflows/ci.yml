@@ -35,12 +35,14 @@ jobs:
           path: JoltPhysics
 
       - name: Restore Steamworks SDK
-        if: env.HAS_STEAM_SDK == 'true'
+        if: env.HAS_STEAM_TOKEN == 'true'
         env:
-          HAS_STEAM_SDK: ${{ secrets.STEAMWORKS_SDK_BASE64 != '' }}
-          SDK_B64: ${{ secrets.STEAMWORKS_SDK_BASE64 }}
+          HAS_STEAM_TOKEN: ${{ secrets.STEAM_SDK_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.STEAM_SDK_TOKEN }}
         run: |
-          python3 -c 'import os, base64, zipfile, io; zipfile.ZipFile(io.BytesIO(base64.b64decode(os.environ["SDK_B64"]))).extractall(".")'
+          gh release download v1.65 --repo jinyanghk/steamworks-sdk-private --pattern "sdk.zip"
+          python3 -c 'import zipfile; zipfile.ZipFile("sdk.zip").extractall(".")'
+          rm sdk.zip
 
       - name: Install Ubuntu dependencies
         run: |
@@ -111,13 +113,15 @@ jobs:
           path: JoltPhysics
 
       - name: Restore Steamworks SDK
-        if: env.HAS_STEAM_SDK == 'true'
+        if: env.HAS_STEAM_TOKEN == 'true'
         env:
-          HAS_STEAM_SDK: ${{ secrets.STEAMWORKS_SDK_BASE64 != '' }}
-          SDK_B64: ${{ secrets.STEAMWORKS_SDK_BASE64 }}
+          HAS_STEAM_TOKEN: ${{ secrets.STEAM_SDK_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.STEAM_SDK_TOKEN }}
         shell: pwsh
         run: |
-          python -c 'import os, base64, zipfile, io; zipfile.ZipFile(io.BytesIO(base64.b64decode(os.environ["SDK_B64"]))).extractall(".")'
+          gh release download v1.65 --repo jinyanghk/steamworks-sdk-private --pattern "sdk.zip"
+          python -c 'import zipfile; zipfile.ZipFile("sdk.zip").extractall(".")'
+          Remove-Item sdk.zip
 
       - name: Cache JoltPhysics & vcpkg (Windows)
         id: cache-win-deps
@@ -205,12 +209,14 @@ jobs:
           path: stb
 
       - name: Restore Steamworks SDK
-        if: env.HAS_STEAM_SDK == 'true'
+        if: env.HAS_STEAM_TOKEN == 'true'
         env:
-          HAS_STEAM_SDK: ${{ secrets.STEAMWORKS_SDK_BASE64 != '' }}
-          SDK_B64: ${{ secrets.STEAMWORKS_SDK_BASE64 }}
+          HAS_STEAM_TOKEN: ${{ secrets.STEAM_SDK_TOKEN != '' }}
+          GH_TOKEN: ${{ secrets.STEAM_SDK_TOKEN }}
         run: |
-          python3 -c 'import os, base64, zipfile, io; zipfile.ZipFile(io.BytesIO(base64.b64decode(os.environ["SDK_B64"]))).extractall(".")'
+          gh release download v1.65 --repo jinyanghk/steamworks-sdk-private --pattern "sdk.zip"
+          python3 -c 'import zipfile; zipfile.ZipFile("sdk.zip").extractall(".")'
+          rm sdk.zip
 
       - name: Install macOS dependencies
         run: brew install sdl2 openal-soft glew glm nlohmann-json assimp
