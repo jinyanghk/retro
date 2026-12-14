@@ -202,9 +202,22 @@ public:
         static float fireCooldown = 0.0f;
         if (fireCooldown > 0.0f) fireCooldown -= dt;
 
+        // 在 Update 里开火的时候
         if (primaryFire && fireCooldown <= 0.0f) {
-            fireCooldown = 0.15f; // 限制射速
+            fireCooldown = 0.15f;
             FireHitscan(p);
+            
+            // 👇 触发开火动画状态
+            m_weaponAnimState = 1;
+            m_weaponAnimTimer = 0.25f; // 动画大概播放 0.25 秒
+        }
+
+        // 状态机倒计时
+        if (m_weaponAnimTimer > 0.0f) {
+            m_weaponAnimTimer -= dt;
+            if (m_weaponAnimTimer <= 0.0f) {
+                m_weaponAnimState = 0; // 回到待机
+            }
         }
 
         // --- 4. 更新玩家物理 ---
@@ -338,6 +351,8 @@ public:
         snap.weaponScale[1] = data.scale.y;
         snap.weaponScale[2] = data.scale.z;
 
+        snap.weaponAnimState = m_weaponAnimState;
+
         m_ctx->renderer->SubmitGameSnapshot(&snap);      
 
         m_ctx->renderer->SetPlayerHealth(m_world->GetPlayer().health);
@@ -358,6 +373,8 @@ private:
     bool m_mapSubmitted = false;
     MapData m_mapData;
     bool m_mouseCaptured = true;
+    int m_weaponAnimState = 0;
+    float m_weaponAnimTimer = 0.0f;    
 };
 
 RETRO_EXTERN_C IGame* CreateGame(EngineContext* ctx) { return new HL2Game(); }
