@@ -31,6 +31,18 @@ public:
         return "models/zombie/classic.gltf"; 
     }
 
+    void GetRenderHalfExtents(float out[3]) const override {
+        out[0] = 16.0f; out[1] = 36.0f; out[2] = 16.0f;
+    }
+    int GetRenderEntityType() const override { return 3; }
+    int GetAnimState() const override {
+        if (m_state == AIState::Idle) return 0;
+        if (m_state == AIState::Chase) return 1;
+        if (m_state == AIState::Attack) return 2;
+        if (m_state == AIState::Dead) return 4;
+        return 0;
+    }
+
 private:
     void UpdateNavigation(World& world, const glm::vec3& targetPos, float dt);
 
