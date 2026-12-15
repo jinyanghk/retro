@@ -7,14 +7,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(USE_VCPKG "Use vcpkg packages on Windows" OFF)
 option(STEAM_BUILD "Enforce Steam client ownership check on startup" OFF)
 
-# Ensure executables find shared libraries in their own directory on Linux & macOS
-set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
-if(APPLE)
-    set(CMAKE_INSTALL_RPATH "@loader_path")
-elseif(UNIX)
-    set(CMAKE_INSTALL_RPATH "$ORIGIN")
-endif()
-
 # Helper to place outputs in exact directories across both single-config (Ninja/Make) and multi-config (MSVC/Xcode)
 function(set_retro_output_dirs target out_dir)
     set_target_properties(${target} PROPERTIES

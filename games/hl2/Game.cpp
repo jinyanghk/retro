@@ -108,9 +108,6 @@ public:
     bool Initialize(EngineContext* ctx) override {
         m_ctx = ctx;
         std::cout << "[HL2Game] Initializing...\n";
-
-        m_ctx->fs->Init("../hl2/");
-        m_ctx->audio->Init(m_ctx->fs->GetGameRoot());
         
         // 1. 创建 World
         m_world = CreateWorld();

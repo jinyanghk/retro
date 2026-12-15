@@ -2,6 +2,7 @@
 #include <string>
 #include <thread>
 #include <chrono>
+#include <cstring>
 
 // 引擎 SDK
 #include "EngineContext.h"
@@ -31,7 +32,11 @@ void* LoadLib(const char* path) {
 #ifdef _WIN32
     return (void*)LoadLibraryA(path);
 #else
-    return dlopen(path, RTLD_LAZY);
+    void* handle = dlopen(path, RTLD_LAZY);
+    if (!handle) {
+        std::cerr << "[Launcher] dlopen failed: " << dlerror() << "\n";
+    }
+    return handle;
 #endif
 }
 
@@ -54,14 +59,39 @@ void UnloadLib(void* handle) {
 int main(int argc, char* argv[]) {
     std::cout << "=== Retro Engine Launcher ===\n";
 
+    // 1. 解析 -game 参数
+    std::string gameName = "hl2"; // 默认游戏
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "-game") == 0 && i + 1 < argc) {
+            gameName = argv[++i];
+        }
+    }
+    std::cout << "[Launcher] Game: " << gameName << "\n";
+
+    // 2. 拼出游戏根目录
+#ifdef _WIN32
+    std::string dllSuffix = ".dll";
+#elif defined(__APPLE__)
+    std::string dllSuffix = ".dylib";
+#else
+    std::string dllSuffix = ".so";
+#endif
+    std::string gameRoot = "../" + gameName + "/";   // 例如 "hl2/"
+    std::string gameDllPath = gameRoot + "bin/libgame" + dllSuffix;
+
+    // 3. 创建引擎上下文
+    EngineContext* ctx = CreateEngineContext();
+
+    // 4. 把 gameRoot 告诉所有子系统
+    ctx->fs->Init(gameRoot.c_str());
+    ctx->renderer->SetGameRoot(gameRoot.c_str());
+    ctx->audio->Init(gameRoot.c_str());  // 等会儿检查 IAudio 有没有这个参数    
+
 #ifdef STEAM_BUILD
     SteamBridge_Init();
 #endif
 
-    // 1. 初始化引擎上下文
-    EngineContext* ctx = CreateEngineContext();
-
-    // 2. 按严格顺序初始化子系统
+    // 5. 按严格顺序初始化子系统
     if (!ctx->platform->Init("Retro Engine", 1280, 720)) {
         std::cerr << "Failed to init platform\n";
         return 1;
@@ -74,15 +104,9 @@ int main(int argc, char* argv[]) {
         std::cerr << "Failed to init physics\n";
         return 1;
     }
-    //if (!ctx->audio->Init()) {
-    //    std::cerr << "Failed to init audio\n";
-    //    return 1;
-    //}
 
     // 3. 动态加载 libgame
-    // 注意：这里路径根据你的实际 exe 运行目录调整。假设 exe 在 bin/，游戏在 hl2/bin/
-    const char* gameDllPath = "../hl2/bin/libgame.dll"; 
-    void* gameLib = LoadLib(gameDllPath);
+    void* gameLib = LoadLib(gameDllPath.c_str());
     if (!gameLib) {
         std::cerr << "Failed to load game DLL: " << gameDllPath << "\n";
         return 1;

@@ -12,7 +12,7 @@
 #include <glm/glm.hpp>
 
 std::unordered_map<std::string, unsigned int> TextureCache::s_cache;
-std::string g_gameRoot = "../hl2/"; // 默认值
+static std::string g_textureRoot = "../hl2/";
 
 // 👇 内置的路径解析器（替代旧的 FileSystem::ResolveMaterial）
 static std::string ResolvePath(const std::string& materialName) {
@@ -24,9 +24,9 @@ static std::string ResolvePath(const std::string& materialName) {
     if (lowerMat.find(".png") != std::string::npos || 
         lowerMat.find(".tga") != std::string::npos || 
         lowerMat.find(".dds") != std::string::npos) {
-        return g_gameRoot + "materials/" + lowerMat;
+        return g_textureRoot + "materials/" + lowerMat;
     }
-    return g_gameRoot + "materials/" + lowerMat + ".png";
+    return g_textureRoot + "materials/" + lowerMat + ".png";
 }
 
 void TextureCache::Init() {
@@ -131,7 +131,7 @@ unsigned int TextureCache::GetCubemap(const std::vector<std::string>& facePaths)
 }
 
 void SetTextureCacheRoot(const char* root) {
-    if (root) g_gameRoot = root;
+    if (root) g_textureRoot = root;
 }
 
 unsigned int TextureCache::GetTextureByPath(const std::string& fullPath) {

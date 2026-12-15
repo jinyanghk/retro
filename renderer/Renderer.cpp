@@ -438,7 +438,10 @@ public:
     }
 
     void SetGameRoot(const char* root) override {
-        if (root) m_gameRoot = root;
+        if (root) {
+            m_gameRoot = root;
+            SetTextureCacheRoot(root); // 👈 这个函数我们之前提过，要确保它存在
+        }
     }
 
     void SetPlayerHealth(float health) override { m_playerHealth = health; }
