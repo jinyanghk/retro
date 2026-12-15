@@ -82,6 +82,7 @@ jobs:
           path: |
             build-linux/bin/launcher
             build-linux/bin/bvh
+            build-linux/bin/editor
             build-linux/bin/*.so*
             build-linux/hl2/bin/*.so*
 
@@ -255,5 +256,6 @@ jobs:
           path: |
             build-macos/bin/launcher
             build-macos/bin/bvh
+            build-macos/bin/editor
             build-macos/bin/*.dylib
             build-macos/hl2/bin/*.dylib

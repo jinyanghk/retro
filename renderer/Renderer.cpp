@@ -4,6 +4,7 @@
 #include "ModelLoader.h"
 #include "AnimationHelper.h"
 #include "ImGuiBackend.h"
+#include "IConsole.h"
 
 #include <iostream>
 #include <vector>
@@ -141,6 +142,20 @@ public:
         if (m_hasMap) ImGui::Text("Map Indices: %u", m_mapIndexCount);
         ImGui::End();
 
+        // 控制台
+        if (m_console && m_console->IsVisible()) {
+            ImGui::SetNextWindowSize(ImVec2(width * 0.8f, height * 0.4f), ImGuiCond_FirstUseEver);
+            ImGui::Begin("Console");
+            int count = m_console->GetLogCount();
+            for (int i = 0; i < count; ++i) {
+                ImGui::TextUnformatted(m_console->GetLogLine(i));
+            }
+            // 👇 当前输入行
+            ImGui::Separator();
+            ImGui::Text("> %s", m_console->GetInputBuffer()); // 如果 IConsole 还没暴露这个
+            ImGui::End();
+        }
+
         // 3. 画准星和血量
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();
         float cx = width * 0.5f;
@@ -266,7 +281,7 @@ public:
 
             // 2. 根据旧代码，计算真实的世界矩阵
             // 注意：如果丧尸悬空或者沉入地下，可以微调这个 + 10.0f 的偏移量
-            glm::vec3 feetPos = glm::vec3(box.center[0], box.center[1] - box.halfExtents[1] + 10.0f, box.center[2]);
+            glm::vec3 feetPos = glm::vec3(box.center[0], box.center[1] - box.halfExtents[1] + 36.0f, box.center[2]);
             glm::mat4 modelMat = glm::mat4(1.0f);
             modelMat = glm::translate(modelMat, feetPos);
             modelMat = glm::rotate(modelMat, glm::radians(box.yaw), glm::vec3(0, 1, 0));
@@ -438,10 +453,15 @@ public:
     }
 
     void SetGameRoot(const char* root) override {
-        if (root) m_gameRoot = root;
+        if (root) {
+            m_gameRoot = root;
+            SetTextureCacheRoot(root); // 👈 这个函数我们之前提过，要确保它存在
+        }
     }
 
     void SetPlayerHealth(float health) override { m_playerHealth = health; }
+
+    void SetConsole(IConsole* console) override { m_console = console; }
 
 private:
     void CompileShaders() {
@@ -603,6 +623,8 @@ private:
     GameRenderSnapshotPOD m_weaponSnapshot;
 
     float m_playerHealth = 100.0f;
+
+    IConsole* m_console = nullptr;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

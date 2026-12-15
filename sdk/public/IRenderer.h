@@ -57,6 +57,8 @@ struct MapMaterialGroupPOD {
     uint32_t indexCount;
 };
 
+class IConsole;
+
 class IRenderer {
 public:
     virtual ~IRenderer() = default;
@@ -88,4 +90,6 @@ public:
     virtual void SetGameRoot(const char* root) = 0;
 
     virtual void SetPlayerHealth(float health) = 0;
+
+    virtual void SetConsole(IConsole* console) = 0;
 };

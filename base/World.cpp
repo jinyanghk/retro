@@ -397,20 +397,11 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
         data.halfExtents[1] = 16.0f;
         data.halfExtents[2] = 16.0f;
 
-        data.classId = 0; 
+        ent->GetRenderHalfExtents(data.halfExtents);
+        data.entityType = ent->GetRenderEntityType();
+        data.animState = ent->GetAnimState();
         strncpy(data.modelName, ent->GetRenderModel().c_str(), 255);
         
-        if (ent->GetClassname() == "npc_zombie") {
-            data.entityType = 3;
-            data.animState = 1; // 走路
-            data.halfExtents[1] = 36.0f;
-            // 👇 加上这行日志
-            //printf("[World] Zombie found! Pos: %.1f, %.1f, %.1f | Model: %s\n", 
-            //       pos.x, pos.y, pos.z, data.modelName);
-        } else {
-            data.entityType = 0;
-            data.animState = 0;
-        }
         out.push_back(data);
     }
 }

@@ -20,3 +20,5 @@ public:
 private:
     static std::unordered_map<std::string, unsigned int> s_cache;
 };
+
+void SetTextureCacheRoot(const char* root);

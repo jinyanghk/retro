@@ -9,6 +9,7 @@
 #include "PlayerState.h"
 #include "EntityFactory.h"
 #include "IAudio.h"
+#include "IConsole.h"
 #include "RetroAPI.h"
 
 #include "WeaponTable.h"
@@ -103,14 +104,27 @@ void RegisterGameEntities(EntityFactory& factory) {
     factory.Register("weapon_smg1", []() { return std::make_unique<weapon_smg1>(); });
 }
 
+static char ScancodeToChar(uint32_t sc) {
+    // 数字 1-9, 0
+    if (sc >= 30 && sc <= 38) return '1' + (sc - 30);
+    if (sc == 39) return '0';
+    // 字母 a-z（SDL scancode 4-29 是 a-z）
+    if (sc >= 4 && sc <= 29) return 'a' + (sc - 4);
+    // 空格
+    if (sc == 44) return ' ';
+    return 0;
+}
+
+struct ConsoleUserData {
+    World* world;
+    IConsole* console;
+};
+
 class HL2Game : public IGame {
 public:
     bool Initialize(EngineContext* ctx) override {
         m_ctx = ctx;
         std::cout << "[HL2Game] Initializing...\n";
-
-        m_ctx->fs->Init("../hl2/");
-        m_ctx->audio->Init(m_ctx->fs->GetGameRoot());
         
         // 1. 创建 World
         m_world = CreateWorld();
@@ -145,20 +159,53 @@ public:
         m_world->SetPlayerBodyId(m_playerBody);
 
         m_ctx->platform->SetRelativeMouse(true);
+
+        m_consoleData.world = m_world;
+        m_consoleData.console = m_ctx->console;
+        // 测试命令：打印相机位置
+        m_ctx->console->RegisterCommand("pos", [](const char** args, int argCount, void* userData) {
+            auto* d = static_cast<ConsoleUserData*>(userData);
+            auto& p = d->world->GetPlayer();
+            char buf[128];
+            snprintf(buf, sizeof(buf), "Player pos: %.1f, %.1f, %.1f", p.pos.x, p.pos.y, p.pos.z);
+            d->console->Print(buf);
+        }, &m_consoleData);
+
         return true;
     }
 
     void OnEvent(const PlatformEvent& e) override {
-        if (e.type == PlatformEvent::KeyDown) {
-            if (e.key == 41) { // ESC
-                m_mouseCaptured = !m_mouseCaptured;
-                m_ctx->platform->SetRelativeMouse(m_mouseCaptured);
-            }
-            // 数字键 1, 2, 3 对应的 SDL Scancode 是 30, 31, 32
-            else if (e.key == 30) { m_currentWeapon = 0; m_weaponSwitchCooldown = 0.3f; }// 1 -> 手枪
-            else if (e.key == 31) { m_currentWeapon = 1; m_weaponSwitchCooldown = 0.3f; }// 2 -> 弩
-            else if (e.key == 32) { m_currentWeapon = 2; m_weaponSwitchCooldown = 0.3f; }// 3 -> 重力枪
+        if (e.type != PlatformEvent::KeyDown) return;
+
+        // 1. ~ 键：始终切换控制台（无论当前是否可见）
+        if (e.key == 53) {
+            m_ctx->console->ToggleVisible();
+            bool visible = m_ctx->console->IsVisible();
+            m_ctx->platform->SetRelativeMouse(!visible);
+            return;
         }
+
+        // 2. 控制台可见时：所有按键都喂给控制台，不走游戏逻辑
+        if (m_ctx->console->IsVisible()) {
+            if (e.key == 40) {          // Enter
+                m_ctx->console->SubmitInput();
+            } else if (e.key == 42) {   // Backspace
+                m_ctx->console->BackspaceInput();
+            } else {
+                char c = ScancodeToChar(e.key);
+                if (c != 0) m_ctx->console->AddInputChar(c);
+            }
+            return; // 控制台开着时，不再处理游戏按键
+        }
+
+        // 3. 游戏逻辑（控制台不可见时）
+        if (e.key == 41) { // ESC
+            m_mouseCaptured = !m_mouseCaptured;
+            m_ctx->platform->SetRelativeMouse(m_mouseCaptured);
+        }
+        else if (e.key == 30) { m_currentWeapon = 0; m_weaponSwitchCooldown = 0.3f; }
+        else if (e.key == 31) { m_currentWeapon = 1; m_weaponSwitchCooldown = 0.3f; }
+        else if (e.key == 32) { m_currentWeapon = 2; m_weaponSwitchCooldown = 0.3f; }
     }
 
     void Update(float dt) override {
@@ -383,6 +430,7 @@ private:
     float m_weaponAnimTimer = 0.0f;    
     int m_currentWeapon = 0; // 0=手枪, 1=弩, 2=重力枪
     float m_weaponSwitchCooldown = 0.0f;
+    ConsoleUserData m_consoleData{};
 };
 
 RETRO_EXTERN_C IGame* CreateGame(EngineContext* ctx) { return new HL2Game(); }

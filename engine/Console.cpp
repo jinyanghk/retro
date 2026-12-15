@@ -58,6 +58,14 @@ public:
         return { m_visible, m_inputBuffer.c_str(), &m_logs };
     }
 
+    int GetLogCount() const override { return (int)m_logs.size(); }
+    const char* GetLogLine(int index) const override {
+        if (index < 0 || index >= (int)m_logs.size()) return "";
+        return m_logs[index].c_str();
+    }
+
+    const char* GetInputBuffer() const override { return m_inputBuffer.c_str(); }
+
 private:
     struct Command { CommandFn fn; void* userData; };
     std::unordered_map<std::string, Command> m_commands;

@@ -22,7 +22,6 @@ public:
         m_fileBuffer.clear();
     }
 
-    // 返回内部缓冲的指针，长度通过 outSize 带出
     const char* ReadFile(const char* relPath, uint32_t* outSize) override {
         std::ifstream f(m_baseDir + relPath, std::ios::binary);
         if (!f.is_open()) {
@@ -31,10 +30,11 @@ public:
         }
 
         m_fileBuffer.assign((std::istreambuf_iterator<char>(f)),
-                             std::istreambuf_iterator<char>());
-                             
-        // 去掉 \r（如果是文本）
-        m_fileBuffer.erase(std::remove(m_fileBuffer.begin(), m_fileBuffer.end(), '\r'), m_fileBuffer.end());
+                            std::istreambuf_iterator<char>());
+
+        // 👇 不要把 \r 删掉！二进制文件会损坏
+        // 如果要读文本，加个独立的 ReadTextFile，或者只在后缀是 .json/.txt 时才处理
+        // 现在直接留着原始字节
 
         if (outSize) *outSize = (uint32_t)m_fileBuffer.size();
         return m_fileBuffer.c_str();

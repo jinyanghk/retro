@@ -7,14 +7,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(USE_VCPKG "Use vcpkg packages on Windows" OFF)
 option(STEAM_BUILD "Enforce Steam client ownership check on startup" OFF)
 
-# Ensure executables find shared libraries in their own directory on Linux & macOS
-set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
-if(APPLE)
-    set(CMAKE_INSTALL_RPATH "@loader_path")
-elseif(UNIX)
-    set(CMAKE_INSTALL_RPATH "$ORIGIN")
-endif()
-
 # Helper to place outputs in exact directories across both single-config (Ninja/Make) and multi-config (MSVC/Xcode)
 function(set_retro_output_dirs target out_dir)
     set_target_properties(${target} PROPERTIES
@@ -276,7 +268,7 @@ add_library(retro_base SHARED
     base/AStar.cpp
 )
 target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game retro_engine)
+target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_base PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()
@@ -288,7 +280,7 @@ set_retro_output_dirs(retro_base "${RETRO_BIN_DIR}")
 # 6. launcher
 add_executable(launcher launcher/main.cpp)
 target_include_directories(launcher PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine retro_base)
+target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(launcher PRIVATE ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(launcher PRIVATE ${SDL2_LIBRARY})

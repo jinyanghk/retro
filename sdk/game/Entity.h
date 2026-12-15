@@ -81,6 +81,12 @@ public:
     
     virtual int GetRenderState() const { return 0; }
 
+    virtual void GetRenderHalfExtents(float out[3]) const {
+        out[0] = out[1] = out[2] = 16.0f;
+    }
+    virtual int GetRenderEntityType() const { return 0; }
+    virtual int GetAnimState() const { return 0; }    
+
 protected:
     friend class World;
 
