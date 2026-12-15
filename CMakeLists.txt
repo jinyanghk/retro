@@ -268,7 +268,7 @@ add_library(retro_base SHARED
     base/AStar.cpp
 )
 target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game retro_engine)
+target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_base PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()
@@ -280,7 +280,7 @@ set_retro_output_dirs(retro_base "${RETRO_BIN_DIR}")
 # 6. launcher
 add_executable(launcher launcher/main.cpp)
 target_include_directories(launcher PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine retro_base)
+target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(launcher PRIVATE ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(launcher PRIVATE ${SDL2_LIBRARY})
