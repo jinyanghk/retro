@@ -31,4 +31,9 @@ public:
 
     // 👇 给 librenderer 每帧拉取数据用
     virtual ConsoleSnapshot GetSnapshot() const = 0;
+
+    virtual int GetLogCount() const = 0;
+    virtual const char* GetLogLine(int index) const = 0;
+
+    virtual const char* GetInputBuffer() const = 0;
 };

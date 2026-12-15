@@ -84,8 +84,10 @@ int main(int argc, char* argv[]) {
 
     // 4. 把 gameRoot 告诉所有子系统
     ctx->fs->Init(gameRoot.c_str());
-    ctx->renderer->SetGameRoot(gameRoot.c_str());
-    ctx->audio->Init(gameRoot.c_str());  // 等会儿检查 IAudio 有没有这个参数    
+    ctx->renderer->SetGameRoot(gameRoot.c_str()); 
+    ctx->audio->Init(gameRoot.c_str());  // 等会儿检查 IAudio 有没有这个参数  
+
+    ctx->renderer->SetConsole(ctx->console); 
 
 #ifdef STEAM_BUILD
     SteamBridge_Init();

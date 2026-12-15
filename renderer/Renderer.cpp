@@ -4,6 +4,7 @@
 #include "ModelLoader.h"
 #include "AnimationHelper.h"
 #include "ImGuiBackend.h"
+#include "IConsole.h"
 
 #include <iostream>
 #include <vector>
@@ -140,6 +141,20 @@ public:
         ImGui::Text("Camera Pos: %.1f, %.1f, %.1f", m_camPos.x, m_camPos.y, m_camPos.z);
         if (m_hasMap) ImGui::Text("Map Indices: %u", m_mapIndexCount);
         ImGui::End();
+
+        // 控制台
+        if (m_console && m_console->IsVisible()) {
+            ImGui::SetNextWindowSize(ImVec2(width * 0.8f, height * 0.4f), ImGuiCond_FirstUseEver);
+            ImGui::Begin("Console");
+            int count = m_console->GetLogCount();
+            for (int i = 0; i < count; ++i) {
+                ImGui::TextUnformatted(m_console->GetLogLine(i));
+            }
+            // 👇 当前输入行
+            ImGui::Separator();
+            ImGui::Text("> %s", m_console->GetInputBuffer()); // 如果 IConsole 还没暴露这个
+            ImGui::End();
+        }
 
         // 3. 画准星和血量
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();
@@ -446,6 +461,8 @@ public:
 
     void SetPlayerHealth(float health) override { m_playerHealth = health; }
 
+    void SetConsole(IConsole* console) override { m_console = console; }
+
 private:
     void CompileShaders() {
         GLuint vs = glCreateShader(GL_VERTEX_SHADER);
@@ -606,6 +623,8 @@ private:
     GameRenderSnapshotPOD m_weaponSnapshot;
 
     float m_playerHealth = 100.0f;
+
+    IConsole* m_console = nullptr;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }
