@@ -173,14 +173,24 @@ static void DestroyAll(EngineContext*& ctx, IGame*& game, EngineModules& mods) {
 int main(int argc, char* argv[]) {
     std::cout << "=== Retro Engine Launcher ===\n";
 
-    // 1. 解析 -game 参数
+    // 1. 解析 -game 与渲染后端参数 (-gl / -vk)
     std::string gameName = "hl2"; // 默认游戏
+    std::string rendererModule = "renderer_gl"; // 默认 OpenGL 后端
+    GraphicsAPI graphicsAPI    = GraphicsAPI::OpenGL;
+
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-game") == 0 && i + 1 < argc) {
             gameName = argv[++i];
+        } else if (std::strcmp(argv[i], "-vk") == 0 || std::strcmp(argv[i], "-vulkan") == 0) {
+            rendererModule = "renderer_vk";
+            graphicsAPI    = GraphicsAPI::Vulkan;
+        } else if (std::strcmp(argv[i], "-gl") == 0 || std::strcmp(argv[i], "-opengl") == 0) {
+            rendererModule = "renderer_vk";
+            graphicsAPI    = GraphicsAPI::OpenGL;
         }
     }
-    std::cout << "[Launcher] Game: " << gameName << "\n";
+    std::cout << "[Launcher] Game: " << gameName
+              << " | Renderer: " << rendererModule << "\n";
 
     // 2. 拼出 bin/ 目录与游戏根目录
     fs::path binDir = GetExecutableDir();
@@ -260,7 +270,7 @@ int main(int argc, char* argv[]) {
 #endif
 
     // 5. 按严格顺序初始化子系统
-    if (!ctx->platform->Init("Retro Engine", 1280, 720)) {
+    if (!ctx->platform->Init("Retro Engine", 1280, 720, graphicsAPI)) {
         std::cerr << "Failed to init platform\n";
         DestroyAll(ctx, game, mods);
         return 1;

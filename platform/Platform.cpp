@@ -1,3 +1,4 @@
+// engine/Platform.cpp
 #include "IPlatform.h"
 #include "RetroAPI.h"
 #ifdef _MSC_VER
@@ -14,31 +15,40 @@
 
 class PlatformImpl : public IPlatform {
 public:
-    bool Init(const char* title, int width, int height) override {
-        #ifdef _WIN32
-            ::SetProcessDPIAware();
-        #endif        
-        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
+    bool Init(const char* title, int width, int height,
+              GraphicsAPI api = GraphicsAPI::OpenGL) override {
+#ifdef _WIN32
+        ::SetProcessDPIAware();
+#endif
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) {
             std::cerr << "[Platform] SDL_Init failed: " << SDL_GetError() << "\n";
             return false;
         }
 
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+        m_api = api;
+        Uint32 windowFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+
+        if (m_api == GraphicsAPI::OpenGL) {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+            SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+            windowFlags |= SDL_WINDOW_OPENGL;
+        } else if (m_api == GraphicsAPI::Vulkan) {
+            windowFlags |= SDL_WINDOW_VULKAN;
+        }
 
         m_window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                    width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+                                    width, height, windowFlags);
         if (!m_window) {
             std::cerr << "[Platform] SDL_CreateWindow failed: " << SDL_GetError() << "\n";
+            SDL_Quit();
             return false;
         }
 
-        m_width = width;
-        m_height = height;
+        SDL_GetWindowSize(m_window, &m_width, &m_height);
         m_mainThreadId = std::this_thread::get_id();
         return true;
     }
@@ -52,6 +62,7 @@ public:
     }
 
     bool PollEvent(PlatformEvent* out) override {
+        if (!out) return false;
         while (SDL_PollEvent(&m_currentEvent)) {
             switch (m_currentEvent.type) {
                 case SDL_QUIT:
@@ -60,10 +71,12 @@ public:
                 case SDL_KEYDOWN:
                     out->type = PlatformEvent::KeyDown;
                     out->key = m_currentEvent.key.keysym.scancode;
+                    out->down = true;
                     return true;
                 case SDL_KEYUP:
                     out->type = PlatformEvent::KeyUp;
                     out->key = m_currentEvent.key.keysym.scancode;
+                    out->down = false;
                     return true;
                 case SDL_MOUSEMOTION:
                     out->type = PlatformEvent::MouseMove;
@@ -71,20 +84,25 @@ public:
                     out->y = m_currentEvent.motion.y;
                     out->xrel = m_currentEvent.motion.xrel;
                     out->yrel = m_currentEvent.motion.yrel;
-                    // 👇 累加相对位移
-                    m_mouseDeltaX += out->xrel;
-                    m_mouseDeltaY += out->yrel;
+                    m_mouseDeltaX += static_cast<float>(out->xrel);
+                    m_mouseDeltaY += static_cast<float>(out->yrel);
                     return true;
                 case SDL_MOUSEBUTTONDOWN:
                     out->type = PlatformEvent::MouseButtonDown;
                     out->button = m_currentEvent.button.button;
+                    out->down = true;
                     return true;
                 case SDL_MOUSEBUTTONUP:
                     out->type = PlatformEvent::MouseButtonUp;
                     out->button = m_currentEvent.button.button;
+                    out->down = false;
+                    return true;
+                case SDL_MOUSEWHEEL:
+                    out->type = PlatformEvent::MouseWheel;
+                    out->wheel = m_currentEvent.wheel.preciseY;
                     return true;
                 case SDL_WINDOWEVENT:
-                    if (m_currentEvent.window.event == SDL_WINDOWEVENT_RESIZED) {
+                    if (m_currentEvent.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                         out->type = PlatformEvent::WindowResize;
                         out->x = m_currentEvent.window.data1;
                         out->y = m_currentEvent.window.data2;
@@ -117,9 +135,8 @@ public:
     }
 
     void GetMouseDelta(float* dx, float* dy) override {
-        *dx = m_mouseDeltaX;
-        *dy = m_mouseDeltaY;
-        // 取完立刻清零，等待下一帧的累加
+        if (dx) *dx = m_mouseDeltaX;
+        if (dy) *dy = m_mouseDeltaY;
         m_mouseDeltaX = 0.0f;
         m_mouseDeltaY = 0.0f;
     }
@@ -129,12 +146,14 @@ public:
     }
 
     void GetWindowSize(int* w, int* h) const override {
-        *w = m_width;
-        *h = m_height;
+        if (w) *w = m_width;
+        if (h) *h = m_height;
     }
 
     void SwapBuffers() override {
-        if (m_window) SDL_GL_SwapWindow(m_window);
+        if (m_window && m_api == GraphicsAPI::OpenGL) {
+            SDL_GL_SwapWindow(m_window);
+        }
     }
 
     void* GetNativeEvent() override {
@@ -147,13 +166,14 @@ public:
     }
 
 private:
-    SDL_Window* m_window = nullptr;
-    int m_width = 0;
-    int m_height = 0;
+    GraphicsAPI     m_api = GraphicsAPI::OpenGL;
+    SDL_Window*     m_window = nullptr;
+    int             m_width = 0;
+    int             m_height = 0;
     std::thread::id m_mainThreadId;
-    SDL_Event m_currentEvent;
-    float m_mouseDeltaX = 0.0f;
-    float m_mouseDeltaY = 0.0f;
+    SDL_Event       m_currentEvent{};
+    float           m_mouseDeltaX = 0.0f;
+    float           m_mouseDeltaY = 0.0f;
 };
 
 extern "C" RETRO_API IPlatform* CreatePlatform() { return new PlatformImpl(); }

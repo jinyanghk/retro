@@ -194,26 +194,26 @@ endif()
 set_target_properties(retro_platform PROPERTIES OUTPUT_NAME "libplatform" PREFIX "")
 set_retro_output_dirs(retro_platform "${RETRO_BIN_DIR}")
 
-# 2. librenderer
-add_library(retro_renderer SHARED 
-    renderer/Renderer.cpp
-    renderer/ParticleSystem.cpp
-    renderer/TextureCache.cpp
-    renderer/ModelLoader.cpp
-    renderer/ImGuiBackend.cpp
+# 2. librenderer_gl
+add_library(retro_renderer_gl SHARED 
+    renderer_gl/Renderer.cpp
+    renderer_gl/ParticleSystem.cpp
+    renderer_gl/TextureCache.cpp
+    renderer_gl/ModelLoader.cpp
+    renderer_gl/ImGuiBackend.cpp
 )
-add_dependencies(retro_renderer engine_shaders_gen)
-target_compile_definitions(retro_renderer PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_renderer PRIVATE retro_sdk_public imgui)
-target_include_directories(retro_renderer PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${STB_INCLUDE_DIR})
+add_dependencies(retro_renderer_gl engine_shaders_gen)
+target_compile_definitions(retro_renderer_gl PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(retro_renderer_gl PRIVATE retro_sdk_public imgui)
+target_include_directories(retro_renderer_gl PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${STB_INCLUDE_DIR})
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(retro_renderer PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(retro_renderer PRIVATE ${SDL2_LIBRARY} ${GLEW_LIBRARY} ${ASSIMP_LIBRARY} OpenGL::GL)
+    target_include_directories(retro_renderer_gl PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+    target_link_libraries(retro_renderer_gl PRIVATE ${SDL2_LIBRARY} ${GLEW_LIBRARY} ${ASSIMP_LIBRARY} OpenGL::GL)
 else()
-    target_link_libraries(retro_renderer PRIVATE SDL2::SDL2 GLEW::GLEW assimp::assimp OpenGL::GL glm::glm nlohmann_json::nlohmann_json)
+    target_link_libraries(retro_renderer_gl PRIVATE SDL2::SDL2 GLEW::GLEW assimp::assimp OpenGL::GL glm::glm nlohmann_json::nlohmann_json)
 endif()
-set_target_properties(retro_renderer PROPERTIES OUTPUT_NAME "librenderer" PREFIX "")
-set_retro_output_dirs(retro_renderer "${RETRO_BIN_DIR}")
+set_target_properties(retro_renderer_gl PROPERTIES OUTPUT_NAME "librenderer_gl" PREFIX "")
+set_retro_output_dirs(retro_renderer_gl "${RETRO_BIN_DIR}")
 
 # 3. libphysics
 add_library(retro_physics SHARED physics/Physics.cpp)
@@ -335,8 +335,8 @@ add_executable(retro_editor
     editor/FileSystem.cpp editor/MapLoader.cpp
 )
 add_dependencies(retro_editor editor_shaders_gen)
-target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game retro_engine retro_renderer)
-target_include_directories(retro_editor PRIVATE renderer ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game retro_engine retro_renderer_gl)
+target_include_directories(retro_editor PRIVATE renderer_gl ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_editor PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(retro_editor PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL)
