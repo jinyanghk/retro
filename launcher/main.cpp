@@ -206,7 +206,7 @@ int main(int argc, char* argv[]) {
     // 3. 动态加载所有独立引擎模块并创建 EngineContext
     EngineModules mods{};
     mods.platformLib = LoadModuleFromDir(binDir, "platform");
-    mods.rendererLib = LoadModuleFromDir(binDir, "renderer");
+    mods.rendererLib = LoadModuleFromDir(binDir, rendererModule.c_str());
     mods.physicsLib  = LoadModuleFromDir(binDir, "physics");
     mods.engineLib   = LoadModuleFromDir(binDir, "engine");
 
