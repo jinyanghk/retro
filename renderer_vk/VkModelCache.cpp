@@ -153,40 +153,56 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
             continue;
         }
 
-        // Generic texture search: modelDir -> <gameRoot>/materials/ (recursive by filename/stem)
+        // Resolve material texture via Assimp material name (matching renderer_gl/ModelLoader.cpp)
         if (m_texCache && mesh->mMaterialIndex < scene->mNumMaterials) {
             aiMaterial* mat = scene->mMaterials[mesh->mMaterialIndex];
-            aiString texPath;
-            if (mat->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) == AI_SUCCESS ||
-                mat->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) == AI_SUCCESS) {
-                std::string rawTex = texPath.C_Str();
-                std::replace(rawTex.begin(), rawTex.end(), '\\', '/');
-                fs::path rawP(rawTex);
-                std::string pngName = rawP.stem().string() + ".png";
 
-                fs::path foundPath;
-                fs::path direct1 = modelDir / rawP.filename();
-                fs::path direct2 = fs::path(m_gameRoot) / "materials" / rawTex;
-                if (fs::exists(direct1)) {
-                    foundPath = direct1;
-                } else if (fs::exists(direct2)) {
-                    foundPath = direct2;
-                } else if (!m_gameRoot.empty()) {
-                    fs::path matRoot = fs::path(m_gameRoot) / "materials";
-                    if (fs::exists(matRoot)) {
-                        for (auto& entry : fs::recursive_directory_iterator(matRoot)) {
-                            if (entry.is_regular_file() && entry.path().filename() == pngName) {
+            std::string matName = mat->GetName().C_Str();
+            aiString texPath;
+            if ((matName.empty() || matName == "DefaultMaterial") &&
+                (mat->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) == AI_SUCCESS ||
+                 mat->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) == AI_SUCCESS)) {
+                matName = texPath.C_Str();
+            }
+
+            std::replace(matName.begin(), matName.end(), '\\', '/');
+            std::string lowerName = matName;
+            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), ::tolower);
+
+            fs::path rawP(lowerName);
+            std::string pngName = rawP.stem().string() + ".png";
+
+            fs::path foundPath;
+            fs::path direct1 = fs::path(m_gameRoot) / "materials" / (lowerName + ".png");
+            fs::path direct2 = fs::path(m_gameRoot) / "materials" / lowerName;
+            fs::path direct3 = modelDir / pngName;
+
+            if (fs::exists(direct1)) {
+                foundPath = direct1;
+            } else if (fs::exists(direct2) && fs::is_regular_file(direct2)) {
+                foundPath = direct2;
+            } else if (fs::exists(direct3)) {
+                foundPath = direct3;
+            } else if (!m_gameRoot.empty() && !pngName.empty() && pngName != ".png") {
+                fs::path matRoot = fs::path(m_gameRoot) / "materials";
+                if (fs::exists(matRoot)) {
+                    for (auto& entry : fs::recursive_directory_iterator(matRoot)) {
+                        if (entry.is_regular_file()) {
+                            std::string fn = entry.path().filename().string();
+                            std::transform(fn.begin(), fn.end(), fn.begin(), ::tolower);
+                            if (fn == pngName) {
                                 foundPath = entry.path();
                                 break;
                             }
                         }
                     }
                 }
+            }
 
-                if (!foundPath.empty()) {
-                    sm.texDescSet = m_texCache->GetTextureByPathDescriptor(foundPath.string());
-                    sm.hasTexture = (sm.texDescSet != VK_NULL_HANDLE);
-                }
+            if (!foundPath.empty()) {
+                std::cout << "[VkModelCache] Loaded model texture: " << foundPath.string() << "\n";
+                sm.texDescSet = m_texCache->GetTextureByPathDescriptor(foundPath.string());
+                sm.hasTexture = (sm.texDescSet != VK_NULL_HANDLE);
             }
         }
 
