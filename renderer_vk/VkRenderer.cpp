@@ -377,22 +377,59 @@ public:
             vkCmdBindVertexBuffers(cmd, 0, 1, &m_cubeVB, &offset);
             vkCmdBindIndexBuffer(cmd, m_cubeIB, 0, VK_INDEX_TYPE_UINT32);
 
+            // 2. Entities (3D Model if box.modelName is set, otherwise colored box)
             for (const auto& box : m_frameBoxes) {
                 glm::mat4 model = glm::translate(glm::mat4(1.0f),
-                                                 glm::vec3(box.center[0], box.center[1], box.center[2]));
-                model = glm::scale(model, glm::vec3(
-                    box.halfExtents[0] * 2.0f,
-                    box.halfExtents[1] * 2.0f,
-                    box.halfExtents[2] * 2.0f));
+                                                glm::vec3(box.center[0], box.center[1], box.center[2]));
+                model = glm::rotate(model, glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
 
-                EntityPushConstants epc{};
-                epc.mvp   = vp * model;
-                epc.color = glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f);
+                const VkLoadedModel* entMdl = (box.modelName[0] != '\0')
+                    ? m_modelCache.GetModel(box.modelName)
+                    : nullptr;
 
-                vkCmdPushConstants(cmd, m_entityPipelineLayout,
-                                   VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                   0, sizeof(EntityPushConstants), &epc);
-                vkCmdDrawIndexed(cmd, 36, 1, 0, 0, 0);
+                if (entMdl) {
+                    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_modelPipeline);
+
+                    ModelPushConstants mpc{};
+                    mpc.mvp   = vp * model;
+                    mpc.model = model;
+                    mpc.tint  = glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f);
+
+                    for (const auto& sm : entMdl->meshes) {
+                        mpc.hasTexture = sm.hasTexture ? 1 : 0;
+                        vkCmdPushConstants(cmd, m_modelPipelineLayout,
+                                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                        0, sizeof(ModelPushConstants), &mpc);
+                        if (sm.texDescSet != VK_NULL_HANDLE) {
+                            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                                    m_modelPipelineLayout, 0, 1, &sm.texDescSet, 0, nullptr);
+                        }
+                        VkDeviceSize offset = 0;
+                        vkCmdBindVertexBuffers(cmd, 0, 1, &sm.vb, &offset);
+                        vkCmdBindIndexBuffer(cmd, sm.ib, 0, VK_INDEX_TYPE_UINT32);
+                        vkCmdDrawIndexed(cmd, sm.indexCount, 1, 0, 0, 0);
+                    }
+                } else if (m_cubeVB != VK_NULL_HANDLE) {
+                    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_entityPipeline);
+
+                    model = glm::scale(model, glm::vec3(
+                        box.halfExtents[0] * 2.0f,
+                        box.halfExtents[1] * 2.0f,
+                        box.halfExtents[2] * 2.0f));
+
+                    EntityPushConstants epc{};
+                    epc.mvp   = vp * model;
+                    epc.color = glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f);
+
+                    vkCmdPushConstants(cmd, m_entityPipelineLayout,
+                                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                    0, sizeof(EntityPushConstants), &epc);
+
+                    VkDeviceSize offset = 0;
+                    vkCmdBindVertexBuffers(cmd, 0, 1, &m_cubeVB, &offset);
+                    vkCmdBindIndexBuffer(cmd, m_cubeIB, 0, VK_INDEX_TYPE_UINT32);
+                    vkCmdDrawIndexed(cmd, 36, 1, 0, 0, 0);
+                }
             }
         }
 

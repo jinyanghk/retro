@@ -153,7 +153,7 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
             continue;
         }
 
-        // Resolve diffuse texture if present
+        // Generic texture search: modelDir -> <gameRoot>/materials/ (recursive by filename/stem)
         if (m_texCache && mesh->mMaterialIndex < scene->mNumMaterials) {
             aiMaterial* mat = scene->mMaterials[mesh->mMaterialIndex];
             aiString texPath;
@@ -161,13 +161,32 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
                 mat->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) == AI_SUCCESS) {
                 std::string rawTex = texPath.C_Str();
                 std::replace(rawTex.begin(), rawTex.end(), '\\', '/');
-                fs::path candidate = modelDir / rawTex;
-                if (fs::exists(candidate)) {
-                    sm.texDescSet = m_texCache->GetTextureByPathDescriptor(candidate.string());
-                } else {
-                    sm.texDescSet = m_texCache->GetTextureByPathDescriptor(rawTex);
+                fs::path rawP(rawTex);
+                std::string pngName = rawP.stem().string() + ".png";
+
+                fs::path foundPath;
+                fs::path direct1 = modelDir / rawP.filename();
+                fs::path direct2 = fs::path(m_gameRoot) / "materials" / rawTex;
+                if (fs::exists(direct1)) {
+                    foundPath = direct1;
+                } else if (fs::exists(direct2)) {
+                    foundPath = direct2;
+                } else if (!m_gameRoot.empty()) {
+                    fs::path matRoot = fs::path(m_gameRoot) / "materials";
+                    if (fs::exists(matRoot)) {
+                        for (auto& entry : fs::recursive_directory_iterator(matRoot)) {
+                            if (entry.is_regular_file() && entry.path().filename() == pngName) {
+                                foundPath = entry.path();
+                                break;
+                            }
+                        }
+                    }
                 }
-                sm.hasTexture = (sm.texDescSet != VK_NULL_HANDLE);
+
+                if (!foundPath.empty()) {
+                    sm.texDescSet = m_texCache->GetTextureByPathDescriptor(foundPath.string());
+                    sm.hasTexture = (sm.texDescSet != VK_NULL_HANDLE);
+                }
             }
         }
 
