@@ -42,6 +42,8 @@
 
 namespace fs = std::filesystem;
 
+static float main_scale = 1.0f;
+
 static fs::path GetSelfModuleDir()
 {
 #ifdef _WIN32
@@ -718,6 +720,12 @@ private:
         ImGuiIO &io = ImGui::GetIO();
         io.IniFilename = nullptr;
         ImGui::StyleColorsDark();
+
+        // 根据显示器设置 DPI 缩放
+        main_scale = ImGui_ImplSDL2_GetContentScaleForDisplay(0);
+        ImGuiStyle& style = ImGui::GetStyle();
+        style.ScaleAllSizes(main_scale);
+        style.FontScaleDpi = main_scale;
 
         ImGui_ImplSDL2_InitForVulkan(m_window);
 

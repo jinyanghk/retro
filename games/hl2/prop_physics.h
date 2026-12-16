@@ -11,7 +11,14 @@ public:
     bool CanBePickedUp() const override { return m_canPickup && HasBody(); }
 
     glm::vec3 GetHalfExtents() const { return m_halfExtents; }
-    const std::string& GetModelName() const { return m_modelName; }
+
+    std::string GetRenderModel() const override {
+        if (m_modelName.size() > 4 && m_modelName.substr(m_modelName.size() - 4) == ".mdl") {
+            return m_modelName.substr(0, m_modelName.size() - 4) + ".gltf";
+        }
+        return m_modelName;
+    }
+    
     bool IsExplosive() const { return m_isExplosive; }
 
 private:
