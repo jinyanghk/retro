@@ -28,7 +28,7 @@
     static void* GetSym(LibHandle h, const char* name) { return reinterpret_cast<void*>(GetProcAddress(h, name)); }
     static void UnloadLib(LibHandle h) { if (h) FreeLibrary(h); }
     static const char* LastLibError() { return "LoadLibrary failed"; }
-    static constexpr const char* kLibPrefix = "";
+    static constexpr const char* kLibPrefix = "lib";
     static constexpr const char* kLibExt    = ".dll";
 #else
     #include <dlfcn.h>
@@ -185,7 +185,7 @@ int main(int argc, char* argv[]) {
             rendererModule = "renderer_vk";
             graphicsAPI    = GraphicsAPI::Vulkan;
         } else if (std::strcmp(argv[i], "-gl") == 0 || std::strcmp(argv[i], "-opengl") == 0) {
-            rendererModule = "renderer_vk";
+            rendererModule = "renderer_gl";
             graphicsAPI    = GraphicsAPI::OpenGL;
         }
     }
