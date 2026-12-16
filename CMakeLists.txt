@@ -246,15 +246,13 @@ endforeach()
 add_custom_target(retro_vk_shaders DEPENDS ${VK_SPV_OUTPUTS})
 
 add_library(retro_renderer_vk SHARED
-    renderer_vk/Renderer.cpp
+    renderer_vk/VkRenderer.cpp
+    renderer_vk/VkTextureCache.cpp
 )
 add_dependencies(retro_renderer_vk retro_vk_shaders)
 set_target_properties(retro_renderer_vk PROPERTIES OUTPUT_NAME "renderer_vk")
 target_compile_definitions(retro_renderer_vk PRIVATE RETRO_EXPORT_DLL)
-target_include_directories(retro_renderer_vk PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/renderer_vk
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party
-)
+target_include_directories(retro_renderer_vk PRIVATE ${STB_INCLUDE_DIR})
 target_link_libraries(retro_renderer_vk PRIVATE
     retro_sdk_public
     Vulkan::Vulkan

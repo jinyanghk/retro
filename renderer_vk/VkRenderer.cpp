@@ -1,7 +1,8 @@
-// renderer_vk/Renderer.cpp
+// renderer_vk/VkRenderer.cpp
 #include "IRenderer.h"
 #include "IConsole.h"
 #include "RetroAPI.h"
+#include "VkTextureCache.h"
 
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -16,10 +17,12 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <vector>
 
 #ifdef _WIN32
@@ -57,6 +60,18 @@ static fs::path GetSelfModuleDir() {
     return fs::current_path();
 }
 
+struct WorldPushConstants {
+    glm::mat4 mvp;
+    int       alphaTest;
+};
+
+struct VkMapDrawGroup {
+    uint32_t        indexOffset = 0;
+    uint32_t        indexCount  = 0;
+    VkDescriptorSet descSet     = VK_NULL_HANDLE;
+    int             alphaTest   = 0;
+};
+
 class VkRendererImpl : public IRenderer {
 public:
     bool Init(void* sdlWindow) override {
@@ -74,11 +89,17 @@ public:
         if (!CreateDepthResources()) return false;
         if (!CreateRenderPass()) return false;
         if (!CreateFramebuffers()) return false;
-        if (!CreateWorldPipeline()) return false;
         if (!CreateCommandPoolAndBuffers()) return false;
+        if (!CreateDescriptorSetLayout()) return false;
+        if (!m_texCache.Init(m_physicalDevice, m_device, m_graphicsQueue, m_cmdPool, m_texSetLayout)) {
+            std::cerr << "[VkRenderer] VkTextureCache::Init failed.\n";
+            return false;
+        }
+        m_texCache.SetGameRoot(m_gameRoot);
+        if (!CreateWorldPipeline()) return false;
         if (!CreateSyncObjects()) return false;
 
-        std::cout << "[VkRenderer] Milestone 2 initialized (3D Pipeline + Depth Buffer).\n";
+        std::cout << "[VkRenderer] Milestone 3 initialized (Textured 3D Pipeline + Depth).\n";
         return true;
     }
 
@@ -86,11 +107,16 @@ public:
         if (m_device != VK_NULL_HANDLE) {
             vkDeviceWaitIdle(m_device);
         }
+
+        m_texCache.Shutdown();
+        m_drawGroups.clear();
+
         DestroyBuffer(m_mapVB, m_mapVBMem);
         DestroyBuffer(m_mapIB, m_mapIBMem);
 
         if (m_worldPipeline)       vkDestroyPipeline(m_device, m_worldPipeline, nullptr);
         if (m_worldPipelineLayout) vkDestroyPipelineLayout(m_device, m_worldPipelineLayout, nullptr);
+        if (m_texSetLayout)        vkDestroyDescriptorSetLayout(m_device, m_texSetLayout, nullptr);
 
         for (size_t i = 0; i < kMaxFramesInFlight; ++i) {
             if (m_renderFinishedSem[i]) vkDestroySemaphore(m_device, m_renderFinishedSem[i], nullptr);
@@ -110,8 +136,14 @@ public:
         m_instance = VK_NULL_HANDLE;
     }
 
-    void SetGameRoot(const char* gameRoot) override { m_gameRoot = gameRoot ? gameRoot : ""; }
-    void SetConsole(IConsole* console) override { m_console = console; }
+    void SetGameRoot(const char* gameRoot) override {
+        m_gameRoot = gameRoot ? gameRoot : "";
+        m_texCache.SetGameRoot(m_gameRoot);
+    }
+
+    void SetConsole(IConsole* console) override {
+        m_console = console;
+    }
 
     void SetCamera(const float view[16], const float proj[16], const float pos[3]) override {
         if (view) m_view = glm::make_mat4(view);
@@ -136,6 +168,7 @@ public:
         vkDeviceWaitIdle(m_device);
         DestroyBuffer(m_mapVB, m_mapVBMem);
         DestroyBuffer(m_mapIB, m_mapIBMem);
+        m_drawGroups.clear();
 
         VkDeviceSize vbSize = static_cast<VkDeviceSize>(nv) * 11 * sizeof(float);
         VkDeviceSize ibSize = static_cast<VkDeviceSize>(ni) * sizeof(uint32_t);
@@ -159,16 +192,43 @@ public:
         std::memcpy(mapped, indices, ibSize);
         vkUnmapMemory(m_device, m_mapIBMem);
 
-        m_mapGroups.clear();
         if (groups && ng > 0) {
-            m_mapGroups.assign(groups, groups + ng);
+            m_drawGroups.reserve(ng);
+            for (uint32_t i = 0; i < ng; ++i) {
+                const auto& g = groups[i];
+                std::string matName = (g.name && g.name[0] != '\0') ? g.name : "default";
+
+                VkMapDrawGroup dg{};
+                dg.indexOffset = g.indexOffset;
+                dg.indexCount  = g.indexCount;
+                dg.descSet     = m_texCache.GetMaterialDescriptor(matName);
+
+                std::string lowerMat = matName;
+                std::transform(lowerMat.begin(), lowerMat.end(), lowerMat.begin(), ::tolower);
+                if (lowerMat.find("foliage") != std::string::npos ||
+                    lowerMat.find("grate")   != std::string::npos ||
+                    lowerMat.find("fence")   != std::string::npos ||
+                    lowerMat.find("vine")    != std::string::npos ||
+                    lowerMat.find("leaf")    != std::string::npos ||
+                    lowerMat.find("chainlink") != std::string::npos) {
+                    dg.alphaTest = 1;
+                }
+                m_drawGroups.push_back(dg);
+            }
+        } else {
+            VkMapDrawGroup dg{};
+            dg.indexOffset = 0;
+            dg.indexCount  = ni;
+            dg.descSet     = m_texCache.GetMaterialDescriptor("default");
+            dg.alphaTest   = 0;
+            m_drawGroups.push_back(dg);
         }
 
         m_mapVertexCount = nv;
         m_mapIndexCount  = ni;
         m_mapUploaded    = true;
-        std::cout << "[VkRenderer] Uploaded map geometry: " << nv << " verts, "
-                  << ni << " indices, " << m_mapGroups.size() << " material groups.\n";
+        std::cout << "[VkRenderer] Uploaded textured map: " << nv << " verts, "
+                  << ni << " indices, " << m_drawGroups.size() << " material groups.\n";
     }
 
     void BeginFrame(int width, int height) override {
@@ -199,7 +259,7 @@ public:
         vkBeginCommandBuffer(cmd, &beginInfo);
 
         VkClearValue clearValues[2]{};
-        clearValues[0].color = {{0.12f, 0.16f, 0.22f, 1.0f}};
+        clearValues[0].color = {{0.45f, 0.62f, 0.82f, 1.0f}}; // Daytime sky tint
         clearValues[1].depthStencil = {1.0f, 0};
 
         VkRenderPassBeginInfo rpInfo{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -224,26 +284,29 @@ public:
         VkRect2D scissor{{0, 0}, m_swapchainExtent};
         vkCmdSetScissor(cmd, 0, 1, &scissor);
 
-        // Draw world geometry if uploaded
+        // Draw textured world geometry
         if (m_mapUploaded && m_mapVB != VK_NULL_HANDLE && m_mapIB != VK_NULL_HANDLE) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_worldPipeline);
-
-            glm::mat4 mvp = m_proj * m_view;
-            vkCmdPushConstants(cmd, m_worldPipelineLayout, VK_SHADER_STAGE_VERTEX_BIT,
-                               0, sizeof(glm::mat4), glm::value_ptr(mvp));
 
             VkDeviceSize offset = 0;
             vkCmdBindVertexBuffers(cmd, 0, 1, &m_mapVB, &offset);
             vkCmdBindIndexBuffer(cmd, m_mapIB, 0, VK_INDEX_TYPE_UINT32);
 
-            if (!m_mapGroups.empty()) {
-                for (const auto& g : m_mapGroups) {
-                    if (g.indexCount > 0) {
-                        vkCmdDrawIndexed(cmd, g.indexCount, 1, g.indexOffset, 0, 0);
-                    }
-                }
-            } else {
-                vkCmdDrawIndexed(cmd, m_mapIndexCount, 1, 0, 0, 0);
+            WorldPushConstants pc{};
+            pc.mvp = m_proj * m_view;
+
+            for (const auto& dg : m_drawGroups) {
+                if (dg.indexCount == 0 || dg.descSet == VK_NULL_HANDLE) continue;
+
+                pc.alphaTest = dg.alphaTest;
+                vkCmdPushConstants(cmd, m_worldPipelineLayout,
+                                   VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                   0, sizeof(WorldPushConstants), &pc);
+
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                        m_worldPipelineLayout, 0, 1, &dg.descSet, 0, nullptr);
+
+                vkCmdDrawIndexed(cmd, dg.indexCount, 1, dg.indexOffset, 0, 0);
             }
         }
     }
@@ -560,7 +623,6 @@ private:
 
     bool CreateRenderPass() {
         VkAttachmentDescription attachments[2]{};
-        // Color
         attachments[0].format         = m_swapchainFormat;
         attachments[0].samples        = VK_SAMPLE_COUNT_1_BIT;
         attachments[0].loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -569,7 +631,7 @@ private:
         attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         attachments[0].initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
         attachments[0].finalLayout    = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        // Depth
+
         attachments[1].format         = m_depthFormat;
         attachments[1].samples        = VK_SAMPLE_COUNT_1_BIT;
         attachments[1].loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -624,6 +686,20 @@ private:
         return true;
     }
 
+    bool CreateDescriptorSetLayout() {
+        VkDescriptorSetLayoutBinding samplerBinding{};
+        samplerBinding.binding         = 0;
+        samplerBinding.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        samplerBinding.descriptorCount = 1;
+        samplerBinding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+        VkDescriptorSetLayoutCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        ci.bindingCount = 1;
+        ci.pBindings    = &samplerBinding;
+
+        return vkCreateDescriptorSetLayout(m_device, &ci, nullptr, &m_texSetLayout) == VK_SUCCESS;
+    }
+
     bool CreateWorldPipeline() {
         fs::path shaderDir = GetSelfModuleDir() / "shaders";
         VkShaderModule vertMod = LoadShaderModule(shaderDir / "world.vert.spv");
@@ -645,17 +721,17 @@ private:
         stages[1].module = fragMod;
         stages[1].pName  = "main";
 
-        // Stride = 11 floats: pos(3), normal(3), uv(2), color(3)
+        // Stride = 11 floats: pos(3), normal(3), color(3), uv(2)
         VkVertexInputBindingDescription binding{};
         binding.binding   = 0;
         binding.stride    = 11 * sizeof(float);
         binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
 
         VkVertexInputAttributeDescription attrs[4]{};
-        attrs[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};
-        attrs[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)};
-        attrs[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT,    6 * sizeof(float)};
-        attrs[3] = {3, 0, VK_FORMAT_R32G32B32_SFLOAT, 8 * sizeof(float)};
+        attrs[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};                 // inPos
+        attrs[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)}; // inNormal
+        attrs[2] = {2, 0, VK_FORMAT_R32G32B32_SFLOAT, 6 * sizeof(float)}; // inColor
+        attrs[3] = {3, 0, VK_FORMAT_R32G32_SFLOAT,    9 * sizeof(float)}; // inUV
 
         VkPipelineVertexInputStateCreateInfo vertexInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
         vertexInput.vertexBindingDescriptionCount   = 1;
@@ -698,11 +774,13 @@ private:
         colorBlend.pAttachments    = &blendAtt;
 
         VkPushConstantRange pcRange{};
-        pcRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+        pcRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         pcRange.offset     = 0;
-        pcRange.size       = sizeof(glm::mat4);
+        pcRange.size       = sizeof(WorldPushConstants);
 
         VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount         = 1;
+        layoutInfo.pSetLayouts            = &m_texSetLayout;
         layoutInfo.pushConstantRangeCount = 1;
         layoutInfo.pPushConstantRanges    = &pcRange;
 
@@ -792,9 +870,10 @@ private:
         return true;
     }
 
-    SDL_Window*  m_window = nullptr;
-    std::string  m_gameRoot;
-    IConsole*    m_console = nullptr;
+    SDL_Window*    m_window = nullptr;
+    std::string    m_gameRoot;
+    IConsole*      m_console = nullptr;
+    VkTextureCache m_texCache;
 
     VkInstance       m_instance       = VK_NULL_HANDLE;
     VkSurfaceKHR     m_surface        = VK_NULL_HANDLE;
@@ -819,17 +898,18 @@ private:
     VkRenderPass               m_renderPass   = VK_NULL_HANDLE;
     std::vector<VkFramebuffer> m_framebuffers;
 
-    VkPipelineLayout m_worldPipelineLayout = VK_NULL_HANDLE;
-    VkPipeline       m_worldPipeline       = VK_NULL_HANDLE;
+    VkDescriptorSetLayout m_texSetLayout        = VK_NULL_HANDLE;
+    VkPipelineLayout      m_worldPipelineLayout = VK_NULL_HANDLE;
+    VkPipeline            m_worldPipeline       = VK_NULL_HANDLE;
 
-    VkBuffer       m_mapVB          = VK_NULL_HANDLE;
-    VkDeviceMemory m_mapVBMem       = VK_NULL_HANDLE;
-    VkBuffer       m_mapIB          = VK_NULL_HANDLE;
-    VkDeviceMemory m_mapIBMem       = VK_NULL_HANDLE;
-    uint32_t       m_mapVertexCount = 0;
-    uint32_t       m_mapIndexCount  = 0;
-    bool           m_mapUploaded    = false;
-    std::vector<MapMaterialGroupPOD> m_mapGroups;
+    VkBuffer                    m_mapVB          = VK_NULL_HANDLE;
+    VkDeviceMemory              m_mapVBMem       = VK_NULL_HANDLE;
+    VkBuffer                    m_mapIB          = VK_NULL_HANDLE;
+    VkDeviceMemory              m_mapIBMem       = VK_NULL_HANDLE;
+    uint32_t                    m_mapVertexCount = 0;
+    uint32_t                    m_mapIndexCount  = 0;
+    bool                        m_mapUploaded    = false;
+    std::vector<VkMapDrawGroup> m_drawGroups;
 
     glm::mat4 m_view{1.0f};
     glm::mat4 m_proj{1.0f};
