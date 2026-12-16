@@ -19,21 +19,127 @@
 #include "TextureCache.h"
 #include "version.h"
 #include "Log.h"
-#include "FileSystem.h"
 #include "Property.h"
 #include "UndoStack.h"
 
-#include "RetroAPI.h"
+// Engine SDK interfaces (loaded dynamically from libengine)
+#include "IFileSystem.h"
+#include "IMapLoader.h"
 
 #ifdef _WIN32
-#include <windows.h>
+    #define WIN32_LEAN_AND_MEAN
+    #include <windows.h>
+    using LibHandle = HMODULE;
+    static LibHandle LoadLib(const char* path) { return LoadLibraryA(path); }
+    static void* GetSym(LibHandle h, const char* name) { return reinterpret_cast<void*>(GetProcAddress(h, name)); }
+    static void UnloadLib(LibHandle h) { if (h) FreeLibrary(h); }
+    static constexpr const char* kEngineLibName = "engine.dll";
+#else
+    #include <dlfcn.h>
+    #ifdef __APPLE__
+        #include <mach-o/dyld.h>
+        static constexpr const char* kEngineLibName = "libengine.dylib";
+    #else
+        #include <unistd.h>
+        static constexpr const char* kEngineLibName = "libengine.so";
+    #endif
+    using LibHandle = void*;
+    static LibHandle LoadLib(const char* path) { return dlopen(path, RTLD_NOW | RTLD_LOCAL); }
+    static void* GetSym(LibHandle h, const char* name) { return dlsym(h, name); }
+    static void UnloadLib(LibHandle h) { if (h) dlclose(h); }
 #endif
 
 #include <iostream>
 #include <filesystem>
 #include <set>
+#include <cstring>
 
 namespace fs = std::filesystem;
+
+// Dynamic engine module handles & interfaces
+using CreateFSFn         = IFileSystem* (*)();
+using DestroyFSFn        = void (*)(IFileSystem*);
+using CreateMapLoaderFn  = IMapLoader* (*)();
+using DestroyMapLoaderFn = void (*)(IMapLoader*);
+
+IFileSystem*       g_fs               = nullptr;
+
+static LibHandle          g_engineLib        = nullptr;
+static IMapLoader*        g_mapLoader        = nullptr;
+static DestroyFSFn        g_destroyFS        = nullptr;
+static DestroyMapLoaderFn g_destroyMapLoader = nullptr;
+
+static fs::path GetExecutableDir() {
+#ifdef _WIN32
+    char buf[MAX_PATH];
+    DWORD len = GetModuleFileNameA(nullptr, buf, MAX_PATH);
+    if (len > 0 && len < MAX_PATH) return fs::path(buf).parent_path();
+#elif defined(__APPLE__)
+    char buf[4096];
+    uint32_t size = sizeof(buf);
+    if (_NSGetExecutablePath(buf, &size) == 0) return fs::weakly_canonical(fs::path(buf)).parent_path();
+#else
+    char buf[4096];
+    ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (len > 0) {
+        buf[len] = '\0';
+        return fs::path(buf).parent_path();
+    }
+#endif
+    return fs::current_path();
+}
+
+static bool InitEngineModules(const std::string& gameRoot) {
+    fs::path exeDir = GetExecutableDir();
+    fs::path candidate1 = exeDir / kEngineLibName;
+    fs::path candidate2 = exeDir / "bin" / kEngineLibName;
+
+    if (fs::exists(candidate1)) {
+        g_engineLib = LoadLib(candidate1.string().c_str());
+    } else if (fs::exists(candidate2)) {
+        g_engineLib = LoadLib(candidate2.string().c_str());
+    } else {
+        g_engineLib = LoadLib(kEngineLibName);
+    }
+
+    if (!g_engineLib) {
+        std::cerr << "[Editor] Failed to load " << kEngineLibName << "\n";
+        return false;
+    }
+
+    auto createFS        = reinterpret_cast<CreateFSFn>(GetSym(g_engineLib, "CreateFileSystem"));
+    g_destroyFS          = reinterpret_cast<DestroyFSFn>(GetSym(g_engineLib, "DestroyFileSystem"));
+    auto createMapLoader = reinterpret_cast<CreateMapLoaderFn>(GetSym(g_engineLib, "CreateMapLoader"));
+    g_destroyMapLoader   = reinterpret_cast<DestroyMapLoaderFn>(GetSym(g_engineLib, "DestroyMapLoader"));
+
+    if (!createFS || !g_destroyFS || !createMapLoader || !g_destroyMapLoader) {
+        std::cerr << "[Editor] Missing symbols in " << kEngineLibName << "\n";
+        return false;
+    }
+
+    g_fs = createFS();
+    g_fs->Init(gameRoot.c_str());
+
+    g_mapLoader = createMapLoader();
+    g_mapLoader->SetFileSystem(g_fs);
+    return true;
+}
+
+static void ShutdownEngineModules() {
+    if (g_mapLoader && g_destroyMapLoader) {
+        g_destroyMapLoader(g_mapLoader);
+        g_mapLoader = nullptr;
+    }
+    if (g_fs && g_destroyFS) {
+        g_fs->Shutdown();
+        g_destroyFS(g_fs);
+        g_fs = nullptr;
+    }
+    if (g_engineLib) {
+        UnloadLib(g_engineLib);
+        g_engineLib = nullptr;
+    }
+}
 
 // 全局定义
 Camera g_cam;
@@ -107,9 +213,11 @@ static void OnImportMap() {
     }
 }
 
-extern "C" RETRO_DLLIMPORT bool LoadMapBVH(const char* filename, MapData& outData);
 static void OnLoadBvh() {
-    if (!LoadMapBVH((currentMap+".bvh").c_str(), g_loadedMapData)) { LogAdd("[EDITOR] Failed to load BVH"); return; }
+    if (!g_mapLoader || !g_mapLoader->LoadMapBVH((currentMap+".bvh").c_str(), g_loadedMapData)) {
+        LogAdd("[EDITOR] Failed to load BVH");
+        return;
+    }
     g_bLoadedBvh = true; g_editorNavNodes = g_loadedMapData.navNodes;
     UploadBvhToGL(g_loadedMapData);
 }
@@ -117,9 +225,9 @@ static void OnLoadBvh() {
 static void OnCompileAndRun() {
     if (!ExportMapJson(currentMap+".json")) { LogAdd("[COMPILE] export FAILED"); return; }
 #ifdef _WIN32
-    std::string cmdMap = "bvh.exe", cmdGame = "retro.exe";
+    std::string cmdMap = "bvh.exe", cmdGame = "launcher.exe";
 #else
-    std::string cmdMap = "./bvh", cmdGame = "./retro";
+    std::string cmdMap = "./bvh", cmdGame = "./launcher";
 #endif
     cmdMap+=" -n -b -i "+currentMap+".json -o "+currentMap+".bvh";
     int ret = system(cmdMap.c_str());
@@ -128,6 +236,7 @@ static void OnCompileAndRun() {
     ret = system(cmdGame.c_str());
     snprintf(b, sizeof(b), "[COMPILE] %s exit=%d", cmdGame.c_str(), ret); LogAdd(b);
 }
+
 void CheckNavCollisions() {
     g_badNavLinks.clear(); g_badNavNodes.clear();
     for (size_t i = 0; i < g_editorNavNodes.size(); i++) {
@@ -147,12 +256,29 @@ void CheckNavCollisions() {
 }
 
 int main(int argc, char** argv) {
-    std::cout << "branch: " << Version::GIT_BRANCH 
-                << ", commit: " << Version::GIT_HASH << ", " 
-                << Version::CMAKE_BUILD_TYPE << std::endl;
-    FileSystem::Init("../hl2");
-    ScanMaterialsRecursive("./materials");
-    for (int i = 1; i < argc; ++i) if (std::strcmp(argv[i], "-map") == 0 && i + 1 < argc) currentMap = argv[++i];
+    std::cout << "branch: " << Version::GIT_BRANCH
+              << ", commit: " << Version::GIT_HASH << ", "
+              << Version::CMAKE_BUILD_TYPE << std::endl;
+
+    std::string gameName = "hl2";
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "-map") == 0 && i + 1 < argc) {
+            currentMap = argv[++i];
+        } else if (std::strcmp(argv[i], "-game") == 0 && i + 1 < argc) {
+            gameName = argv[++i];
+        }
+    }
+
+    fs::path exeDir = GetExecutableDir();
+    fs::path rootDir = (exeDir.filename() == "bin") ? exeDir.parent_path() : exeDir;
+    std::string gameRoot = fs::weakly_canonical(rootDir / gameName).string() + "/";
+
+    if (!InitEngineModules(gameRoot)) {
+        ShutdownEngineModules();
+        return 1;
+    }
+
+    ScanMaterialsRecursive((fs::path(gameRoot) / "materials").string());
 
 #ifdef _WIN32
     ::SetProcessDPIAware();
@@ -168,7 +294,10 @@ int main(int argc, char** argv) {
     SDL_GL_MakeCurrent(g_window, g_glContext);
     SDL_GL_SetSwapInterval(1);
     glewExperimental = GL_TRUE;
-    if (glewInit() != GLEW_OK) return 1;
+    if (glewInit() != GLEW_OK) {
+        ShutdownEngineModules();
+        return 1;
+    }
 
     IMGUI_CHECKVERSION(); ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO(); io.IniFilename = nullptr; io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
@@ -201,13 +330,13 @@ int main(int argc, char** argv) {
         ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplSDL2_NewFrame(); ImGui::NewFrame();
         ImGuizmo::BeginFrame();
         EditorLayout::Begin(); DrawMenuBar(); DrawToolsPanel();
-        
+
         PanelResult panelRes;
         DrawScenePanel(&g_iSelectedEntity, &g_iSelectedBrush, panelRes);
         Draw3DView(g_bLeftMouseDown, g_bRightMouseDown, g_bMiddleMouseDown);
         Draw2DViews(panelRes);
         DrawCompileOptionsWindow(); DrawMaterialBrowserWindow();
-        if(g_bShowGraph)DrawGraphEditorPanel();
+        if (g_bShowGraph) DrawGraphEditorPanel();
 
         if (panelRes.bRequestNew) {
             UndoStack::Instance().PushSnapshot("New Brush");
@@ -225,7 +354,7 @@ int main(int argc, char** argv) {
         }
         if (panelRes.bRequestDelete && panelRes.targetId != 0) { g_pendingDeleteBrushIds.insert(panelRes.targetId); g_iSelectedBrush = -1; }
         if (panelRes.bRequestDeleteEntity && panelRes.targetEntityId != 0) { g_pendingDeleteEntityIds.insert(panelRes.targetEntityId); g_iSelectedEntity = -1; }
-        
+
         if (panelRes.bRequestNewEntity && !panelRes.szNewEntityClass.empty()) {
             UndoStack::Instance().PushSnapshot("New Entity");
             CEntity e; e.m_id = GenerateUniqueID(); e.m_szName = panelRes.szNewEntityClass; e.m_vecPos = panelRes.newEntityPos;
@@ -260,8 +389,11 @@ int main(int argc, char** argv) {
             g_pendingDeleteEntityIds.clear(); g_iSelectedEntity = -1;
         }
     }
+
     CleanupGL();
     ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplSDL2_Shutdown(); ImGui::DestroyContext();
     SDL_GL_DeleteContext(g_glContext); SDL_DestroyWindow(g_window); SDL_Quit();
+
+    ShutdownEngineModules();
     return 0;
 }

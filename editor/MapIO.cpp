@@ -4,7 +4,6 @@
 #include "Panels.h"
 #include "Log.h"
 #include "Graph.h"
-#include "FileSystem.h"
 
 #include <map> // for gcc13 + nlohmann_json
 #include <nlohmann/json.hpp>
@@ -152,19 +151,27 @@ bool ExportMapJson(const std::string& path)
 
 bool ImportMapJson(const std::string& path)
 {
-    std::string content = FileSystem::ReadFile(path);
-    if (content.empty()) 
-    { 
-        LogAdd("[MAP] FAILED to open map"); 
-        return false; 
+    if (!g_fs) {
+        LogAdd("[MAP] g_fs not initialized");
+        return false;
     }
+
+    uint32_t fileSize = 0;
+    const char* rawData = g_fs->ReadFile(path.c_str(), &fileSize);
+    if (!rawData || fileSize == 0) {
+        LogAdd("[MAP] FAILED to open map");
+        return false;
+    }
+
+    std::string content(rawData, fileSize);
     json root;
-    try { 
-        root = json::parse(content);  
+    try {
+        root = json::parse(content);
     } catch (const std::exception& e) {
         char b[256]; snprintf(b, sizeof(b), "[MAP] json parse error: %s", e.what()); LogAdd(b);
         return false;
     }
+
 
     g_brushes.clear();
     g_entities.clear();

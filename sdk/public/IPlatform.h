@@ -1,5 +1,11 @@
+// sdk/public/IPlatform.h
 #pragma once
 #include <cstdint>
+
+enum class GraphicsAPI : uint32_t {
+    OpenGL = 0,
+    Vulkan = 1
+};
 
 // 平台无关的事件结构（POD）
 struct PlatformEvent {
@@ -28,16 +34,17 @@ class IPlatform {
 public:
     virtual ~IPlatform() = default;
 
-    virtual bool Init(const char* title, int width, int height) = 0;
+    virtual bool Init(const char* title, int width, int height,
+                      GraphicsAPI api = GraphicsAPI::OpenGL) = 0;
     virtual void Shutdown() = 0;
 
     // 返回 false 表示事件队列已空
     virtual bool PollEvent(PlatformEvent* out) = 0;
 
-    // 主线程断言：SDL2 + OpenGL 硬性要求
+    // 主线程断言：SDL2 窗口与渲染 API 硬性要求
     virtual bool IsMainThread() const = 0;
 
-    // 窗口句柄，给 librenderer 创建 GL 上下文用（内部是 SDL_Window*）
+    // 窗口句柄，给 librenderer 创建渲染上下文 / Surface 用（内部是 SDL_Window*）
     virtual void* GetNativeWindow() const = 0;
 
     // 输入状态
@@ -48,7 +55,7 @@ public:
     // 窗口尺寸
     virtual void GetWindowSize(int* w, int* h) const = 0;
 
-    // 交换缓冲（SDL_GL_SwapWindow 封装）
+    // 交换缓冲（仅 OpenGL 模式调用 SDL_GL_SwapWindow；Vulkan 模式下为 no-op）
     virtual void SwapBuffers() = 0;
 
     // SDL_Event*，给 ImGui 后端用

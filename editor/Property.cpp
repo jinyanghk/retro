@@ -1,9 +1,10 @@
 #include "Property.h"
-#include "FileSystem.h"
+#include "Globals.h"
 
-#include <sstream>   // 👈 必须显式加这一行
-#include <map> // for gcc13 + nlohmann_json
+#include <sstream>
+#include <map>
 #include <cstdio>
+#include <vector>
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
@@ -28,16 +29,22 @@ void Property::Clear() { m_classes.clear(); }
 
 bool Property::LoadFromFile(const std::string& path)
 {
-    // 1. 调用 FileSystem 读取文件
-    std::string content = FileSystem::ReadFile(path);
-    
-    // 2. 判断是否读取成功（ReadFile 失败会返回空字符串）
-    if (content.empty()) {
+    if (!g_fs) {
+        printf("[Property] g_fs not initialized\n");
+        return false;
+    }
+
+    // 1. 先查询文件大小，再通过 IFileSystem::ReadFile 读入缓冲区
+    uint32_t fileSize = 0;
+    const char* rawData = g_fs->ReadFile(path.c_str(), &fileSize);
+    if (!rawData || fileSize == 0) {
         printf("[Property] cannot open or empty file: %s\n", path.c_str());
         return false;
     }
 
-    // 3. 直接从字符串解析 JSON
+    std::string content(rawData, fileSize);
+
+    // 2. 直接从字符串解析 JSON
     json j;
     try { 
         j = json::parse(content); 
