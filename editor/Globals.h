@@ -10,6 +10,7 @@
 #include "Brush.h"
 #include "Entity.h"
 #include "ImGuizmo.h"
+#include "IFileSystem.h"
 
 enum GizmoMode {
     GIZMO_NONE = 0,
@@ -107,3 +108,5 @@ void AddBrushToSelection(int index);
 void AddEntityToSelection(int index);
 void ToggleBrushSelection(int index);
 void ToggleEntitySelection(int index);
+
+extern IFileSystem* g_fs;

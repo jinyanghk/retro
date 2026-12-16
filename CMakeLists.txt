@@ -332,11 +332,11 @@ add_executable(retro_editor
     editor/GL.cpp editor/Picking.cpp editor/Gizmo.cpp
     editor/Viewport.cpp editor/Input.cpp editor/BVH.cpp
     editor/Common.cpp editor/Scene.cpp editor/Graph.cpp
-    editor/FileSystem.cpp editor/MapLoader.cpp
+    editor/TextureCache.cpp
 )
 add_dependencies(retro_editor editor_shaders_gen)
-target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game retro_engine retro_renderer_gl)
-target_include_directories(retro_editor PRIVATE renderer_gl ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game)
+target_include_directories(retro_editor PRIVATE ${STB_INCLUDE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_editor PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(retro_editor PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL)
