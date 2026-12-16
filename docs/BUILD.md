@@ -230,3 +230,14 @@ rmdir /s /q build-msvc
 cmake -B build-msvc -DCMAKE_BUILD_TYPE=Release -G "NMake Makefiles"
 cmake --build build-msvc
 ```
+
+## vulkan
+
+```sh
+sudo apt install -y \
+    libvulkan-dev \
+    vulkan-tools \
+    vulkan-validationlayers \
+    glslang-tools \
+    mesa-vulkan-drivers
+```

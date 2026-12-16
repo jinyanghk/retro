@@ -94,6 +94,7 @@ else()
     find_package(nlohmann_json REQUIRED)
     find_package(assimp REQUIRED)
     find_package(OpenAL REQUIRED)
+    find_package(Vulkan REQUIRED)
     find_path(STB_INCLUDE_DIR NAMES stb_image.h PATH_SUFFIXES stb REQUIRED)
 endif()
 
@@ -214,6 +215,22 @@ else()
 endif()
 set_target_properties(retro_renderer_gl PROPERTIES OUTPUT_NAME "librenderer_gl" PREFIX "")
 set_retro_output_dirs(retro_renderer_gl "${RETRO_BIN_DIR}")
+
+# 3.2b Vulkan Renderer DLL (librenderer_vk)
+add_library(retro_renderer_vk SHARED 
+    renderer_vk/Renderer.cpp
+)
+set_target_properties(retro_renderer_vk PROPERTIES OUTPUT_NAME "renderer_vk")
+target_compile_definitions(retro_renderer_vk PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(retro_renderer_vk PRIVATE
+    retro_sdk_public
+    Vulkan::Vulkan
+    SDL2::SDL2
+    assimp::assimp
+    imgui
+)
+set_retro_output_dirs(retro_renderer_vk "${RETRO_BIN_DIR}")
+
 
 # 3. libphysics
 add_library(retro_physics SHARED physics/Physics.cpp)
