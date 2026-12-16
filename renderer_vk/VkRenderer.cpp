@@ -3,6 +3,7 @@
 #include "IConsole.h"
 #include "RetroAPI.h"
 #include "VkTextureCache.h"
+#include "VkModelCache.h"
 
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -14,6 +15,7 @@
 
 #include <vulkan/vulkan.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
@@ -65,11 +67,29 @@ struct WorldPushConstants {
     int       alphaTest;
 };
 
+struct EntityPushConstants {
+    glm::mat4 mvp;
+    glm::vec4 color;
+};
+
+struct ModelPushConstants {
+    glm::mat4 mvp;
+    glm::mat4 model;
+    glm::vec4 tint;
+    int       hasTexture;
+};
+
 struct VkMapDrawGroup {
     uint32_t        indexOffset = 0;
     uint32_t        indexCount  = 0;
     VkDescriptorSet descSet     = VK_NULL_HANDLE;
     int             alphaTest   = 0;
+};
+
+struct CachedStaticModel {
+    std::string modelPath;
+    glm::mat4   modelMatrix{1.0f};
+    glm::vec3   color{1.0f};
 };
 
 class VkRendererImpl : public IRenderer {
@@ -91,15 +111,23 @@ public:
         if (!CreateFramebuffers()) return false;
         if (!CreateCommandPoolAndBuffers()) return false;
         if (!CreateDescriptorSetLayout()) return false;
+
         if (!m_texCache.Init(m_physicalDevice, m_device, m_graphicsQueue, m_cmdPool, m_texSetLayout)) {
             std::cerr << "[VkRenderer] VkTextureCache::Init failed.\n";
             return false;
         }
         m_texCache.SetGameRoot(m_gameRoot);
+
+        m_modelCache.Init(m_physicalDevice, m_device, &m_texCache);
+        m_modelCache.SetGameRoot(m_gameRoot);
+
+        if (!CreateUnitCubeMesh()) return false;
         if (!CreateWorldPipeline()) return false;
+        if (!CreateEntityPipeline()) return false;
+        if (!CreateModelPipeline()) return false;
         if (!CreateSyncObjects()) return false;
 
-        std::cout << "[VkRenderer] Milestone 3 initialized (Textured 3D Pipeline + Depth).\n";
+        std::cout << "[VkRenderer] Milestone 4 initialized (World + Entities + Models + Viewmodel).\n";
         return true;
     }
 
@@ -108,15 +136,22 @@ public:
             vkDeviceWaitIdle(m_device);
         }
 
+        m_modelCache.Shutdown();
         m_texCache.Shutdown();
         m_drawGroups.clear();
 
         DestroyBuffer(m_mapVB, m_mapVBMem);
         DestroyBuffer(m_mapIB, m_mapIBMem);
+        DestroyBuffer(m_cubeVB, m_cubeVBMem);
+        DestroyBuffer(m_cubeIB, m_cubeIBMem);
 
-        if (m_worldPipeline)       vkDestroyPipeline(m_device, m_worldPipeline, nullptr);
-        if (m_worldPipelineLayout) vkDestroyPipelineLayout(m_device, m_worldPipelineLayout, nullptr);
-        if (m_texSetLayout)        vkDestroyDescriptorSetLayout(m_device, m_texSetLayout, nullptr);
+        if (m_modelPipeline)        vkDestroyPipeline(m_device, m_modelPipeline, nullptr);
+        if (m_modelPipelineLayout)  vkDestroyPipelineLayout(m_device, m_modelPipelineLayout, nullptr);
+        if (m_entityPipeline)       vkDestroyPipeline(m_device, m_entityPipeline, nullptr);
+        if (m_entityPipelineLayout) vkDestroyPipelineLayout(m_device, m_entityPipelineLayout, nullptr);
+        if (m_worldPipeline)        vkDestroyPipeline(m_device, m_worldPipeline, nullptr);
+        if (m_worldPipelineLayout)  vkDestroyPipelineLayout(m_device, m_worldPipelineLayout, nullptr);
+        if (m_texSetLayout)         vkDestroyDescriptorSetLayout(m_device, m_texSetLayout, nullptr);
 
         for (size_t i = 0; i < kMaxFramesInFlight; ++i) {
             if (m_renderFinishedSem[i]) vkDestroySemaphore(m_device, m_renderFinishedSem[i], nullptr);
@@ -139,6 +174,7 @@ public:
     void SetGameRoot(const char* gameRoot) override {
         m_gameRoot = gameRoot ? gameRoot : "";
         m_texCache.SetGameRoot(m_gameRoot);
+        m_modelCache.SetGameRoot(m_gameRoot);
     }
 
     void SetConsole(IConsole* console) override {
@@ -149,8 +185,7 @@ public:
         if (view) m_view = glm::make_mat4(view);
         if (proj) {
             m_proj = glm::make_mat4(proj);
-            // Flip Y for Vulkan NDC (OpenGL Y+ up -> Vulkan Y+ down)
-            m_proj[1][1] *= -1.0f;
+            m_proj[1][1] *= -1.0f; // Flip Y for Vulkan NDC
         }
         if (pos) m_camPos = glm::vec3(pos[0], pos[1], pos[2]);
     }
@@ -159,11 +194,7 @@ public:
                    const uint32_t* indices, uint32_t ni,
                    const MapMaterialGroupPOD* groups, uint32_t ng) override {
         if (!verts || nv == 0 || !indices || ni == 0) return;
-
-        // Avoid re-uploading identical map buffers every frame if already uploaded
-        if (m_mapUploaded && m_mapVertexCount == nv && m_mapIndexCount == ni) {
-            return;
-        }
+        if (m_mapUploaded && m_mapVertexCount == nv && m_mapIndexCount == ni) return;
 
         vkDeviceWaitIdle(m_device);
         DestroyBuffer(m_mapVB, m_mapVBMem);
@@ -175,9 +206,7 @@ public:
 
         if (!CreateBuffer(vbSize, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                          m_mapVB, m_mapVBMem)) {
-            return;
-        }
+                          m_mapVB, m_mapVBMem)) return;
         void* mapped = nullptr;
         vkMapMemory(m_device, m_mapVBMem, 0, vbSize, 0, &mapped);
         std::memcpy(mapped, verts, vbSize);
@@ -185,9 +214,7 @@ public:
 
         if (!CreateBuffer(ibSize, VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                          m_mapIB, m_mapIBMem)) {
-            return;
-        }
+                          m_mapIB, m_mapIBMem)) return;
         vkMapMemory(m_device, m_mapIBMem, 0, ibSize, 0, &mapped);
         std::memcpy(mapped, indices, ibSize);
         vkUnmapMemory(m_device, m_mapIBMem);
@@ -205,11 +232,11 @@ public:
 
                 std::string lowerMat = matName;
                 std::transform(lowerMat.begin(), lowerMat.end(), lowerMat.begin(), ::tolower);
-                if (lowerMat.find("foliage") != std::string::npos ||
-                    lowerMat.find("grate")   != std::string::npos ||
-                    lowerMat.find("fence")   != std::string::npos ||
-                    lowerMat.find("vine")    != std::string::npos ||
-                    lowerMat.find("leaf")    != std::string::npos ||
+                if (lowerMat.find("foliage")   != std::string::npos ||
+                    lowerMat.find("grate")     != std::string::npos ||
+                    lowerMat.find("fence")     != std::string::npos ||
+                    lowerMat.find("vine")      != std::string::npos ||
+                    lowerMat.find("leaf")      != std::string::npos ||
                     lowerMat.find("chainlink") != std::string::npos) {
                     dg.alphaTest = 1;
                 }
@@ -220,18 +247,47 @@ public:
             dg.indexOffset = 0;
             dg.indexCount  = ni;
             dg.descSet     = m_texCache.GetMaterialDescriptor("default");
-            dg.alphaTest   = 0;
             m_drawGroups.push_back(dg);
         }
 
         m_mapVertexCount = nv;
         m_mapIndexCount  = ni;
         m_mapUploaded    = true;
-        std::cout << "[VkRenderer] Uploaded textured map: " << nv << " verts, "
-                  << ni << " indices, " << m_drawGroups.size() << " material groups.\n";
+    }
+
+    void SubmitEntities(const GameRenderBoxPOD* boxes, uint32_t count) override {
+        m_frameBoxes.clear();
+        if (boxes && count > 0) {
+            m_frameBoxes.assign(boxes, boxes + count);
+        }
+    }
+
+    void SubmitStaticModels(const StaticModelDrawItem* items, uint32_t count) override {
+        m_frameModels.clear();
+        if (!items || count == 0) return;
+        m_frameModels.reserve(count);
+        for (uint32_t i = 0; i < count; ++i) {
+            CachedStaticModel cm;
+            cm.modelPath   = items[i].modelPath ? items[i].modelPath : "";
+            cm.modelMatrix = glm::make_mat4(items[i].model);
+            cm.color       = glm::vec3(1.0f);
+            m_frameModels.push_back(std::move(cm));
+        }
+    }
+
+    void SubmitGameSnapshot(const GameRenderSnapshotPOD* snap) override {
+        if (snap) {
+            m_snapshot    = *snap;
+            m_hasSnapshot = true;
+        } else {
+            m_hasSnapshot = false;
+        }
     }
 
     void BeginFrame(int width, int height) override {
+        m_frameBoxes.clear();
+        m_frameModels.clear();
+
         if (width <= 0 || height <= 0) {
             m_minimized = true;
             return;
@@ -251,6 +307,10 @@ public:
         }
 
         vkResetFences(m_device, 1, &m_inFlightFences[m_currentFrame]);
+    }
+
+    void EndFrame() override {
+        if (m_minimized) return;
 
         VkCommandBuffer cmd = m_cmdBuffers[m_currentFrame];
         vkResetCommandBuffer(cmd, 0);
@@ -259,7 +319,7 @@ public:
         vkBeginCommandBuffer(cmd, &beginInfo);
 
         VkClearValue clearValues[2]{};
-        clearValues[0].color = {{0.45f, 0.62f, 0.82f, 1.0f}}; // Daytime sky tint
+        clearValues[0].color = {{0.45f, 0.62f, 0.82f, 1.0f}};
         clearValues[1].depthStencil = {1.0f, 0};
 
         VkRenderPassBeginInfo rpInfo{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -284,7 +344,9 @@ public:
         VkRect2D scissor{{0, 0}, m_swapchainExtent};
         vkCmdSetScissor(cmd, 0, 1, &scissor);
 
-        // Draw textured world geometry
+        glm::mat4 vp = m_proj * m_view;
+
+        // 1. World Map Geometry
         if (m_mapUploaded && m_mapVB != VK_NULL_HANDLE && m_mapIB != VK_NULL_HANDLE) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_worldPipeline);
 
@@ -293,28 +355,150 @@ public:
             vkCmdBindIndexBuffer(cmd, m_mapIB, 0, VK_INDEX_TYPE_UINT32);
 
             WorldPushConstants pc{};
-            pc.mvp = m_proj * m_view;
+            pc.mvp = vp;
 
             for (const auto& dg : m_drawGroups) {
                 if (dg.indexCount == 0 || dg.descSet == VK_NULL_HANDLE) continue;
-
                 pc.alphaTest = dg.alphaTest;
                 vkCmdPushConstants(cmd, m_worldPipelineLayout,
                                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                    0, sizeof(WorldPushConstants), &pc);
-
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                                         m_worldPipelineLayout, 0, 1, &dg.descSet, 0, nullptr);
-
                 vkCmdDrawIndexed(cmd, dg.indexCount, 1, dg.indexOffset, 0, 0);
             }
         }
-    }
 
-    void EndFrame() override {
-        if (m_minimized) return;
+        // 2. Entity Boxes (SubmitEntities)
+        if (!m_frameBoxes.empty() && m_cubeVB != VK_NULL_HANDLE) {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_entityPipeline);
 
-        VkCommandBuffer cmd = m_cmdBuffers[m_currentFrame];
+            VkDeviceSize offset = 0;
+            vkCmdBindVertexBuffers(cmd, 0, 1, &m_cubeVB, &offset);
+            vkCmdBindIndexBuffer(cmd, m_cubeIB, 0, VK_INDEX_TYPE_UINT32);
+
+            for (const auto& box : m_frameBoxes) {
+                glm::mat4 model = glm::translate(glm::mat4(1.0f),
+                                                 glm::vec3(box.center[0], box.center[1], box.center[2]));
+                model = glm::scale(model, glm::vec3(
+                    box.halfExtents[0] * 2.0f,
+                    box.halfExtents[1] * 2.0f,
+                    box.halfExtents[2] * 2.0f));
+
+                EntityPushConstants epc{};
+                epc.mvp   = vp * model;
+                epc.color = glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f);
+
+                vkCmdPushConstants(cmd, m_entityPipelineLayout,
+                                   VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                   0, sizeof(EntityPushConstants), &epc);
+                vkCmdDrawIndexed(cmd, 36, 1, 0, 0, 0);
+            }
+        }
+
+        // 3. Static Assimp Models (SubmitStaticModels)
+        if (!m_frameModels.empty()) {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_modelPipeline);
+
+            for (const auto& item : m_frameModels) {
+                const VkLoadedModel* mdl = m_modelCache.GetModel(item.modelPath);
+                if (!mdl) continue;
+
+                ModelPushConstants mpc{};
+                mpc.mvp   = vp * item.modelMatrix;
+                mpc.model = item.modelMatrix;
+                mpc.tint  = glm::vec4(item.color, 1.0f);
+
+                for (const auto& sm : mdl->meshes) {
+                    mpc.hasTexture = sm.hasTexture ? 1 : 0;
+                    vkCmdPushConstants(cmd, m_modelPipelineLayout,
+                                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                       0, sizeof(ModelPushConstants), &mpc);
+                    if (sm.texDescSet != VK_NULL_HANDLE) {
+                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                                m_modelPipelineLayout, 0, 1, &sm.texDescSet, 0, nullptr);
+                    }
+                    VkDeviceSize offset = 0;
+                    vkCmdBindVertexBuffers(cmd, 0, 1, &sm.vb, &offset);
+                    vkCmdBindIndexBuffer(cmd, sm.ib, 0, VK_INDEX_TYPE_UINT32);
+                    vkCmdDrawIndexed(cmd, sm.indexCount, 1, 0, 0, 0);
+                }
+            }
+        }
+
+        // 4. First-Person Weapon Viewmodel (SubmitGameSnapshot)
+        if (m_hasSnapshot && m_snapshot.weaponModelPath[0] != '\0') {
+            const VkLoadedModel* vm = m_modelCache.GetModel(m_snapshot.weaponModelPath);
+            if (vm) {
+                // Clear depth buffer so viewmodel never clips into world geometry
+                VkClearAttachment clearDepth{};
+                clearDepth.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+                clearDepth.clearValue.depthStencil = {1.0f, 0};
+
+                VkClearRect clearRect{};
+                clearRect.rect.offset = {0, 0};
+                clearRect.rect.extent = m_swapchainExtent;
+                clearRect.baseArrayLayer = 0;
+                clearRect.layerCount     = 1;
+                vkCmdClearAttachments(cmd, 1, &clearDepth, 1, &clearRect);
+
+                // Reconstruct camera basis from m_view (matching renderer_gl)
+                glm::mat4 invView = glm::inverse(m_view);
+                glm::vec3 camRight   = glm::vec3(invView[0]);
+                glm::vec3 camUp      = glm::vec3(invView[1]);
+                glm::vec3 camForward = -glm::vec3(invView[2]);
+
+                float recoilKick = 0.0f;
+                if (m_snapshot.recoilDuration > 0.0f && m_snapshot.recoilTimer > 0.0f) {
+                    float t = m_snapshot.recoilTimer / m_snapshot.recoilDuration;
+                    recoilKick = t * 4.0f;
+                }
+
+                glm::vec3 gunPos = m_camPos
+                    + camRight   * m_snapshot.weaponOffset[0]
+                    + camUp      * m_snapshot.weaponOffset[1]
+                    + camForward * (m_snapshot.weaponOffset[2] - recoilKick);
+
+                glm::mat4 gunModel = glm::translate(glm::mat4(1.0f), gunPos);
+                // Align weapon orientation with camera basis
+                glm::mat4 camRot(1.0f);
+                camRot[0] = glm::vec4(camRight, 0.0f);
+                camRot[1] = glm::vec4(camUp, 0.0f);
+                camRot[2] = glm::vec4(-camForward, 0.0f);
+                gunModel *= camRot;
+
+                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[1]), glm::vec3(0, 1, 0));
+                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[0] + recoilKick * 2.5f), glm::vec3(1, 0, 0));
+                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[2]), glm::vec3(0, 0, 1));
+                gunModel = glm::scale(gunModel, glm::vec3(
+                    m_snapshot.weaponScale[0],
+                    m_snapshot.weaponScale[1],
+                    m_snapshot.weaponScale[2]));
+
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_modelPipeline);
+
+                ModelPushConstants mpc{};
+                mpc.mvp   = vp * gunModel;
+                mpc.model = gunModel;
+                mpc.tint  = glm::vec4(1.0f);
+
+                for (const auto& sm : vm->meshes) {
+                    mpc.hasTexture = sm.hasTexture ? 1 : 0;
+                    vkCmdPushConstants(cmd, m_modelPipelineLayout,
+                                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                       0, sizeof(ModelPushConstants), &mpc);
+                    if (sm.texDescSet != VK_NULL_HANDLE) {
+                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                                m_modelPipelineLayout, 0, 1, &sm.texDescSet, 0, nullptr);
+                    }
+                    VkDeviceSize offset = 0;
+                    vkCmdBindVertexBuffers(cmd, 0, 1, &sm.vb, &offset);
+                    vkCmdBindIndexBuffer(cmd, sm.ib, 0, VK_INDEX_TYPE_UINT32);
+                    vkCmdDrawIndexed(cmd, sm.indexCount, 1, 0, 0, 0);
+                }
+            }
+        }
+
         vkCmdEndRenderPass(cmd);
         vkEndCommandBuffer(cmd);
 
@@ -345,18 +529,11 @@ public:
         m_currentFrame = (m_currentFrame + 1) % kMaxFramesInFlight;
     }
 
-    void SubmitStaticModels(const StaticModelDrawItem* items, uint32_t count) override {
-        (void)items; (void)count;
-    }
-    void SubmitGameSnapshot(const GameRenderSnapshotPOD* snap) override { (void)snap; }
     void SubmitImGui(void* imDrawData) override { (void)imDrawData; }
     void SpawnSpark(const float pos[3], int count) override { (void)pos; (void)count; }
     void UpdateParticles(float dt) override { (void)dt; }
     void ProcessImGuiEvent(void* nativeEvent) override { (void)nativeEvent; }
     void SetPlayerHealth(float health) override { (void)health; }
-    void SubmitEntities(const GameRenderBoxPOD* boxes, uint32_t count) override {
-        (void)boxes; (void)count;
-    }
 
 private:
     static constexpr size_t kMaxFramesInFlight = 2;
@@ -407,6 +584,54 @@ private:
         }
     }
 
+    bool CreateUnitCubeMesh() {
+        // 24 vertices (pos + normal) for crisp per-face normals on a [-0.5, 0.5] cube
+        const float v[] = {
+            // +Z
+            -0.5f,-0.5f, 0.5f,  0,0, 1,   0.5f,-0.5f, 0.5f,  0,0, 1,
+             0.5f, 0.5f, 0.5f,  0,0, 1,  -0.5f, 0.5f, 0.5f,  0,0, 1,
+            // -Z
+             0.5f,-0.5f,-0.5f,  0,0,-1,  -0.5f,-0.5f,-0.5f,  0,0,-1,
+            -0.5f, 0.5f,-0.5f,  0,0,-1,   0.5f, 0.5f,-0.5f,  0,0,-1,
+            // +X
+             0.5f,-0.5f, 0.5f,  1,0, 0,   0.5f,-0.5f,-0.5f,  1,0, 0,
+             0.5f, 0.5f,-0.5f,  1,0, 0,   0.5f, 0.5f, 0.5f,  1,0, 0,
+            // -X
+            -0.5f,-0.5f,-0.5f, -1,0, 0,  -0.5f,-0.5f, 0.5f, -1,0, 0,
+            -0.5f, 0.5f, 0.5f, -1,0, 0,  -0.5f, 0.5f,-0.5f, -1,0, 0,
+            // +Y
+            -0.5f, 0.5f, 0.5f,  0,1, 0,   0.5f, 0.5f, 0.5f,  0,1, 0,
+             0.5f, 0.5f,-0.5f,  0,1, 0,  -0.5f, 0.5f,-0.5f,  0,1, 0,
+            // -Y
+            -0.5f,-0.5f,-0.5f,  0,-1,0,   0.5f,-0.5f,-0.5f,  0,-1,0,
+             0.5f,-0.5f, 0.5f,  0,-1,0,  -0.5f,-0.5f, 0.5f,  0,-1,0,
+        };
+        const uint32_t idx[] = {
+             0, 1, 2,  2, 3, 0,
+             4, 5, 6,  6, 7, 4,
+             8, 9,10, 10,11, 8,
+            12,13,14, 14,15,12,
+            16,17,18, 18,19,16,
+            20,21,22, 22,23,20
+        };
+
+        if (!CreateBuffer(sizeof(v), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                          m_cubeVB, m_cubeVBMem)) return false;
+        void* mapped = nullptr;
+        vkMapMemory(m_device, m_cubeVBMem, 0, sizeof(v), 0, &mapped);
+        std::memcpy(mapped, v, sizeof(v));
+        vkUnmapMemory(m_device, m_cubeVBMem);
+
+        if (!CreateBuffer(sizeof(idx), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                          m_cubeIB, m_cubeIBMem)) return false;
+        vkMapMemory(m_device, m_cubeIBMem, 0, sizeof(idx), 0, &mapped);
+        std::memcpy(mapped, idx, sizeof(idx));
+        vkUnmapMemory(m_device, m_cubeIBMem);
+        return true;
+    }
+
     VkShaderModule LoadShaderModule(const fs::path& spvPath) {
         std::ifstream f(spvPath, std::ios::binary | std::ios::ate);
         if (!f.is_open()) {
@@ -423,11 +648,151 @@ private:
         ci.pCode    = code.data();
 
         VkShaderModule mod = VK_NULL_HANDLE;
-        if (vkCreateShaderModule(m_device, &ci, nullptr, &mod) != VK_SUCCESS) {
-            std::cerr << "[VkRenderer] vkCreateShaderModule failed: " << spvPath << "\n";
-            return VK_NULL_HANDLE;
-        }
+        if (vkCreateShaderModule(m_device, &ci, nullptr, &mod) != VK_SUCCESS) return VK_NULL_HANDLE;
         return mod;
+    }
+
+    bool BuildGraphicsPipeline(const fs::path& vertSpv, const fs::path& fragSpv,
+                               const VkVertexInputBindingDescription& binding,
+                               const VkVertexInputAttributeDescription* attrs, uint32_t attrCount,
+                               const VkDescriptorSetLayout* setLayouts, uint32_t setLayoutCount,
+                               uint32_t pushConstantSize, VkCullModeFlags cullMode,
+                               VkPipelineLayout& outLayout, VkPipeline& outPipeline) {
+        VkShaderModule vertMod = LoadShaderModule(vertSpv);
+        VkShaderModule fragMod = LoadShaderModule(fragSpv);
+        if (!vertMod || !fragMod) {
+            if (vertMod) vkDestroyShaderModule(m_device, vertMod, nullptr);
+            if (fragMod) vkDestroyShaderModule(m_device, fragMod, nullptr);
+            return false;
+        }
+
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vertMod, "main", nullptr};
+        stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fragMod, "main", nullptr};
+
+        VkPipelineVertexInputStateCreateInfo vertexInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        vertexInput.vertexBindingDescriptionCount   = 1;
+        vertexInput.pVertexBindingDescriptions      = &binding;
+        vertexInput.vertexAttributeDescriptionCount = attrCount;
+        vertexInput.pVertexAttributeDescriptions    = attrs;
+
+        VkPipelineInputAssemblyStateCreateInfo inputAssembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+        VkPipelineViewportStateCreateInfo viewportState{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        viewportState.viewportCount = 1;
+        viewportState.scissorCount  = 1;
+
+        VkDynamicState dynStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dynState{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dynState.dynamicStateCount = 2;
+        dynState.pDynamicStates    = dynStates;
+
+        VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        raster.polygonMode = VK_POLYGON_MODE_FILL;
+        raster.cullMode    = cullMode;
+        raster.frontFace   = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        raster.lineWidth   = 1.0f;
+
+        VkPipelineMultisampleStateCreateInfo msaa{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        msaa.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+        VkPipelineDepthStencilStateCreateInfo depthStencil{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        depthStencil.depthTestEnable  = VK_TRUE;
+        depthStencil.depthWriteEnable = VK_TRUE;
+        depthStencil.depthCompareOp   = VK_COMPARE_OP_LESS;
+
+        VkPipelineColorBlendAttachmentState blendAtt{};
+        blendAtt.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                  VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+
+        VkPipelineColorBlendStateCreateInfo colorBlend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        colorBlend.attachmentCount = 1;
+        colorBlend.pAttachments    = &blendAtt;
+
+        VkPushConstantRange pcRange{};
+        pcRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        pcRange.offset     = 0;
+        pcRange.size       = pushConstantSize;
+
+        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        layoutInfo.setLayoutCount         = setLayoutCount;
+        layoutInfo.pSetLayouts            = setLayouts;
+        layoutInfo.pushConstantRangeCount = pushConstantSize > 0 ? 1u : 0u;
+        layoutInfo.pPushConstantRanges    = pushConstantSize > 0 ? &pcRange : nullptr;
+
+        if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &outLayout) != VK_SUCCESS) {
+            vkDestroyShaderModule(m_device, vertMod, nullptr);
+            vkDestroyShaderModule(m_device, fragMod, nullptr);
+            return false;
+        }
+
+        VkGraphicsPipelineCreateInfo pipeInfo{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        pipeInfo.stageCount          = 2;
+        pipeInfo.pStages             = stages;
+        pipeInfo.pVertexInputState   = &vertexInput;
+        pipeInfo.pInputAssemblyState = &inputAssembly;
+        pipeInfo.pViewportState      = &viewportState;
+        pipeInfo.pRasterizationState = &raster;
+        pipeInfo.pMultisampleState   = &msaa;
+        pipeInfo.pDepthStencilState  = &depthStencil;
+        pipeInfo.pColorBlendState    = &colorBlend;
+        pipeInfo.pDynamicState       = &dynState;
+        pipeInfo.layout              = outLayout;
+        pipeInfo.renderPass          = m_renderPass;
+        pipeInfo.subpass             = 0;
+
+        VkResult res = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &outPipeline);
+        vkDestroyShaderModule(m_device, vertMod, nullptr);
+        vkDestroyShaderModule(m_device, fragMod, nullptr);
+        return res == VK_SUCCESS;
+    }
+
+    bool CreateWorldPipeline() {
+        fs::path shaderDir = GetSelfModuleDir() / "shaders";
+        VkVertexInputBindingDescription binding{0, 11 * sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX};
+        VkVertexInputAttributeDescription attrs[4]{
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)},
+            {2, 0, VK_FORMAT_R32G32B32_SFLOAT, 6 * sizeof(float)},
+            {3, 0, VK_FORMAT_R32G32_SFLOAT,    9 * sizeof(float)}
+        };
+        return BuildGraphicsPipeline(
+            shaderDir / "world.vert.spv", shaderDir / "world.frag.spv",
+            binding, attrs, 4, &m_texSetLayout, 1,
+            sizeof(WorldPushConstants), VK_CULL_MODE_BACK_BIT,
+            m_worldPipelineLayout, m_worldPipeline);
+    }
+
+    bool CreateEntityPipeline() {
+        fs::path shaderDir = GetSelfModuleDir() / "shaders";
+        VkVertexInputBindingDescription binding{0, 6 * sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX};
+        VkVertexInputAttributeDescription attrs[2]{
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)}
+        };
+        return BuildGraphicsPipeline(
+            shaderDir / "entity.vert.spv", shaderDir / "entity.frag.spv",
+            binding, attrs, 2, nullptr, 0,
+            sizeof(EntityPushConstants), VK_CULL_MODE_BACK_BIT,
+            m_entityPipelineLayout, m_entityPipeline);
+    }
+
+    bool CreateModelPipeline() {
+        fs::path shaderDir = GetSelfModuleDir() / "shaders";
+        VkVertexInputBindingDescription binding{0, 64, VK_VERTEX_INPUT_RATE_VERTEX};
+        VkVertexInputAttributeDescription attrs[5]{
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT,    0},
+            {1, 0, VK_FORMAT_R32G32B32_SFLOAT,    12},
+            {2, 0, VK_FORMAT_R32G32_SFLOAT,       24},
+            {3, 0, VK_FORMAT_R32G32B32A32_SINT,   32},
+            {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 48}
+        };
+        return BuildGraphicsPipeline(
+            shaderDir / "model.vert.spv", shaderDir / "model.frag.spv",
+            binding, attrs, 5, &m_texSetLayout, 1,
+            sizeof(ModelPushConstants), VK_CULL_MODE_NONE,
+            m_modelPipelineLayout, m_modelPipeline);
     }
 
     bool CreateInstance() {
@@ -539,10 +904,8 @@ private:
             std::clamp(static_cast<uint32_t>(w), caps.minImageExtent.width, caps.maxImageExtent.width),
             std::clamp(static_cast<uint32_t>(h), caps.minImageExtent.height, caps.maxImageExtent.height)
         };
-
         uint32_t imgCount = caps.minImageCount + 1;
         if (caps.maxImageCount > 0 && imgCount > caps.maxImageCount) imgCount = caps.maxImageCount;
-
         VkSwapchainCreateInfoKHR ci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
         ci.surface          = m_surface;
         ci.minImageCount    = imgCount;
@@ -551,7 +914,6 @@ private:
         ci.imageExtent      = m_swapchainExtent;
         ci.imageArrayLayers = 1;
         ci.imageUsage       = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-
         uint32_t families[] = {m_gfxFamily, m_presentFamily};
         if (m_gfxFamily != m_presentFamily) {
             ci.imageSharingMode      = VK_SHARING_MODE_CONCURRENT;
@@ -560,18 +922,14 @@ private:
         } else {
             ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
         }
-
         ci.preTransform   = caps.currentTransform;
         ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
         ci.presentMode    = VK_PRESENT_MODE_FIFO_KHR;
         ci.clipped        = VK_TRUE;
-
         if (vkCreateSwapchainKHR(m_device, &ci, nullptr, &m_swapchain) != VK_SUCCESS) return false;
-
         vkGetSwapchainImagesKHR(m_device, m_swapchain, &imgCount, nullptr);
         m_swapchainImages.resize(imgCount);
         vkGetSwapchainImagesKHR(m_device, m_swapchain, &imgCount, m_swapchainImages.data());
-
         m_swapchainImageViews.resize(imgCount);
         for (size_t i = 0; i < imgCount; ++i) {
             VkImageViewCreateInfo iv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
@@ -586,7 +944,6 @@ private:
 
     bool CreateDepthResources() {
         m_depthFormat = VK_FORMAT_D32_SFLOAT;
-
         VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         ii.imageType     = VK_IMAGE_TYPE_2D;
         ii.format        = m_depthFormat;
@@ -598,21 +955,16 @@ private:
         ii.usage         = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
         ii.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
         ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
         if (vkCreateImage(m_device, &ii, nullptr, &m_depthImage) != VK_SUCCESS) return false;
-
         VkMemoryRequirements req{};
         vkGetImageMemoryRequirements(m_device, m_depthImage, &req);
-
         uint32_t memType = FindMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         if (memType == UINT32_MAX) return false;
-
         VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         ai.allocationSize  = req.size;
         ai.memoryTypeIndex = memType;
         if (vkAllocateMemory(m_device, &ai, nullptr, &m_depthMemory) != VK_SUCCESS) return false;
         vkBindImageMemory(m_device, m_depthImage, m_depthMemory, 0);
-
         VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         vi.image            = m_depthImage;
         vi.viewType         = VK_IMAGE_VIEW_TYPE_2D;
@@ -622,41 +974,36 @@ private:
     }
 
     bool CreateRenderPass() {
-        VkAttachmentDescription attachments[2]{};
-        attachments[0].format         = m_swapchainFormat;
-        attachments[0].samples        = VK_SAMPLE_COUNT_1_BIT;
-        attachments[0].loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachments[0].storeOp        = VK_ATTACHMENT_STORE_OP_STORE;
-        attachments[0].stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[0].initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
-        attachments[0].finalLayout    = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-
-        attachments[1].format         = m_depthFormat;
-        attachments[1].samples        = VK_SAMPLE_COUNT_1_BIT;
-        attachments[1].loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachments[1].storeOp        = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
-        attachments[1].finalLayout    = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
+        VkAttachmentDescription attachments [2]{};
+        attachments [0].format         = m_swapchainFormat;
+        attachments [0].samples        = VK_SAMPLE_COUNT_1_BIT;
+        attachments [0].loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachments [0].storeOp        = VK_ATTACHMENT_STORE_OP_STORE;
+        attachments [0].stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments [0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments [0].initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
+        attachments [0].finalLayout    = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+        attachments [1].format         = m_depthFormat;
+        attachments [1].samples        = VK_SAMPLE_COUNT_1_BIT;
+        attachments [1].loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachments [1].storeOp        = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments [1].stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        attachments [1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments [1].initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
+        attachments [1].finalLayout    = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
         VkAttachmentReference depthRef{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-
         VkSubpassDescription subpass{};
         subpass.pipelineBindPoint       = VK_PIPELINE_BIND_POINT_GRAPHICS;
         subpass.colorAttachmentCount    = 1;
         subpass.pColorAttachments       = &colorRef;
         subpass.pDepthStencilAttachment = &depthRef;
-
         VkSubpassDependency dep{};
         dep.srcSubpass    = VK_SUBPASS_EXTERNAL;
         dep.dstSubpass    = 0;
         dep.srcStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
         dep.dstStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
         dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-
         VkRenderPassCreateInfo ci{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
         ci.attachmentCount = 2;
         ci.pAttachments    = attachments;
@@ -664,14 +1011,13 @@ private:
         ci.pSubpasses      = &subpass;
         ci.dependencyCount = 1;
         ci.pDependencies   = &dep;
-
         return vkCreateRenderPass(m_device, &ci, nullptr, &m_renderPass) == VK_SUCCESS;
     }
 
     bool CreateFramebuffers() {
         m_framebuffers.resize(m_swapchainImageViews.size());
         for (size_t i = 0; i < m_swapchainImageViews.size(); ++i) {
-            VkImageView views[2] = {m_swapchainImageViews[i], m_depthImageView};
+            VkImageView views [2] = {m_swapchainImageViews[i], m_depthImageView};
             VkFramebufferCreateInfo ci{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
             ci.renderPass      = m_renderPass;
             ci.attachmentCount = 2;
@@ -692,123 +1038,10 @@ private:
         samplerBinding.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         samplerBinding.descriptorCount = 1;
         samplerBinding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-
         VkDescriptorSetLayoutCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         ci.bindingCount = 1;
         ci.pBindings    = &samplerBinding;
-
         return vkCreateDescriptorSetLayout(m_device, &ci, nullptr, &m_texSetLayout) == VK_SUCCESS;
-    }
-
-    bool CreateWorldPipeline() {
-        fs::path shaderDir = GetSelfModuleDir() / "shaders";
-        VkShaderModule vertMod = LoadShaderModule(shaderDir / "world.vert.spv");
-        VkShaderModule fragMod = LoadShaderModule(shaderDir / "world.frag.spv");
-        if (!vertMod || !fragMod) {
-            if (vertMod) vkDestroyShaderModule(m_device, vertMod, nullptr);
-            if (fragMod) vkDestroyShaderModule(m_device, fragMod, nullptr);
-            return false;
-        }
-
-        VkPipelineShaderStageCreateInfo stages[2]{};
-        stages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        stages[0].stage  = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[0].module = vertMod;
-        stages[0].pName  = "main";
-
-        stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[1].module = fragMod;
-        stages[1].pName  = "main";
-
-        // Stride = 11 floats: pos(3), normal(3), color(3), uv(2)
-        VkVertexInputBindingDescription binding{};
-        binding.binding   = 0;
-        binding.stride    = 11 * sizeof(float);
-        binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-
-        VkVertexInputAttributeDescription attrs[4]{};
-        attrs[0] = {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0};                 // inPos
-        attrs[1] = {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)}; // inNormal
-        attrs[2] = {2, 0, VK_FORMAT_R32G32B32_SFLOAT, 6 * sizeof(float)}; // inColor
-        attrs[3] = {3, 0, VK_FORMAT_R32G32_SFLOAT,    9 * sizeof(float)}; // inUV
-
-        VkPipelineVertexInputStateCreateInfo vertexInput{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-        vertexInput.vertexBindingDescriptionCount   = 1;
-        vertexInput.pVertexBindingDescriptions      = &binding;
-        vertexInput.vertexAttributeDescriptionCount = 4;
-        vertexInput.pVertexAttributeDescriptions    = attrs;
-
-        VkPipelineInputAssemblyStateCreateInfo inputAssembly{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
-        inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-
-        VkPipelineViewportStateCreateInfo viewportState{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
-        viewportState.viewportCount = 1;
-        viewportState.scissorCount  = 1;
-
-        VkDynamicState dynStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-        VkPipelineDynamicStateCreateInfo dynState{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-        dynState.dynamicStateCount = 2;
-        dynState.pDynamicStates    = dynStates;
-
-        VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-        raster.polygonMode = VK_POLYGON_MODE_FILL;
-        raster.cullMode    = VK_CULL_MODE_BACK_BIT;
-        raster.frontFace   = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-        raster.lineWidth   = 1.0f;
-
-        VkPipelineMultisampleStateCreateInfo msaa{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-        msaa.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-
-        VkPipelineDepthStencilStateCreateInfo depthStencil{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-        depthStencil.depthTestEnable  = VK_TRUE;
-        depthStencil.depthWriteEnable = VK_TRUE;
-        depthStencil.depthCompareOp   = VK_COMPARE_OP_LESS;
-
-        VkPipelineColorBlendAttachmentState blendAtt{};
-        blendAtt.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-                                  VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-
-        VkPipelineColorBlendStateCreateInfo colorBlend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
-        colorBlend.attachmentCount = 1;
-        colorBlend.pAttachments    = &blendAtt;
-
-        VkPushConstantRange pcRange{};
-        pcRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-        pcRange.offset     = 0;
-        pcRange.size       = sizeof(WorldPushConstants);
-
-        VkPipelineLayoutCreateInfo layoutInfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        layoutInfo.setLayoutCount         = 1;
-        layoutInfo.pSetLayouts            = &m_texSetLayout;
-        layoutInfo.pushConstantRangeCount = 1;
-        layoutInfo.pPushConstantRanges    = &pcRange;
-
-        if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_worldPipelineLayout) != VK_SUCCESS) {
-            vkDestroyShaderModule(m_device, vertMod, nullptr);
-            vkDestroyShaderModule(m_device, fragMod, nullptr);
-            return false;
-        }
-
-        VkGraphicsPipelineCreateInfo pipeInfo{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-        pipeInfo.stageCount          = 2;
-        pipeInfo.pStages             = stages;
-        pipeInfo.pVertexInputState   = &vertexInput;
-        pipeInfo.pInputAssemblyState = &inputAssembly;
-        pipeInfo.pViewportState      = &viewportState;
-        pipeInfo.pRasterizationState = &raster;
-        pipeInfo.pMultisampleState   = &msaa;
-        pipeInfo.pDepthStencilState  = &depthStencil;
-        pipeInfo.pColorBlendState    = &colorBlend;
-        pipeInfo.pDynamicState       = &dynState;
-        pipeInfo.layout              = m_worldPipelineLayout;
-        pipeInfo.renderPass          = m_renderPass;
-        pipeInfo.subpass             = 0;
-
-        VkResult res = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &m_worldPipeline);
-        vkDestroyShaderModule(m_device, vertMod, nullptr);
-        vkDestroyShaderModule(m_device, fragMod, nullptr);
-        return res == VK_SUCCESS;
     }
 
     void CleanupSwapchainAndDepth() {
@@ -816,17 +1049,14 @@ private:
             if (fb) vkDestroyFramebuffer(m_device, fb, nullptr);
         }
         m_framebuffers.clear();
-
         if (m_depthImageView) { vkDestroyImageView(m_device, m_depthImageView, nullptr); m_depthImageView = VK_NULL_HANDLE; }
         if (m_depthImage)     { vkDestroyImage(m_device, m_depthImage, nullptr);         m_depthImage = VK_NULL_HANDLE; }
         if (m_depthMemory)    { vkFreeMemory(m_device, m_depthMemory, nullptr);          m_depthMemory = VK_NULL_HANDLE; }
-
         for (auto view : m_swapchainImageViews) {
             if (view) vkDestroyImageView(m_device, view, nullptr);
         }
         m_swapchainImageViews.clear();
-        m_swapchainImages.clear();
-
+         m_swapchainImages.clear();
         if (m_swapchain) {
             vkDestroySwapchainKHR(m_device, m_swapchain, nullptr);
             m_swapchain = VK_NULL_HANDLE;
@@ -846,7 +1076,6 @@ private:
         pci.flags            = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         pci.queueFamilyIndex = m_gfxFamily;
         if (vkCreateCommandPool(m_device, &pci, nullptr, &m_cmdPool) != VK_SUCCESS) return false;
-
         m_cmdBuffers.resize(kMaxFramesInFlight);
         VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
         ai.commandPool        = m_cmdPool;
@@ -859,12 +1088,11 @@ private:
         VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
-
         for (size_t i = 0; i < kMaxFramesInFlight; ++i) {
             if (vkCreateSemaphore(m_device, &si, nullptr, &m_imageAvailableSem[i]) != VK_SUCCESS ||
                 vkCreateSemaphore(m_device, &si, nullptr, &m_renderFinishedSem[i]) != VK_SUCCESS ||
                 vkCreateFence(m_device, &fi, nullptr, &m_inFlightFences[i]) != VK_SUCCESS) {
-                return false;
+                    return false;
             }
         }
         return true;
@@ -874,7 +1102,7 @@ private:
     std::string    m_gameRoot;
     IConsole*      m_console = nullptr;
     VkTextureCache m_texCache;
-
+    VkModelCache   m_modelCache;
     VkInstance       m_instance       = VK_NULL_HANDLE;
     VkSurfaceKHR     m_surface        = VK_NULL_HANDLE;
     VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
@@ -883,7 +1111,7 @@ private:
     uint32_t         m_presentFamily  = 0;
     VkQueue          m_graphicsQueue  = VK_NULL_HANDLE;
     VkQueue          m_presentQueue   = VK_NULL_HANDLE;
-
+    
     VkSwapchainKHR             m_swapchain       = VK_NULL_HANDLE;
     VkFormat                   m_swapchainFormat = VK_FORMAT_B8G8R8A8_UNORM;
     VkExtent2D                 m_swapchainExtent{};
@@ -898,9 +1126,13 @@ private:
     VkRenderPass               m_renderPass   = VK_NULL_HANDLE;
     std::vector<VkFramebuffer> m_framebuffers;
 
-    VkDescriptorSetLayout m_texSetLayout        = VK_NULL_HANDLE;
-    VkPipelineLayout      m_worldPipelineLayout = VK_NULL_HANDLE;
-    VkPipeline            m_worldPipeline       = VK_NULL_HANDLE;
+    VkDescriptorSetLayout m_texSetLayout         = VK_NULL_HANDLE;
+    VkPipelineLayout      m_worldPipelineLayout  = VK_NULL_HANDLE;
+    VkPipeline            m_worldPipeline        = VK_NULL_HANDLE;
+    VkPipelineLayout      m_entityPipelineLayout = VK_NULL_HANDLE;
+    VkPipeline            m_entityPipeline       = VK_NULL_HANDLE;
+    VkPipelineLayout      m_modelPipelineLayout  = VK_NULL_HANDLE;
+    VkPipeline            m_modelPipeline        = VK_NULL_HANDLE;
 
     VkBuffer                    m_mapVB          = VK_NULL_HANDLE;
     VkDeviceMemory              m_mapVBMem       = VK_NULL_HANDLE;
@@ -911,10 +1143,19 @@ private:
     bool                        m_mapUploaded    = false;
     std::vector<VkMapDrawGroup> m_drawGroups;
 
+    VkBuffer       m_cubeVB    = VK_NULL_HANDLE;
+    VkDeviceMemory m_cubeVBMem = VK_NULL_HANDLE;
+    VkBuffer       m_cubeIB    = VK_NULL_HANDLE;
+    VkDeviceMemory m_cubeIBMem = VK_NULL_HANDLE;
+
+    std::vector<GameRenderBoxPOD>  m_frameBoxes;
+    std::vector<CachedStaticModel> m_frameModels;
+    GameRenderSnapshotPOD          m_snapshot{};
+    bool                           m_hasSnapshot = false;
+
     glm::mat4 m_view{1.0f};
     glm::mat4 m_proj{1.0f};
     glm::vec3 m_camPos{0.0f};
-
     VkCommandPool                m_cmdPool = VK_NULL_HANDLE;
     std::vector<VkCommandBuffer> m_cmdBuffers;
     VkSemaphore                  m_imageAvailableSem[kMaxFramesInFlight]{};
@@ -926,4 +1167,4 @@ private:
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new VkRendererImpl(); }
-extern "C" RETRO_API void DestroyRenderer(IRenderer* p) { delete p; }
+extern "C" RETRO_API void DestroyRenderer(IRenderer* p) { delete p; }        

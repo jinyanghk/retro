@@ -1,0 +1,185 @@
+// renderer_vk/VkModelCache.cpp
+#include "VkModelCache.h"
+#include "VkTextureCache.h"
+
+#include <assimp/Importer.hpp>
+#include <assimp/scene.h>
+#include <assimp/postprocess.h>
+
+#include <algorithm>
+#include <cstring>
+#include <filesystem>
+#include <iostream>
+
+namespace fs = std::filesystem;
+
+struct VkModelVertex {
+    glm::vec3 pos;
+    glm::vec3 normal;
+    glm::vec2 uv;
+    glm::ivec4 boneIds{0};
+    glm::vec4  boneWeights{0.0f};
+};
+
+void VkModelCache::Init(VkPhysicalDevice physDev, VkDevice device, VkTextureCache* texCache) {
+    m_physDev  = physDev;
+    m_device   = device;
+    m_texCache = texCache;
+}
+
+void VkModelCache::Shutdown() {
+    if (m_device == VK_NULL_HANDLE) return;
+    for (auto& kv : m_models) {
+        for (auto& sm : kv.second.meshes) {
+            if (sm.vb)    vkDestroyBuffer(m_device, sm.vb, nullptr);
+            if (sm.vbMem) vkFreeMemory(m_device, sm.vbMem, nullptr);
+            if (sm.ib)    vkDestroyBuffer(m_device, sm.ib, nullptr);
+            if (sm.ibMem) vkFreeMemory(m_device, sm.ibMem, nullptr);
+        }
+    }
+    m_models.clear();
+}
+
+uint32_t VkModelCache::FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags props) {
+    VkPhysicalDeviceMemoryProperties memProps{};
+    vkGetPhysicalDeviceMemoryProperties(m_physDev, &memProps);
+    for (uint32_t i = 0; i < memProps.memoryTypeCount; ++i) {
+        if ((typeFilter & (1u << i)) &&
+            (memProps.memoryTypes[i].propertyFlags & props) == props) {
+            return i;
+        }
+    }
+    return UINT32_MAX;
+}
+
+bool VkModelCache::CreateHostBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
+                                    const void* srcData, VkBuffer& buf, VkDeviceMemory& mem) {
+    VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    bi.size        = size;
+    bi.usage       = usage;
+    bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (vkCreateBuffer(m_device, &bi, nullptr, &buf) != VK_SUCCESS) return false;
+
+    VkMemoryRequirements req{};
+    vkGetBufferMemoryRequirements(m_device, buf, &req);
+
+    uint32_t memType = FindMemoryType(req.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (memType == UINT32_MAX) return false;
+
+    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    ai.allocationSize  = req.size;
+    ai.memoryTypeIndex = memType;
+    if (vkAllocateMemory(m_device, &ai, nullptr, &mem) != VK_SUCCESS) return false;
+
+    vkBindBufferMemory(m_device, buf, mem, 0);
+    if (srcData) {
+        void* mapped = nullptr;
+        vkMapMemory(m_device, mem, 0, size, 0, &mapped);
+        std::memcpy(mapped, srcData, size);
+        vkUnmapMemory(m_device, mem);
+    }
+    return true;
+}
+
+const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
+    if (relOrFullPath.empty()) return nullptr;
+    auto it = m_models.find(relOrFullPath);
+    if (it != m_models.end()) {
+        return it->second.meshes.empty() ? nullptr : &it->second;
+    }
+
+    std::string fullPath = relOrFullPath;
+    if (!m_gameRoot.empty() && fullPath.find(m_gameRoot) != 0 && !fs::exists(fullPath)) {
+        fullPath = m_gameRoot + relOrFullPath;
+    }
+
+    Assimp::Importer importer;
+    const aiScene* scene = importer.ReadFile(
+        fullPath,
+        aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_LimitBoneWeights);
+
+    VkLoadedModel model{};
+    if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
+        std::cerr << "[VkModelCache] Failed to load model: " << fullPath << "\n";
+        m_models[relOrFullPath] = std::move(model);
+        return nullptr;
+    }
+
+    fs::path modelDir = fs::path(fullPath).parent_path();
+    model.bboxMin = glm::vec3(1e9f);
+    model.bboxMax = glm::vec3(-1e9f);
+
+    for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
+        aiMesh* mesh = scene->mMeshes[m];
+        std::vector<VkModelVertex> verts(mesh->mNumVertices);
+
+        for (unsigned int i = 0; i < mesh->mNumVertices; ++i) {
+            verts[i].pos = glm::vec3(mesh->mVertices[i].x, mesh->mVertices[i].y, mesh->mVertices[i].z);
+            model.bboxMin = glm::min(model.bboxMin, verts[i].pos);
+            model.bboxMax = glm::max(model.bboxMax, verts[i].pos);
+
+            if (mesh->HasNormals()) {
+                verts[i].normal = glm::vec3(mesh->mNormals[i].x, mesh->mNormals[i].y, mesh->mNormals[i].z);
+            } else {
+                verts[i].normal = glm::vec3(0.0f, 1.0f, 0.0f);
+            }
+
+            if (mesh->mTextureCoords[0]) {
+                verts[i].uv = glm::vec2(mesh->mTextureCoords[0][i].x, mesh->mTextureCoords[0][i].y);
+            } else {
+                verts[i].uv = glm::vec2(0.0f);
+            }
+        }
+
+        std::vector<uint32_t> indices;
+        indices.reserve(mesh->mNumFaces * 3);
+        for (unsigned int f = 0; f < mesh->mNumFaces; ++f) {
+            const aiFace& face = mesh->mFaces[f];
+            for (unsigned int j = 0; j < face.mNumIndices; ++j) {
+                indices.push_back(face.mIndices[j]);
+            }
+        }
+
+        if (verts.empty() || indices.empty()) continue;
+
+        VkSubMesh sm{};
+        sm.indexCount = static_cast<uint32_t>(indices.size());
+
+        if (!CreateHostBuffer(verts.size() * sizeof(VkModelVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                              verts.data(), sm.vb, sm.vbMem) ||
+            !CreateHostBuffer(indices.size() * sizeof(uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+                              indices.data(), sm.ib, sm.ibMem)) {
+            continue;
+        }
+
+        // Resolve diffuse texture if present
+        if (m_texCache && mesh->mMaterialIndex < scene->mNumMaterials) {
+            aiMaterial* mat = scene->mMaterials[mesh->mMaterialIndex];
+            aiString texPath;
+            if (mat->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) == AI_SUCCESS ||
+                mat->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) == AI_SUCCESS) {
+                std::string rawTex = texPath.C_Str();
+                std::replace(rawTex.begin(), rawTex.end(), '\\', '/');
+                fs::path candidate = modelDir / rawTex;
+                if (fs::exists(candidate)) {
+                    sm.texDescSet = m_texCache->GetTextureByPathDescriptor(candidate.string());
+                } else {
+                    sm.texDescSet = m_texCache->GetTextureByPathDescriptor(rawTex);
+                }
+                sm.hasTexture = (sm.texDescSet != VK_NULL_HANDLE);
+            }
+        }
+
+        if (!sm.hasTexture && m_texCache) {
+            sm.texDescSet = m_texCache->GetMaterialDescriptor("default");
+        }
+
+        model.meshes.push_back(sm);
+    }
+
+    std::cout << "[VkModelCache] Loaded model: " << relOrFullPath
+              << " (" << model.meshes.size() << " submeshes)\n";
+    auto [inserted, _] = m_models.emplace(relOrFullPath, std::move(model));
+    return inserted->second.meshes.empty() ? nullptr : &inserted->second;
+}

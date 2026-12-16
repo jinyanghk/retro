@@ -225,6 +225,8 @@ file(MAKE_DIRECTORY "${VK_SPV_DIR}")
 
 set(VK_SLANG_MODULES
     "world"
+    "entity"
+    "model"
 )
 
 set(VK_SPV_OUTPUTS)
@@ -248,6 +250,7 @@ add_custom_target(retro_vk_shaders DEPENDS ${VK_SPV_OUTPUTS})
 add_library(retro_renderer_vk SHARED
     renderer_vk/VkRenderer.cpp
     renderer_vk/VkTextureCache.cpp
+    renderer_vk/VkModelCache.cpp
 )
 add_dependencies(retro_renderer_vk retro_vk_shaders)
 set_target_properties(retro_renderer_vk PROPERTIES OUTPUT_NAME "renderer_vk")
