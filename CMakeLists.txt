@@ -62,6 +62,7 @@ if(MSVC)
         find_package(assimp CONFIG REQUIRED)
         find_path(STB_INCLUDE_DIR NAMES stb_image.h REQUIRED)
         find_package(OpenAL CONFIG REQUIRED)
+        find_package(Vulkan REQUIRED)
         set(SDL2_LIBRARY SDL2::SDL2)
         set(SDL2MAIN_LIBRARY SDL2::SDL2main)
         set(GLEW_LIBRARY GLEW::GLEW)
@@ -85,6 +86,16 @@ if(MSVC)
         set(OPENAL_DIR "${CMAKE_SOURCE_DIR}/../openal-soft-1.25.2-bin")
         set(OPENAL_INCLUDE_DIR "${OPENAL_DIR}/include")
         set(OPENAL_LIBRARY "${OPENAL_DIR}/libs/Win64/OpenAL32.lib")
+
+        if(EXISTS "${CMAKE_SOURCE_DIR}/../VulkanSDK")
+            set(VULKAN_SDK_DIR "${CMAKE_SOURCE_DIR}/../VulkanSDK")
+        elseif(DEFINED ENV{VULKAN_SDK})
+            set(VULKAN_SDK_DIR "$ENV{VULKAN_SDK}")
+        else()
+            set(VULKAN_SDK_DIR "${CMAKE_SOURCE_DIR}/../VulkanSDK")
+        endif()
+        set(VULKAN_INCLUDE_DIR "${VULKAN_SDK_DIR}/Include")
+        set(VULKAN_LIBRARY "${VULKAN_SDK_DIR}/Lib/vulkan-1.lib")
     endif()
 else()
     find_package(SDL2 REQUIRED)
@@ -151,10 +162,10 @@ add_library(imgui STATIC
 )
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIR})
-    target_link_libraries(imgui PUBLIC ${SDL2_LIBRARY} OpenGL::GL)
+    target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIR} ${VULKAN_INCLUDE_DIR})
+    target_link_libraries(imgui PUBLIC ${SDL2_LIBRARY} ${VULKAN_LIBRARY} OpenGL::GL)
 else()
-    target_link_libraries(imgui PUBLIC SDL2::SDL2 OpenGL::GL)
+    target_link_libraries(imgui PUBLIC SDL2::SDL2 Vulkan::Vulkan OpenGL::GL)
 endif()
 
 set(IMGUIZMO_DIR ${CMAKE_SOURCE_DIR}/../ImGuizmo/src/)
@@ -218,7 +229,11 @@ set_target_properties(retro_renderer_gl PROPERTIES OUTPUT_NAME "librenderer_gl" 
 set_retro_output_dirs(retro_renderer_gl "${RETRO_BIN_DIR}")
 
 # 3.2b Vulkan Renderer DLL (librenderer_vk)
-find_program(SLANGC_EXECUTABLE slangc REQUIRED)
+file(GLOB SLANG_SIBLING_BINS "${CMAKE_SOURCE_DIR}/../slang*/bin")
+find_program(SLANGC_EXECUTABLE slangc
+    HINTS "${CMAKE_SOURCE_DIR}/../slang/bin" ${SLANG_SIBLING_BINS}
+    REQUIRED
+)
 
 set(VK_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/renderer_vk/shaders")
 set(VK_SPV_DIR "${RETRO_BIN_DIR}/shaders")
@@ -254,18 +269,33 @@ add_library(retro_renderer_vk SHARED
     renderer_vk/VkModelCache.cpp
 )
 add_dependencies(retro_renderer_vk retro_vk_shaders)
-set_target_properties(retro_renderer_vk PROPERTIES OUTPUT_NAME "renderer_vk")
 target_compile_definitions(retro_renderer_vk PRIVATE RETRO_EXPORT_DLL)
 target_include_directories(retro_renderer_vk PRIVATE ${STB_INCLUDE_DIR})
-target_link_libraries(retro_renderer_vk PRIVATE
-    retro_sdk_public
-    Vulkan::Vulkan
-    SDL2::SDL2
-    assimp::assimp
-    imgui
-)
+target_link_libraries(retro_renderer_vk PRIVATE retro_sdk_public imgui)
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(retro_renderer_vk PRIVATE
+        ${VULKAN_INCLUDE_DIR}
+        ${SDL2_INCLUDE_DIR}
+        ${ASSIMP_INCLUDE_DIR}
+        ${GLM_INCLUDE_DIR}
+        ${NLOHMANN_JSON_INCLUDE_DIR}
+    )
+    target_link_libraries(retro_renderer_vk PRIVATE
+        ${VULKAN_LIBRARY}
+        ${SDL2_LIBRARY}
+        ${ASSIMP_LIBRARY}
+    )
+else()
+    target_link_libraries(retro_renderer_vk PRIVATE
+        Vulkan::Vulkan
+        SDL2::SDL2
+        assimp::assimp
+        glm::glm
+        nlohmann_json::nlohmann_json
+    )
+endif()
+set_target_properties(retro_renderer_vk PROPERTIES OUTPUT_NAME "librenderer_vk" PREFIX "")
 set_retro_output_dirs(retro_renderer_vk "${RETRO_BIN_DIR}")
-
 
 # 3. libphysics
 add_library(retro_physics SHARED physics/Physics.cpp)

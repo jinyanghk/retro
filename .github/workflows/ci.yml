@@ -49,7 +49,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build python3 \
             libsdl2-dev libopenal-dev libglm-dev libglew-dev \
-            nlohmann-json3-dev libassimp-dev libstb-dev
+            nlohmann-json3-dev libassimp-dev libstb-dev \
+            libvulkan-dev
+
+      - name: Install Slang Compiler (Linux)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/slang"
+          gh release download --repo shader-slang/slang --pattern "slang-*-linux-x86_64.tar.gz" -O slang.tar.gz
+          tar -xzf slang.tar.gz -C "$GITHUB_WORKSPACE/slang"
+          rm slang.tar.gz
+          SLANG_BIN=$(dirname "$(find "$GITHUB_WORKSPACE/slang" -name slangc -type f | head -n 1)")
+          echo "$SLANG_BIN" >> "$GITHUB_PATH"
 
       - name: Cache JoltPhysics (Linux)
         id: cache-jolt-linux
@@ -84,6 +96,7 @@ jobs:
             build-linux/bin/bvh
             build-linux/bin/editor
             build-linux/bin/*.so*
+            build-linux/bin/shaders/*.spv
             build-linux/hl2/bin/*.so*
 
   build-windows:
@@ -124,6 +137,18 @@ jobs:
           python -c 'import zipfile; zipfile.ZipFile("sdk.zip").extractall(".")'
           Remove-Item sdk.zip
 
+      - name: Install Slang Compiler (Windows)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\slang" | Out-Null
+          gh release download --repo shader-slang/slang --pattern "slang-*-windows-x86_64.zip" -O slang.zip
+          python -c 'import zipfile, os; zipfile.ZipFile("slang.zip").extractall(os.path.join(os.environ["GITHUB_WORKSPACE"], "slang"))'
+          Remove-Item slang.zip
+          $slangExe = Get-ChildItem -Path "$env:GITHUB_WORKSPACE\slang" -Recurse -Filter "slangc.exe" | Select-Object -First 1
+          $slangExe.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Cache JoltPhysics & vcpkg (Windows)
         id: cache-win-deps
         uses: actions/cache@v4
@@ -131,7 +156,7 @@ jobs:
           path: |
             JoltPhysics/Build/Build-MSVC
             C:/vcpkg/installed
-          key: win-deps-v2-${{ hashFiles('JoltPhysics/Build/CMakeLists.txt', 'retro/.github/workflows/ci.yml') }}
+          key: win-deps-v3-${{ hashFiles('JoltPhysics/Build/CMakeLists.txt', 'retro/.github/workflows/ci.yml') }}
 
       - name: Build JoltPhysics (MSVC)
         if: steps.cache-win-deps.outputs.cache-hit != 'true'
@@ -150,7 +175,7 @@ jobs:
         shell: pwsh
         run: |
           for ($i = 1; $i -le 3; $i++) {
-            vcpkg install stb:x64-windows sdl2:x64-windows openal-soft:x64-windows glew:x64-windows glm:x64-windows nlohmann-json:x64-windows assimp:x64-windows
+            vcpkg install stb:x64-windows sdl2:x64-windows openal-soft:x64-windows glew:x64-windows glm:x64-windows nlohmann-json:x64-windows assimp:x64-windows vulkan-headers:x64-windows vulkan-loader:x64-windows
             if ($LASTEXITCODE -eq 0) { break }
             Write-Warning "vcpkg install failed (attempt $i), retrying in 10s..."
             Start-Sleep -Seconds 10
@@ -175,6 +200,7 @@ jobs:
           path: |
             build-msvc/bin/*.exe
             build-msvc/bin/*.dll
+            build-msvc/bin/shaders/*.spv
             build-msvc/hl2/bin/*.dll
 
   build-macos:
@@ -221,7 +247,19 @@ jobs:
           rm sdk.zip
 
       - name: Install macOS dependencies
-        run: brew install sdl2 openal-soft glew glm nlohmann-json assimp
+        run: brew install sdl2 openal-soft glew glm nlohmann-json assimp vulkan-headers vulkan-loader
+
+      - name: Install Slang Compiler (macOS)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/slang"
+          gh release download --repo shader-slang/slang --pattern "slang-*-macos-aarch64.zip" -O slang.zip
+          python3 -c 'import zipfile, os; zipfile.ZipFile("slang.zip").extractall(os.path.join(os.environ["GITHUB_WORKSPACE"], "slang"))'
+          rm slang.zip
+          SLANG_BIN=$(dirname "$(find "$GITHUB_WORKSPACE/slang" -name slangc -type f | head -n 1)")
+          chmod +x "$SLANG_BIN/slangc"
+          echo "$SLANG_BIN" >> "$GITHUB_PATH"
 
       - name: Cache JoltPhysics (macOS)
         id: cache-jolt-macos
@@ -258,4 +296,5 @@ jobs:
             build-macos/bin/bvh
             build-macos/bin/editor
             build-macos/bin/*.dylib
+            build-macos/bin/shaders/*.spv
             build-macos/hl2/bin/*.dylib
