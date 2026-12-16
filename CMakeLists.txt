@@ -238,19 +238,12 @@ set_retro_output_dirs(retro_physics "${RETRO_BIN_DIR}")
 # 4. libengine
 add_library(retro_engine SHARED
     engine/Audio.cpp
-    engine/EngineContext.cpp
     engine/FileSystem.cpp
     engine/Console.cpp
     engine/MapLoader.cpp
 )
 target_compile_definitions(retro_engine PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_engine PRIVATE 
-    retro_sdk_public 
-    retro_sdk_game 
-    retro_physics
-    retro_platform 
-    retro_renderer
-)
+target_link_libraries(retro_engine PRIVATE retro_sdk_public)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_engine PRIVATE ${OPENAL_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
     target_link_libraries(retro_engine PRIVATE ${OPENAL_LIBRARY})
@@ -261,7 +254,7 @@ set_target_properties(retro_engine PROPERTIES OUTPUT_NAME "libengine" PREFIX "")
 set_retro_output_dirs(retro_engine "${RETRO_BIN_DIR}")
 
 # 5. libbase
-add_library(retro_base SHARED
+add_library(retro_base STATIC
     base/World.cpp
     base/Entity.cpp
     base/WeaponSystem.cpp
@@ -275,18 +268,11 @@ else()
     target_link_libraries(retro_base PRIVATE glm::glm nlohmann_json::nlohmann_json)
 endif()
 set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "")
-set_retro_output_dirs(retro_base "${RETRO_BIN_DIR}")
 
 # 6. launcher
 add_executable(launcher launcher/main.cpp)
 target_include_directories(launcher PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(launcher PRIVATE retro_sdk_public retro_platform retro_renderer retro_engine)
-if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(launcher PRIVATE ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(launcher PRIVATE ${SDL2_LIBRARY})
-else()
-    target_link_libraries(launcher PRIVATE SDL2::SDL2 glm::glm)
-endif()
+target_link_libraries(launcher PRIVATE retro_sdk_public)
 set_target_properties(launcher PROPERTIES WIN32_EXECUTABLE FALSE)
 set_retro_output_dirs(launcher "${RETRO_BIN_DIR}")
 
@@ -346,7 +332,7 @@ add_executable(retro_editor
     editor/GL.cpp editor/Picking.cpp editor/Gizmo.cpp
     editor/Viewport.cpp editor/Input.cpp editor/BVH.cpp
     editor/Common.cpp editor/Scene.cpp editor/Graph.cpp
-    editor/FileSystem.cpp
+    editor/FileSystem.cpp editor/MapLoader.cpp
 )
 add_dependencies(retro_editor editor_shaders_gen)
 target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game retro_engine retro_renderer)
@@ -403,11 +389,6 @@ add_library(hl2game SHARED
     games/hl2/weapon_smg1.cpp
 )
 target_compile_definitions(hl2game PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(hl2game PRIVATE retro_sdk_public retro_sdk_game retro_base retro_engine)
-if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(hl2game PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
-else()
-    target_link_libraries(hl2game PRIVATE glm::glm nlohmann_json::nlohmann_json)
-endif()
+target_link_libraries(hl2game PRIVATE retro_sdk_public retro_sdk_game retro_base)
 set_target_properties(hl2game PROPERTIES OUTPUT_NAME "libgame" PREFIX "")
 set_retro_output_dirs(hl2game "${HL2_BIN_DIR}")

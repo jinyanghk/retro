@@ -1,22 +1,28 @@
+// sdk/public/EngineContext.h
 #pragma once
+#include <cstdint>
 #include "RetroAPI.h"
 
-// 前向声明，全部是接口指针，不暴露实现
 class IPlatform;
 class IRenderer;
 class IPhysics;
 class IAudio;
 class IFileSystem;
 class IConsole;
+class IMapLoader;
 
-// EntityFactory 在 sdk/game/EntityFactory.h 里，这里只存 void*
-// libbase 负责把它转回 EntityFactory*
+static constexpr uint32_t RETRO_ENGINE_ABI_VERSION = 1;
+
 struct EngineContext {
-    IPlatform*   platform   = nullptr;
-    IRenderer*   renderer   = nullptr;
-    IPhysics*    physics    = nullptr;
-    IAudio*      audio      = nullptr;
-    IFileSystem* fs         = nullptr;
-    IConsole*    console    = nullptr;
-    void*        entityFactory = nullptr;  // 实际是 EntityFactory*
+    uint32_t     abiVersion    = RETRO_ENGINE_ABI_VERSION;
+    const char*  gameRoot      = nullptr;
+
+    IPlatform*   platform      = nullptr;
+    IRenderer*   renderer      = nullptr;
+    IPhysics*    physics       = nullptr;
+    IAudio*      audio         = nullptr;
+    IFileSystem* fs            = nullptr;
+    IConsole*    console       = nullptr;
+    IMapLoader*  mapLoader     = nullptr;
+    void*        entityFactory = nullptr;  // Actually EntityFactory*
 };

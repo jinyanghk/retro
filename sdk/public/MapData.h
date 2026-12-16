@@ -1,4 +1,4 @@
-// sdk/game/MapData.h
+// sdk/public/MapData.h
 #pragma once
 
 #include <cstdint>

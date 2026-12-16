@@ -1,3 +1,4 @@
+// sdk/public/EngineBoot.h
 #pragma once
 #include "RetroAPI.h"
 
@@ -7,9 +8,9 @@ class IPhysics;
 class IAudio;
 class IFileSystem;
 class IConsole;
-struct EngineContext;
+class IMapLoader;
 
-// 每个模块导出的 C 函数，供 launcher 动态调用
+// C factory functions exported by standalone engine DLLs for launcher dlopen/LoadLibrary
 extern "C" {
     // libplatform
     RETRO_API IPlatform* CreatePlatform();
@@ -30,8 +31,6 @@ extern "C" {
     RETRO_API void DestroyFileSystem(IFileSystem* p);
     RETRO_API IConsole* CreateConsole();
     RETRO_API void DestroyConsole(IConsole* p);
-    
-    // 组装引擎上下文
-    RETRO_API EngineContext* CreateEngineContext();
-    RETRO_API void DestroyEngineContext(EngineContext* ctx);
+    RETRO_API IMapLoader* CreateMapLoader();
+    RETRO_API void DestroyMapLoader(IMapLoader* p);
 }

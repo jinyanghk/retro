@@ -11,7 +11,7 @@
 #include "IAudio.h"
 #include "IConsole.h"
 #include "RetroAPI.h"
-
+#include "IMapLoader.h"
 #include "WeaponTable.h"
 
 #include "aiscripted_schedule.h"
@@ -59,9 +59,6 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <cstring>
-
-// 假设你在 libengine 里导出了 LoadMapBVH
-extern "C" RETRO_DLLIMPORT bool LoadMapBVH(const char* filename, MapData& outData);
 
 void RegisterGameEntities(EntityFactory& factory) {
     factory.Register("aiscripted_schedule", []() { return std::make_unique<aiscripted_schedule>(); });
@@ -122,10 +119,14 @@ struct ConsoleUserData {
 
 class HL2Game : public IGame {
 public:
-    bool Initialize(EngineContext* ctx) override {
+bool Initialize(EngineContext* ctx) override {
+        if (!ctx || ctx->abiVersion != RETRO_ENGINE_ABI_VERSION || !ctx->mapLoader) {
+            std::cerr << "[HL2Game] Invalid EngineContext or ABI version mismatch!\n";
+            return false;
+        }
         m_ctx = ctx;
         std::cout << "[HL2Game] Initializing...\n";
-        
+
         // 1. 创建 World
         m_world = CreateWorld();
         m_world->Init(ctx);
@@ -136,8 +137,8 @@ public:
             RegisterGameEntities(*factory);
         }
 
-        // 2. 加载地图
-        if (!LoadMapBVH("../hl2/maps/d1_town_01.bvh", m_mapData)) {
+        // 2. 通过 IMapLoader 接口加载地图（自动通过 IFileSystem 解析 gameRoot）
+        if (!m_ctx->mapLoader->LoadMapBVH("maps/d1_town_01.bvh", m_mapData)) {
             std::cerr << "Failed to load map!\n";
             return false;
         }
