@@ -217,11 +217,44 @@ set_target_properties(retro_renderer_gl PROPERTIES OUTPUT_NAME "librenderer_gl" 
 set_retro_output_dirs(retro_renderer_gl "${RETRO_BIN_DIR}")
 
 # 3.2b Vulkan Renderer DLL (librenderer_vk)
-add_library(retro_renderer_vk SHARED 
+find_program(SLANGC_EXECUTABLE slangc REQUIRED)
+
+set(VK_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/renderer_vk/shaders")
+set(VK_SPV_DIR "${RETRO_BIN_DIR}/shaders")
+file(MAKE_DIRECTORY "${VK_SPV_DIR}")
+
+set(VK_SLANG_MODULES
+    "world"
+)
+
+set(VK_SPV_OUTPUTS)
+foreach(MOD ${VK_SLANG_MODULES})
+    set(SLANG_SRC "${VK_SHADER_DIR}/${MOD}.slang")
+    set(VERT_SPV  "${VK_SPV_DIR}/${MOD}.vert.spv")
+    set(FRAG_SPV  "${VK_SPV_DIR}/${MOD}.frag.spv")
+
+    add_custom_command(
+        OUTPUT "${VERT_SPV}" "${FRAG_SPV}"
+        COMMAND ${SLANGC_EXECUTABLE} "${SLANG_SRC}" -target spirv -matrix-layout-column-major -entry vertexMain -stage vertex -o "${VERT_SPV}"
+        COMMAND ${SLANGC_EXECUTABLE} "${SLANG_SRC}" -target spirv -matrix-layout-column-major -entry fragmentMain -stage fragment -o "${FRAG_SPV}"
+        DEPENDS "${SLANG_SRC}"
+        COMMENT "Compiling Slang shader ${MOD}.slang -> SPIR-V"
+    )
+    list(APPEND VK_SPV_OUTPUTS "${VERT_SPV}" "${FRAG_SPV}")
+endforeach()
+
+add_custom_target(retro_vk_shaders DEPENDS ${VK_SPV_OUTPUTS})
+
+add_library(retro_renderer_vk SHARED
     renderer_vk/Renderer.cpp
 )
+add_dependencies(retro_renderer_vk retro_vk_shaders)
 set_target_properties(retro_renderer_vk PROPERTIES OUTPUT_NAME "renderer_vk")
 target_compile_definitions(retro_renderer_vk PRIVATE RETRO_EXPORT_DLL)
+target_include_directories(retro_renderer_vk PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/renderer_vk
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party
+)
 target_link_libraries(retro_renderer_vk PRIVATE
     retro_sdk_public
     Vulkan::Vulkan
