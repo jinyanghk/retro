@@ -294,7 +294,7 @@ public:
         JPH::RayCastResult result;
         
         // 使用 Layer Filter 明确只检测 NON_MOVING
-        const auto& testLayerFilter = m_physics->GetDefaultLayerFilter(Layers::NON_MOVING);
+        const auto& testLayerFilter = m_physics->GetDefaultLayerFilter(Layers::MOVING);
         if (m_physics->GetNarrowPhaseQuery().CastRay(ray, result, {}, testLayerFilter)) {
             *outDist = result.mFraction * maxDist;
             return true;

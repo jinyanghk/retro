@@ -429,6 +429,20 @@ public:
             }
         }
 
+        if (!m_debugLines.empty()) {
+            ImDrawList* fg = ImGui::GetForegroundDrawList();
+            for (const auto& l : m_debugLines) {
+                ImVec2 a, b;
+                if (WorldToScreen(l.a, m_view, m_proj, m_width, m_height, a) &&
+                    WorldToScreen(l.b, m_view, m_proj, m_width, m_height, b)) {
+                    ImU32 color = IM_COL32(
+                        (int)(l.color[0] * 255), (int)(l.color[1] * 255),
+                        (int)(l.color[2] * 255), 255);
+                    fg->AddLine(a, b, color, 2.0f);
+                }
+            }
+        }
+
         EndImGuiFrame();
     }
 
@@ -450,6 +464,10 @@ public:
         m_renderBoxes.assign(boxes, boxes + count);
         //printf("[Renderer] Received %u boxes. Box[0] Pos: %.1f, %.1f, %.1f\n", 
         //       count, m_renderBoxes[0].center[0], m_renderBoxes[0].center[1], m_renderBoxes[0].center[2]);
+    }
+
+    void SubmitDebugLines(const DebugLine* lines, uint32_t count) override {
+        m_debugLines.assign(lines, lines + count);
     }
 
     void SetGameRoot(const char* root) override {
@@ -587,6 +605,17 @@ private:
         glDeleteShader(fs);
     }
 
+    bool WorldToScreen(const float world[3], const glm::mat4& view, const glm::mat4& proj,
+                            int width, int height, ImVec2& out) {
+        glm::vec4 clip = proj * view * glm::vec4(world[0], world[1], world[2], 1.0f);
+        if (clip.w <= 0.0f) return false;
+        glm::vec3 ndc = glm::vec3(clip) / clip.w;
+        if (ndc.z < -1.0f || ndc.z > 1.0f) return false;
+        out.x = (ndc.x * 0.5f + 0.5f) * width;
+        out.y = (1.0f - (ndc.y * 0.5f + 0.5f)) * height;
+        return true;
+    }
+
     struct MaterialGroup {
         uint32_t indexOffset;
         uint32_t indexCount;
@@ -625,6 +654,8 @@ private:
     float m_playerHealth = 100.0f;
 
     IConsole* m_console = nullptr;
+
+    std::vector<DebugLine> m_debugLines;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }
