@@ -256,3 +256,25 @@ download windows x64 version and put:
 * slang/include/*  -> /ucrt64/include
 * slang/lib/*.dll.a -> /ucrt64/lib
 * slang/lib/*.a -> /ucrt64/lib
+
+## debug
+
+### linux
+
+```sh
+ulimit -c
+
+ulimit -c unlimited
+sudo sysctl -w kernel.core_pattern=core
+
+ulimit -c 0
+```
+
+#### .gdbninit
+
+```sh
+nano ~/.gdbninit
+
+set debuginfod enabled off
+handle SIGPIPE nostop noprint
+```
