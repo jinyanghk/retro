@@ -33,7 +33,7 @@
     static LibHandle LoadLib(const char* path) { return LoadLibraryA(path); }
     static void* GetSym(LibHandle h, const char* name) { return reinterpret_cast<void*>(GetProcAddress(h, name)); }
     static void UnloadLib(LibHandle h) { if (h) FreeLibrary(h); }
-    static constexpr const char* kEngineLibName = "engine.dll";
+    static constexpr const char* kEngineLibName = "libengine.dll";
 #else
     #include <dlfcn.h>
     #ifdef __APPLE__
