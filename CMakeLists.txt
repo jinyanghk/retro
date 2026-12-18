@@ -457,9 +457,9 @@ endif()
 set_target_properties(retro_editor PROPERTIES OUTPUT_NAME "editor" PREFIX "")
 set_retro_output_dirs(retro_editor "${RETRO_BIN_DIR}")
 
-# 9. libgame (for hl2)
-add_library(hl2game SHARED
-    games/hl2/Game.cpp
+# 9a. libserver (for hl2)
+add_library(hl2server SHARED
+    games/hl2/ServerGame.cpp
     games/hl2/aiscripted_schedule.cpp
     games/hl2/func_door.cpp
     games/hl2/func_physbox.cpp
@@ -499,12 +499,26 @@ add_library(hl2game SHARED
     games/hl2/weapon_pistol.cpp
     games/hl2/weapon_smg1.cpp
 )
-target_compile_definitions(hl2game PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(hl2game PRIVATE retro_sdk_public retro_sdk_game retro_base)
+target_compile_definitions(hl2server PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(hl2server PRIVATE retro_sdk_public retro_sdk_game retro_base)
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(hl2game PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
+    target_include_directories(hl2server PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()
-    target_link_libraries(hl2game PRIVATE glm::glm)
+    target_link_libraries(hl2server PRIVATE glm::glm)
 endif()
-set_target_properties(hl2game PROPERTIES OUTPUT_NAME "libgame" PREFIX "")
-set_retro_output_dirs(hl2game "${HL2_BIN_DIR}")
+set_target_properties(hl2server PROPERTIES OUTPUT_NAME "libserver" PREFIX "")
+set_retro_output_dirs(hl2server "${HL2_BIN_DIR}")
+
+# 9b. libclient (for hl2)
+add_library(hl2client SHARED
+    games/hl2/ClientGame.cpp
+)
+target_compile_definitions(hl2client PRIVATE RETRO_EXPORT_DLL)
+target_link_libraries(hl2client PRIVATE retro_sdk_public retro_sdk_game)
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(hl2client PRIVATE ${GLM_INCLUDE_DIR})
+else()
+    target_link_libraries(hl2client PRIVATE glm::glm)
+endif()
+set_target_properties(hl2client PROPERTIES OUTPUT_NAME "libclient" PREFIX "")
+set_retro_output_dirs(hl2client "${HL2_BIN_DIR}")

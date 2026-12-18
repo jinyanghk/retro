@@ -1,0 +1,216 @@
+#include "IClientGame.h"
+#include "EngineContext.h"
+#include "IPlatform.h"
+#include "IRenderer.h"
+#include "IConsole.h"
+#include "RetroAPI.h"
+#include "WeaponTable.h"
+
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+#include <algorithm>
+#include <cstring>
+#include <vector>
+
+static char ScancodeToChar(uint32_t sc) {
+    if (sc >= 30 && sc <= 38) return '1' + (sc - 30);
+    if (sc == 39) return '0';
+    if (sc >= 4 && sc <= 29) return 'a' + (sc - 4);
+    if (sc == 44) return ' ';
+    return 0;
+}
+
+class HL2ClientGame : public IClientGame {
+public:
+    bool Initialize(EngineContext* ctx) override {
+        if (!ctx || ctx->abiVersion != RETRO_ENGINE_ABI_VERSION || !ctx->renderer) {
+            return false;
+        }
+        m_ctx = ctx;
+        m_ctx->platform->SetRelativeMouse(true);
+        return true;
+    }
+
+    void OnEvent(const PlatformEvent& e) override {
+        if (e.type != PlatformEvent::KeyDown) return;
+
+        if (e.key == 53) { // ~ toggle console
+            m_ctx->console->ToggleVisible();
+            bool visible = m_ctx->console->IsVisible();
+            m_mouseCaptured = !visible;
+            m_ctx->platform->SetRelativeMouse(m_mouseCaptured);
+            return;
+        }
+
+        if (m_ctx->console->IsVisible()) {
+            if (e.key == 40) m_ctx->console->SubmitInput();
+            else if (e.key == 42) m_ctx->console->BackspaceInput();
+            else if (char c = ScancodeToChar(e.key)) m_ctx->console->AddInputChar(c);
+            return;
+        }
+
+        if (e.key == 41) { // ESC
+            m_mouseCaptured = !m_mouseCaptured;
+            m_ctx->platform->SetRelativeMouse(m_mouseCaptured);
+        }
+        else if (e.key == 30) m_pendingWeapon = 0;
+        else if (e.key == 31) m_pendingWeapon = 1;
+        else if (e.key == 32) m_pendingWeapon = 2;
+    }
+
+    void SampleInput(float dt, PlayerInputCmd* outCmd) override {
+        if (!outCmd) return;
+
+        float dx = 0.0f, dy = 0.0f;
+        m_ctx->platform->GetMouseDelta(&dx, &dy);
+        m_localYaw += dx * m_mouseSensitivity;
+        m_localPitch = std::clamp(m_localPitch - dy * m_mouseSensitivity, -89.0f, 89.0f);
+
+        PlayerInputCmd cmd{};
+        cmd.commandNumber = ++m_cmdSeq;
+        cmd.dt = dt;
+        cmd.yaw = m_localYaw;
+        cmd.pitch = m_localPitch;
+        cmd.mouseCaptured = m_mouseCaptured;
+        cmd.consoleOpen = m_ctx->console->IsVisible();
+        cmd.weaponSelect = m_pendingWeapon;
+        m_pendingWeapon = -1;
+
+        if (!cmd.consoleOpen) {
+            if (m_ctx->platform->IsKeyDown(26)) cmd.forwardMove += 1.0f; // W
+            if (m_ctx->platform->IsKeyDown(22)) cmd.forwardMove -= 1.0f; // S
+            if (m_ctx->platform->IsKeyDown(7))  cmd.sideMove    += 1.0f; // D
+            if (m_ctx->platform->IsKeyDown(4))  cmd.sideMove    -= 1.0f; // A
+            if (m_ctx->platform->IsKeyDown(44)) cmd.buttons |= IN_JUMP;
+
+            if (m_mouseCaptured && m_ctx->platform->IsMouseButtonDown(1)) {
+                cmd.buttons |= IN_FIRE;
+            }
+        }
+
+        *outCmd = cmd;
+    }
+
+    void OnServerSnapshot(const PlayerStatePOD& player,
+                          const EntityStatePOD* entities, uint32_t entityCount,
+                          const DebugLine* debugLines, uint32_t debugLineCount) override {
+        if (player.fireCount > m_lastFireCount) {
+            m_weaponAnimState = 1;
+            m_weaponAnimTimer = 0.25f;
+        }
+        m_lastFireCount = player.fireCount;
+        m_player = player;
+
+        if (entities && entityCount > 0) {
+            m_entities.assign(entities, entities + entityCount);
+        } else {
+            m_entities.clear();
+        }
+
+        if (debugLines && debugLineCount > 0) {
+            m_debugLines.assign(debugLines, debugLines + debugLineCount);
+        } else {
+            m_debugLines.clear();
+        }
+    }
+
+    void ClientTick(float dt) override {
+        if (m_weaponAnimTimer > 0.0f) {
+            m_weaponAnimTimer -= dt;
+            if (m_weaponAnimTimer <= 0.0f) {
+                m_weaponAnimState = 0;
+            }
+        }
+    }
+
+    void Render(const MapData* mapData, uint32_t mapVersion) override {
+        // 1. Camera
+        glm::vec3 eye(m_player.eyePos[0], m_player.eyePos[1], m_player.eyePos[2]);
+        glm::vec3 forward(m_player.viewForward[0], m_player.viewForward[1], m_player.viewForward[2]);
+        glm::mat4 view = glm::lookAt(eye, eye + forward, glm::vec3(0.0f, 1.0f, 0.0f));
+        glm::mat4 proj = glm::perspective(glm::radians(85.0f), 1280.0f / 720.0f, 0.1f, 100000.0f);
+
+        float viewArr[16], projArr[16];
+        std::memcpy(viewArr, glm::value_ptr(view), sizeof(viewArr));
+        std::memcpy(projArr, glm::value_ptr(proj), sizeof(projArr));
+        m_ctx->renderer->SetCamera(viewArr, projArr, m_player.eyePos);
+
+        // 2. Submit map whenever mapVersion changes
+        if (mapData && mapVersion != m_submittedMapVersion) {
+            std::vector<MapMaterialGroupPOD> groups;
+            groups.reserve(mapData->materialGroups.size());
+            for (const auto& g : mapData->materialGroups) {
+                MapMaterialGroupPOD pod{};
+                std::strncpy(pod.name, g.name.c_str(), sizeof(pod.name) - 1);
+                pod.indexOffset = g.indexOffset;
+                pod.indexCount = g.indexCount;
+                groups.push_back(pod);
+            }
+            m_ctx->renderer->SubmitMap(
+                mapData->verts.data(), mapData->nv,
+                mapData->indices.data(), mapData->ni,
+                groups.data(), static_cast<uint32_t>(groups.size())
+            );
+            m_submittedMapVersion = mapVersion;
+        }
+
+        // 3. Debug lines
+        if (!m_debugLines.empty()) {
+            m_ctx->renderer->SubmitDebugLines(m_debugLines.data(), static_cast<uint32_t>(m_debugLines.size()));
+        }
+
+        // 4. Entities
+        std::vector<GameRenderBoxPOD> boxes;
+        boxes.reserve(m_entities.size());
+        for (const auto& e : m_entities) {
+            GameRenderBoxPOD box{};
+            std::memcpy(box.center, e.center, sizeof(box.center));
+            std::memcpy(box.halfExtents, e.halfExtents, sizeof(box.halfExtents));
+            box.yaw = e.yaw;
+            std::memcpy(box.color, e.color, sizeof(box.color));
+            box.entityType = e.entityType;
+            box.animState = e.animState;
+            std::strncpy(box.modelName, e.modelName, sizeof(box.modelName) - 1);
+            boxes.push_back(box);
+        }
+        if (!boxes.empty()) {
+            m_ctx->renderer->SubmitEntities(boxes.data(), static_cast<uint32_t>(boxes.size()));
+        }
+
+        // 5. Viewmodel & HUD snapshot
+        GameRenderSnapshotPOD snap{};
+        const auto& data = GetWeaponViewTable().at(m_player.activeWeapon);
+        std::strncpy(snap.weaponModelPath, data.modelPath.c_str(), sizeof(snap.weaponModelPath) - 1);
+        snap.weaponOffset[0]   = data.offset.x;   snap.weaponOffset[1]   = data.offset.y;   snap.weaponOffset[2]   = data.offset.z;
+        snap.weaponRotation[0] = data.rotation.x; snap.weaponRotation[1] = data.rotation.y; snap.weaponRotation[2] = data.rotation.z;
+        snap.weaponScale[0]    = data.scale.x;    snap.weaponScale[1]    = data.scale.y;    snap.weaponScale[2]    = data.scale.z;
+        snap.weaponAnimState   = m_weaponAnimState;
+
+        m_ctx->renderer->SubmitGameSnapshot(&snap);
+        m_ctx->renderer->SetPlayerHealth(m_player.health);
+    }
+
+    void Shutdown() override {}
+
+private:
+    EngineContext* m_ctx = nullptr;
+    PlayerStatePOD m_player{};
+    std::vector<EntityStatePOD> m_entities;
+    std::vector<DebugLine> m_debugLines;
+    uint32_t m_submittedMapVersion = 0;
+
+    uint32_t m_cmdSeq = 0;
+    float m_localYaw = 0.0f;
+    float m_localPitch = 0.0f;
+    float m_mouseSensitivity = 0.15f;
+    bool m_mouseCaptured = true;
+    int32_t m_pendingWeapon = -1;
+
+    uint32_t m_lastFireCount = 0;
+    int m_weaponAnimState = 0;
+    float m_weaponAnimTimer = 0.0f;
+};
+
+RETRO_EXTERN_C IClientGame* CreateClientGame(EngineContext* ctx) { return new HL2ClientGame(); }
+RETRO_EXTERN_C void DestroyClientGame(IClientGame* game) { delete game; }
