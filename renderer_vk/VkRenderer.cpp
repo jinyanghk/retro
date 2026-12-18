@@ -40,6 +40,13 @@
 #include <unistd.h>
 #endif
 
+#include "world_vert_spv.h"
+#include "world_frag_spv.h"
+#include "entity_vert_spv.h"
+#include "entity_frag_spv.h"
+#include "model_vert_spv.h"
+#include "model_frag_spv.h"
+
 namespace fs = std::filesystem;
 
 static float main_scale = 1.0f;
@@ -941,15 +948,28 @@ private:
         return mod;
     }
 
-    bool BuildGraphicsPipeline(const fs::path &vertSpv, const fs::path &fragSpv,
+    VkShaderModule CreateShaderModuleFromMemory(const uint32_t *code, size_t codeSize)
+    {
+        VkShaderModuleCreateInfo ci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+        ci.codeSize = codeSize;
+        ci.pCode = code;
+
+        VkShaderModule mod = VK_NULL_HANDLE;
+        if (vkCreateShaderModule(m_device, &ci, nullptr, &mod) != VK_SUCCESS)
+            return VK_NULL_HANDLE;
+        return mod;
+    }
+
+    bool BuildGraphicsPipeline(const uint32_t *vertCode, size_t vertSize,
+                               const uint32_t *fragCode, size_t fragSize,
                                const VkVertexInputBindingDescription &binding,
                                const VkVertexInputAttributeDescription *attrs, uint32_t attrCount,
                                const VkDescriptorSetLayout *setLayouts, uint32_t setLayoutCount,
                                uint32_t pushConstantSize, VkCullModeFlags cullMode,
                                VkPipelineLayout &outLayout, VkPipeline &outPipeline)
     {
-        VkShaderModule vertMod = LoadShaderModule(vertSpv);
-        VkShaderModule fragMod = LoadShaderModule(fragSpv);
+        VkShaderModule vertMod = CreateShaderModuleFromMemory(vertCode, vertSize);
+        VkShaderModule fragMod = CreateShaderModuleFromMemory(fragCode, fragSize);
         if (!vertMod || !fragMod)
         {
             if (vertMod)
@@ -1044,15 +1064,15 @@ private:
 
     bool CreateWorldPipeline()
     {
-        fs::path shaderDir = GetSelfModuleDir() / "shaders";
         VkVertexInputBindingDescription binding{0, 11 * sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription attrs[4]{
             {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
             {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)},
             {2, 0, VK_FORMAT_R32G32B32_SFLOAT, 6 * sizeof(float)},
-            {3, 0, VK_FORMAT_R32G32_SFLOAT, 9 * sizeof(float)}};
+            {3, 0, VK_FORMAT_R32G32B32_SFLOAT, 9 * sizeof(float)}};
         return BuildGraphicsPipeline(
-            shaderDir / "world.vert.spv", shaderDir / "world.frag.spv",
+            kWorldVertSpv, kWorldVertSpv_size,
+            kWorldFragSpv, kWorldFragSpv_size,
             binding, attrs, 4, &m_texSetLayout, 1,
             sizeof(WorldPushConstants), VK_CULL_MODE_BACK_BIT,
             m_worldPipelineLayout, m_worldPipeline);
@@ -1060,13 +1080,13 @@ private:
 
     bool CreateEntityPipeline()
     {
-        fs::path shaderDir = GetSelfModuleDir() / "shaders";
         VkVertexInputBindingDescription binding{0, 6 * sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription attrs[2]{
             {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
             {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 3 * sizeof(float)}};
         return BuildGraphicsPipeline(
-            shaderDir / "entity.vert.spv", shaderDir / "entity.frag.spv",
+            kEntityVertSpv, kEntityVertSpv_size,
+            kEntityFragSpv, kEntityFragSpv_size,
             binding, attrs, 2, nullptr, 0,
             sizeof(EntityPushConstants), VK_CULL_MODE_BACK_BIT,
             m_entityPipelineLayout, m_entityPipeline);
@@ -1074,16 +1094,16 @@ private:
 
     bool CreateModelPipeline()
     {
-        fs::path shaderDir = GetSelfModuleDir() / "shaders";
         VkVertexInputBindingDescription binding{0, 64, VK_VERTEX_INPUT_RATE_VERTEX};
         VkVertexInputAttributeDescription attrs[5]{
             {0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0},
             {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12},
-            {2, 0, VK_FORMAT_R32G32_SFLOAT, 24},
+            {2, 0, VK_FORMAT_R32G32B32_SFLOAT, 24},
             {3, 0, VK_FORMAT_R32G32B32A32_SINT, 32},
             {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 48}};
         return BuildGraphicsPipeline(
-            shaderDir / "model.vert.spv", shaderDir / "model.frag.spv",
+            kModelVertSpv, kModelVertSpv_size,
+            kModelFragSpv, kModelFragSpv_size,
             binding, attrs, 5, &m_texSetLayout, 1,
             sizeof(ModelPushConstants), VK_CULL_MODE_NONE,
             m_modelPipelineLayout, m_modelPipeline);

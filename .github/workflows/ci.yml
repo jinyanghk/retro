@@ -92,11 +92,10 @@ jobs:
           name: retro-linux-x64
           if-no-files-found: error
           path: |
-            build-linux/bin/launcher
+            build-linux/launcher
             build-linux/bin/bvh
             build-linux/bin/editor
             build-linux/bin/*.so*
-            build-linux/bin/shaders/*.spv
             build-linux/hl2/bin/*.so*
 
   build-windows:
@@ -198,9 +197,9 @@ jobs:
           name: retro-windows-x64
           if-no-files-found: error
           path: |
+            build-msvc/launcher.exe
             build-msvc/bin/*.exe
             build-msvc/bin/*.dll
-            build-msvc/bin/shaders/*.spv
             build-msvc/hl2/bin/*.dll
 
   build-macos:
@@ -292,9 +291,8 @@ jobs:
           name: retro-macos-arm64
           if-no-files-found: error
           path: |
-            build-macos/bin/launcher
+            build-macos/launcher
             build-macos/bin/bvh
             build-macos/bin/editor
             build-macos/bin/*.dylib
-            build-macos/bin/shaders/*.spv
             build-macos/hl2/bin/*.dylib

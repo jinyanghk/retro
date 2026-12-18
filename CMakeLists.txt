@@ -236,8 +236,8 @@ find_program(SLANGC_EXECUTABLE slangc
 )
 
 set(VK_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/renderer_vk/shaders")
-set(VK_SPV_DIR "${RETRO_BIN_DIR}/shaders")
-file(MAKE_DIRECTORY "${VK_SPV_DIR}")
+set(GENERATED_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders")
+file(MAKE_DIRECTORY "${GENERATED_SHADER_DIR}")
 
 set(VK_SLANG_MODULES
     "world"
@@ -248,8 +248,8 @@ set(VK_SLANG_MODULES
 set(VK_SPV_OUTPUTS)
 foreach(MOD ${VK_SLANG_MODULES})
     set(SLANG_SRC "${VK_SHADER_DIR}/${MOD}.slang")
-    set(VERT_SPV  "${VK_SPV_DIR}/${MOD}.vert.spv")
-    set(FRAG_SPV  "${VK_SPV_DIR}/${MOD}.frag.spv")
+    set(VERT_SPV  "${GENERATED_SHADER_DIR}/${MOD}.vert.spv")
+    set(FRAG_SPV  "${GENERATED_SHADER_DIR}/${MOD}.frag.spv")
 
     add_custom_command(
         OUTPUT "${VERT_SPV}" "${FRAG_SPV}"
@@ -263,14 +263,40 @@ endforeach()
 
 add_custom_target(retro_vk_shaders DEPENDS ${VK_SPV_OUTPUTS})
 
+set(GENERATED_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders")
+file(MAKE_DIRECTORY "${GENERATED_SHADER_DIR}")
+
+function(embed_spv_shader TARGET_NAME SPV_FILE VAR_NAME OUT_HEADER)
+    add_custom_command(
+        OUTPUT "${OUT_HEADER}"
+        COMMAND ${CMAKE_COMMAND}
+            -DINPUT_SPV="${SPV_FILE}"
+            -DOUTPUT_HEADER="${OUT_HEADER}"
+            -DVAR_NAME="${VAR_NAME}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake"
+        DEPENDS "${SPV_FILE}" "${CMAKE_SOURCE_DIR}/cmake/EmbedShaders.cmake"
+        COMMENT "Embedding SPIR-V shader ${VAR_NAME}"
+    )
+    target_sources(${TARGET_NAME} PRIVATE "${OUT_HEADER}")
+endfunction()
+
+
 add_library(retro_renderer_vk SHARED
     renderer_vk/VkRenderer.cpp
     renderer_vk/VkTextureCache.cpp
     renderer_vk/VkModelCache.cpp
 )
+
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/world.vert.spv"  "kWorldVertSpv"  "${GENERATED_SHADER_DIR}/world_vert_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/world.frag.spv"  "kWorldFragSpv"  "${GENERATED_SHADER_DIR}/world_frag_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/entity.vert.spv" "kEntityVertSpv" "${GENERATED_SHADER_DIR}/entity_vert_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/entity.frag.spv" "kEntityFragSpv" "${GENERATED_SHADER_DIR}/entity_frag_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/model.vert.spv"  "kModelVertSpv"  "${GENERATED_SHADER_DIR}/model_vert_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/model.frag.spv"  "kModelFragSpv"  "${GENERATED_SHADER_DIR}/model_frag_spv.h")
+
 add_dependencies(retro_renderer_vk retro_vk_shaders)
 target_compile_definitions(retro_renderer_vk PRIVATE RETRO_EXPORT_DLL)
-target_include_directories(retro_renderer_vk PRIVATE ${STB_INCLUDE_DIR})
+target_include_directories(retro_renderer_vk PRIVATE ${STB_INCLUDE_DIR} "${GENERATED_SHADER_DIR}")
 target_link_libraries(retro_renderer_vk PRIVATE retro_sdk_public imgui)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_renderer_vk PRIVATE
