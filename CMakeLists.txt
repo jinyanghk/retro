@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(USE_VCPKG "Use vcpkg packages on Windows" OFF)
 option(STEAM_BUILD "Enforce Steam client ownership check on startup" OFF)
+option(BUILD_DIRECTX "Build DirectX 11 renderer backend (Windows)" OFF)
+option(BUILD_METAL   "Build Metal renderer backend (macOS)" OFF)
 
 # Helper to place outputs in exact directories across both single-config (Ninja/Make) and multi-config (MSVC/Xcode)
 function(set_retro_output_dirs target out_dir)
@@ -322,6 +324,47 @@ else()
 endif()
 set_target_properties(retro_renderer_vk PROPERTIES OUTPUT_NAME "librenderer_vk" PREFIX "")
 set_retro_output_dirs(retro_renderer_vk "${RETRO_BIN_DIR}")
+
+# 3.2c DirectX 11 Renderer DLL (librenderer_dx11)
+if(BUILD_DIRECTX)
+    if(NOT WIN32)
+        message(FATAL_ERROR "BUILD_DIRECTX is only supported on Windows.")
+    endif()
+    add_library(retro_renderer_dx11 SHARED
+        renderer_dx11/Dx11Renderer.cpp
+    )
+    target_compile_definitions(retro_renderer_dx11 PRIVATE RETRO_EXPORT_DLL)
+    if(MSVC AND NOT USE_VCPKG)
+        target_include_directories(retro_renderer_dx11 PRIVATE ${SDL2_INCLUDE_DIR})
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public ${SDL2_LIBRARY} d3d11 dxgi)
+    else()
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public SDL2::SDL2 d3d11 dxgi)
+    endif()
+    set_target_properties(retro_renderer_dx11 PROPERTIES OUTPUT_NAME "librenderer_dx11" PREFIX "")
+    set_retro_output_dirs(retro_renderer_dx11 "${RETRO_BIN_DIR}")
+endif()
+
+# 3.2d Metal Renderer DLL (librenderer_metal)
+if(BUILD_METAL)
+    if(NOT APPLE)
+        message(FATAL_ERROR "BUILD_METAL is only supported on Apple platforms.")
+    endif()
+    enable_language(OBJCXX)
+    add_library(retro_renderer_metal SHARED
+        renderer_metal/MetalRenderer.mm
+    )
+    target_compile_definitions(retro_renderer_metal PRIVATE RETRO_EXPORT_DLL)
+    target_compile_options(retro_renderer_metal PRIVATE -fobjc-arc)
+    target_link_libraries(retro_renderer_metal PRIVATE
+        retro_sdk_public
+        SDL2::SDL2
+        "-framework Metal"
+        "-framework QuartzCore"
+        "-framework Foundation"
+    )
+    set_target_properties(retro_renderer_metal PROPERTIES OUTPUT_NAME "librenderer_metal" PREFIX "")
+    set_retro_output_dirs(retro_renderer_metal "${RETRO_BIN_DIR}")
+endif()
 
 # 3. libphysics
 add_library(retro_physics SHARED physics/Physics.cpp)

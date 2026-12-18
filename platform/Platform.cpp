@@ -38,6 +38,8 @@ public:
             windowFlags |= SDL_WINDOW_OPENGL;
         } else if (m_api == GraphicsAPI::Vulkan) {
             windowFlags |= SDL_WINDOW_VULKAN;
+        } else if (api == GraphicsAPI::Metal) {
+            windowFlags |= SDL_WINDOW_METAL;
         }
 
         m_window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
