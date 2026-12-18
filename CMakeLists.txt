@@ -334,7 +334,12 @@ if(BUILD_DIRECTX)
         renderer_dx11/Dx11Renderer.cpp
     )
     target_compile_definitions(retro_renderer_dx11 PRIVATE RETRO_EXPORT_DLL)
-    target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public ${SDL2_TARGETS} d3d11 dxgi)
+    if(MSVC AND NOT USE_VCPKG)
+        target_include_directories(retro_renderer_dx11 PRIVATE ${SDL2_INCLUDE_DIR})
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public ${SDL2_LIBRARY} d3d11 dxgi)
+    else()
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public SDL2::SDL2 d3d11 dxgi)
+    endif()
     set_target_properties(retro_renderer_dx11 PROPERTIES OUTPUT_NAME "librenderer_dx11" PREFIX "")
     set_retro_output_dirs(retro_renderer_dx11 "${RETRO_BIN_DIR}")
 endif()
@@ -352,7 +357,7 @@ if(BUILD_METAL)
     target_compile_options(retro_renderer_metal PRIVATE -fobjc-arc)
     target_link_libraries(retro_renderer_metal PRIVATE
         retro_sdk_public
-        ${SDL2_TARGETS}
+        SDL2::SDL2
         "-framework Metal"
         "-framework QuartzCore"
         "-framework Foundation"
