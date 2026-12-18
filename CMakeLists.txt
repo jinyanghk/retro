@@ -122,29 +122,29 @@ endif()
 if(NOT GIT_BRANCH)
     set(GIT_BRANCH "main")
 endif()
-configure_file(common/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
+configure_file(misc/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
 
 # ==========================================
 # Engine & Editor Shader Embedding
 # ==========================================
-set(ENGINE_SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders/engine)
+set(ENGINE_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_gl/shaders/engine)
 set(ENGINE_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/engine_shaders.h)
 file(GLOB ENGINE_SHADER_FILES ${ENGINE_SHADER_DIR}/*.vert ${ENGINE_SHADER_DIR}/*.frag)
 add_custom_command(
     OUTPUT ${ENGINE_SHADER_GEN}
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py ${ENGINE_SHADER_DIR} ${ENGINE_SHADER_GEN}
-    DEPENDS ${ENGINE_SHADER_FILES} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/misc/embed_shaders.py ${ENGINE_SHADER_DIR} ${ENGINE_SHADER_GEN}
+    DEPENDS ${ENGINE_SHADER_FILES} ${CMAKE_SOURCE_DIR}/misc/embed_shaders.py
     COMMENT "Embedding Engine GLSL shaders"
 )
 add_custom_target(engine_shaders_gen DEPENDS ${ENGINE_SHADER_GEN})
 
-set(EDITOR_SHADER_DIR ${CMAKE_SOURCE_DIR}/shaders/editor)
+set(EDITOR_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_gl/shaders/editor)
 set(EDITOR_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/editor_shaders.h)
 file(GLOB EDITOR_SHADER_FILES ${EDITOR_SHADER_DIR}/*.vert ${EDITOR_SHADER_DIR}/*.frag)
 add_custom_command(
     OUTPUT ${EDITOR_SHADER_GEN}
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py ${EDITOR_SHADER_DIR} ${EDITOR_SHADER_GEN}
-    DEPENDS ${EDITOR_SHADER_FILES} ${CMAKE_SOURCE_DIR}/tools/embed_shaders.py
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/misc/embed_shaders.py ${EDITOR_SHADER_DIR} ${EDITOR_SHADER_GEN}
+    DEPENDS ${EDITOR_SHADER_FILES} ${CMAKE_SOURCE_DIR}/misc/embed_shaders.py
     COMMENT "Embedding Editor GLSL shaders"
 )
 add_custom_target(editor_shaders_gen DEPENDS ${EDITOR_SHADER_GEN})
