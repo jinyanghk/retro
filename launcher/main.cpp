@@ -193,8 +193,8 @@ int main(int argc, char* argv[]) {
               << " | Renderer: " << rendererModule << "\n";
 
     // 2. 拼出 bin/ 目录与游戏根目录
-    fs::path binDir = GetExecutableDir();
-    fs::path rootDir = binDir.parent_path();
+    fs::path rootDir = GetExecutableDir();
+    fs::path binDir = rootDir / "bin";
     fs::path gameRootPath = fs::weakly_canonical(rootDir / gameName);
     std::string gameRoot = gameRootPath.string() + "/";
     fs::path gameBinDir = gameRootPath / "bin";
