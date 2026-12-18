@@ -113,7 +113,7 @@ void prop_physics::TakeDamage(World& world, float amount, Entity* attacker, cons
         Explode(world, attacker);
     } else if (m_isBreakable) {
         float pos[3] = { m_position.x, m_position.y, m_position.z };
-        m_ctx->audio->Play3D("sound/physics/wood/wood_break.wav", pos, 1.0f, false);
+        m_ctx->audio->Play3D("sound/physics/wood/wood_box_break2.wav", pos, 1.0f, false);
         MarkForKill();
     }
 }
