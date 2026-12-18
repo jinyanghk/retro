@@ -129,7 +129,7 @@ configure_file(misc/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
 # ==========================================
 # Engine & Editor Shader Embedding
 # ==========================================
-set(ENGINE_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_gl/shaders/engine)
+set(ENGINE_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_gl/shaders)
 set(ENGINE_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/engine_shaders.h)
 file(GLOB ENGINE_SHADER_FILES ${ENGINE_SHADER_DIR}/*.vert ${ENGINE_SHADER_DIR}/*.frag)
 add_custom_command(
@@ -140,7 +140,7 @@ add_custom_command(
 )
 add_custom_target(engine_shaders_gen DEPENDS ${ENGINE_SHADER_GEN})
 
-set(EDITOR_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_gl/shaders/editor)
+set(EDITOR_SHADER_DIR ${CMAKE_SOURCE_DIR}/editor/shaders)
 set(EDITOR_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/editor_shaders.h)
 file(GLOB EDITOR_SHADER_FILES ${EDITOR_SHADER_DIR}/*.vert ${EDITOR_SHADER_DIR}/*.frag)
 add_custom_command(
