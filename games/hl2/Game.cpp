@@ -115,6 +115,7 @@ static char ScancodeToChar(uint32_t sc) {
 struct ConsoleUserData {
     World* world;
     IConsole* console;
+    void* game;
 };
 
 class HL2Game : public IGame {
@@ -142,11 +143,12 @@ bool Initialize(EngineContext* ctx) override {
             std::cerr << "Failed to load map!\n";
             return false;
         }
-        m_world->LoadFromMap(m_mapData);
+
         m_ctx->physics->CreateStaticMesh(
             m_mapData.collisionVerts.data(), m_mapData.cnv,
             m_mapData.collisionIndices.data(), m_mapData.cni
         );
+        m_world->LoadFromMap(m_mapData);
 
         // 3. 生成玩家
         PlayerState& player = m_world->GetPlayer();
@@ -162,6 +164,7 @@ bool Initialize(EngineContext* ctx) override {
         m_ctx->platform->SetRelativeMouse(true);
 
         m_consoleData.world = m_world;
+        m_consoleData.game = this;
         m_consoleData.console = m_ctx->console;
         // 测试命令：打印相机位置
         m_ctx->console->RegisterCommand("pos", [](const char** args, int argCount, void* userData) {
@@ -170,6 +173,14 @@ bool Initialize(EngineContext* ctx) override {
             char buf[128];
             snprintf(buf, sizeof(buf), "Player pos: %.1f, %.1f, %.1f", p.pos.x, p.pos.y, p.pos.z);
             d->console->Print(buf);
+        }, &m_consoleData);
+
+
+        m_ctx->console->RegisterCommand("navdebug", [](const char** args, int argCount, void* userData) {
+            auto* d = static_cast<ConsoleUserData*>(userData);
+            auto* game = static_cast<HL2Game*>(d->game);
+            game->m_navDebug = !game->m_navDebug;
+            d->console->Print(game->m_navDebug ? "Nav debug ON" : "Nav debug OFF");
         }, &m_consoleData);
 
         return true;
@@ -182,7 +193,8 @@ bool Initialize(EngineContext* ctx) override {
         if (e.key == 53) {
             m_ctx->console->ToggleVisible();
             bool visible = m_ctx->console->IsVisible();
-            m_ctx->platform->SetRelativeMouse(!visible);
+            m_mouseCaptured = !visible;
+            m_ctx->platform->SetRelativeMouse(m_mouseCaptured);
             return;
         }
 
@@ -251,7 +263,7 @@ bool Initialize(EngineContext* ctx) override {
         // 👇 --- 4. 武器开火 ---
         // 检测鼠标左键是否按下（SDL 左键通常是 1）
         // 如果你在 platform 层没暴露鼠标按键，临时用键盘 F 键代替：m_ctx->platform->IsKeyDown(9)
-        bool primaryFire = m_mouseCaptured && m_ctx->platform->IsMouseButtonDown(1);
+        bool primaryFire = m_mouseCaptured && !m_ctx->console->IsVisible() && m_ctx->platform->IsMouseButtonDown(1);
         
         static float fireCooldown = 0.0f;
         if (fireCooldown > 0.0f) fireCooldown -= dt;
@@ -356,6 +368,27 @@ bool Initialize(EngineContext* ctx) override {
             m_mapSubmitted = true;
         }
 
+        // 临时的：每帧提交 nav graph 的连线
+        if (m_navDebug)
+        {
+            std::vector<DebugLine> lines;
+            const auto& nodes = m_world->GetFilteredNavNodes();
+            for (const auto& node : nodes) {
+                for (uint32_t link : node.links) {
+                    if (link < nodes.size()) {
+                        DebugLine l;
+                        l.a[0] = node.pos.x; l.a[1] = node.pos.y; l.a[2] = node.pos.z;
+                        l.b[0] = nodes[link].pos.x; l.b[1] = nodes[link].pos.y; l.b[2] = nodes[link].pos.z;
+                        l.color[0] = 0.0f; l.color[1] = 1.0f; l.color[2] = 0.0f;
+                        lines.push_back(l);
+                    }
+                }
+            }
+            if (!lines.empty()) {
+                m_ctx->renderer->SubmitDebugLines(lines.data(), (uint32_t)lines.size());
+            }
+        }        
+
         std::vector<EntityRenderData> entities;
         m_world->GetRenderEntities(entities);
 
@@ -432,6 +465,7 @@ private:
     int m_currentWeapon = 0; // 0=手枪, 1=弩, 2=重力枪
     float m_weaponSwitchCooldown = 0.0f;
     ConsoleUserData m_consoleData{};
+    bool m_navDebug = false;
 };
 
 RETRO_EXTERN_C IGame* CreateGame(EngineContext* ctx) { return new HL2Game(); }

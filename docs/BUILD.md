@@ -25,7 +25,9 @@ pacman -S   mingw-w64-ucrt-x86_64-toolchain \
             mingw-w64-ucrt-x86_64-nlohmann-json \
             mingw-w64-ucrt-x86_64-glew \
             mingw-w64-ucrt-x86_64-stb \
-            mingw-w64-ucrt-x86_64-assimp
+            mingw-w64-ucrt-x86_64-assimp \
+            mingw-w64-ucrt-x86_64-slang \
+            mingw-w64-ucrt-x86_64-vulkan-devel
 ```
 
 #### imgui and ImGuizmo
@@ -63,6 +65,7 @@ sudo apt install nlohmann-json3-dev \
                  libopenal-dev \
                  libassimp-dev \
                  libstb-dev \
+                 libvulkan-dev \
                  cmake
 ```
 
@@ -240,4 +243,38 @@ sudo apt install -y \
     vulkan-validationlayers \
     glslang-tools \
     mesa-vulkan-drivers
+```
+
+### slang
+
+https://github.com/shader-slang/slang/releases
+
+#### msys2
+download windows x64 version and put:
+
+* slang/bin/slangc.exe + slang.dll -> /ucrt64/bin
+* slang/include/*  -> /ucrt64/include
+* slang/lib/*.dll.a -> /ucrt64/lib
+* slang/lib/*.a -> /ucrt64/lib
+
+## debug
+
+### linux
+
+```sh
+ulimit -c
+
+ulimit -c unlimited
+sudo sysctl -w kernel.core_pattern=core
+
+ulimit -c 0
+```
+
+#### .gdbninit
+
+```sh
+nano ~/.gdbninit
+
+set debuginfod enabled off
+handle SIGPIPE nostop noprint
 ```

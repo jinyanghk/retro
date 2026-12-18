@@ -57,6 +57,13 @@ struct MapMaterialGroupPOD {
     uint32_t indexCount;
 };
 
+// 通用的调试线段（世界坐标）
+struct DebugLine {
+    float a[3] = {};
+    float b[3] = {};
+    float color[3] = { 0.0f, 1.0f, 0.0f }; // 默认绿色
+};
+
 class IConsole;
 
 class IRenderer {
@@ -92,4 +99,6 @@ public:
     virtual void SetPlayerHealth(float health) = 0;
 
     virtual void SetConsole(IConsole* console) = 0;
+
+    virtual void SubmitDebugLines(const DebugLine* lines, uint32_t count) = 0;
 };

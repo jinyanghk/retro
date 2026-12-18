@@ -338,6 +338,10 @@ public:
         }
     }
 
+    void SubmitDebugLines(const DebugLine* lines, uint32_t count) override {
+        m_debugLines.assign(lines, lines + count);
+    }    
+
     void SubmitStaticModels(const StaticModelDrawItem *items, uint32_t count) override
     {
         m_frameModels.clear();
@@ -1514,6 +1518,8 @@ private:
     size_t m_currentFrame = 0;
     uint32_t m_imageIndex = 0;
     bool m_minimized = false;
+
+    std::vector<DebugLine> m_debugLines;
 };
 extern "C" RETRO_API IRenderer *CreateRenderer() { return new VkRendererImpl(); }
 extern "C" RETRO_API void DestroyRenderer(IRenderer *p) { delete p; }
