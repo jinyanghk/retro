@@ -524,10 +524,18 @@ endif()
 set_target_properties(hl2client PROPERTIES OUTPUT_NAME "libclient" PREFIX "")
 set_retro_output_dirs(hl2client "${HL2_BIN_DIR}")
 
-# 10. dedicated server
+# 10. dedicated_server (srcds)
 add_executable(srcds dedicated_server/main.cpp)
+set_retro_output_dirs(srcds "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(srcds PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(srcds PRIVATE retro_sdk_public ${CMAKE_DL_LIBS})
+
+if(MSVC AND NOT USE_VCPKG)
+    target_include_directories(srcds PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
+else()
+    target_link_libraries(srcds PRIVATE glm::glm)
+endif()
+
 if(WIN32)
     target_link_libraries(srcds PRIVATE ws2_32)
 endif()
-set_retro_output_dirs(srcds "${CMAKE_CURRENT_BINARY_DIR}")
