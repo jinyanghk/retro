@@ -560,7 +560,7 @@ add_library(hl2client SHARED
 target_compile_definitions(hl2client PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2client PRIVATE retro_sdk_public retro_sdk_game)
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(hl2client PRIVATE ${GLM_INCLUDE_DIR})
+    target_include_directories(hl2client PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()
     target_link_libraries(hl2client PRIVATE glm::glm)
 endif()
