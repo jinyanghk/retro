@@ -305,9 +305,22 @@ VkDescriptorSet VkTextureCache::GetTextureByPathDescriptor(const std::string& re
     auto it = m_cache.find(relOrFullPath);
     if (it != m_cache.end()) return it->second.descriptorSet;
 
-    std::string realPath = relOrFullPath;
+    std::string normalized = relOrFullPath;
+    std::replace(normalized.begin(), normalized.end(), '\\', '/');
+
+    if (!m_gameRoot.empty() && normalized.find(m_gameRoot) == 0) {
+        std::string tail = normalized.substr(m_gameRoot.size());
+        std::transform(tail.begin(), tail.end(), tail.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        normalized = m_gameRoot + tail;
+    } else {
+        std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    }
+
+    std::string realPath = normalized;
     if (!m_gameRoot.empty() && realPath.find(m_gameRoot) != 0) {
-        realPath = m_gameRoot + relOrFullPath;
+        realPath = m_gameRoot + normalized;
     }
 
     int w = 0, h = 0, ch = 0;

@@ -89,8 +89,20 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
         return it->second.meshes.empty() ? nullptr : &it->second;
     }
 
-    // 1. Automatically remap .mdl -> .gltf if needed (matching prop_physics::GetRenderModel)
+    // 1. Normalize slashes and lowercase relative path (for case-sensitive filesystems)
     std::string resolvedRel = relOrFullPath;
+    std::replace(resolvedRel.begin(), resolvedRel.end(), '\\', '/');
+    if (m_gameRoot.empty() || resolvedRel.find(m_gameRoot) != 0) {
+        std::transform(resolvedRel.begin(), resolvedRel.end(), resolvedRel.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    } else {
+        std::string tail = resolvedRel.substr(m_gameRoot.size());
+        std::transform(tail.begin(), tail.end(), tail.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        resolvedRel = m_gameRoot + tail;
+    }
+
+    // Remap .mdl -> .gltf if needed
     if (resolvedRel.size() > 4 &&
         resolvedRel.substr(resolvedRel.size() - 4) == ".mdl") {
         resolvedRel = resolvedRel.substr(0, resolvedRel.size() - 4) + ".gltf";
@@ -171,8 +183,10 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
                 mat->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) == AI_SUCCESS) {
                 std::string uri = texPath.C_Str();
                 std::replace(uri.begin(), uri.end(), '\\', '/');
+                std::transform(uri.begin(), uri.end(), uri.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
                 if (!uri.empty() && uri[0] != '*') {
-                    // Strip "../" just like renderer_gl/ModelLoader.cpp
                     std::string cleanUri = uri;
                     size_t pos = 0;
                     while ((pos = cleanUri.find("../")) != std::string::npos) {
