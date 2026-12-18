@@ -89,9 +89,16 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
         return it->second.meshes.empty() ? nullptr : &it->second;
     }
 
-    std::string fullPath = relOrFullPath;
+    // 1. Automatically remap .mdl -> .gltf if needed (matching prop_physics::GetRenderModel)
+    std::string resolvedRel = relOrFullPath;
+    if (resolvedRel.size() > 4 &&
+        resolvedRel.substr(resolvedRel.size() - 4) == ".mdl") {
+        resolvedRel = resolvedRel.substr(0, resolvedRel.size() - 4) + ".gltf";
+    }
+
+    std::string fullPath = resolvedRel;
     if (!m_gameRoot.empty() && fullPath.find(m_gameRoot) != 0 && !fs::exists(fullPath)) {
-        fullPath = m_gameRoot + relOrFullPath;
+        fullPath = m_gameRoot + resolvedRel;
     }
 
     Assimp::Importer importer;
@@ -126,6 +133,7 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
             }
 
             if (mesh->mTextureCoords[0]) {
+                // Match renderer_gl/ModelLoader.cpp (1.0f - y because VkTextureCache uses flip=false)
                 verts[i].uv = glm::vec2(mesh->mTextureCoords[0][i].x, mesh->mTextureCoords[0][i].y);
             } else {
                 verts[i].uv = glm::vec2(0.0f);
@@ -153,46 +161,65 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
             continue;
         }
 
-        // Resolve material texture via Assimp material name (matching renderer_gl/ModelLoader.cpp)
+        // 2. Match renderer_gl/ModelLoader.cpp texture URI resolution first (aiTextureType_BASE_COLOR / DIFFUSE)
         if (m_texCache && mesh->mMaterialIndex < scene->mNumMaterials) {
             aiMaterial* mat = scene->mMaterials[mesh->mMaterialIndex];
+            fs::path foundPath;
 
-            std::string matName = mat->GetName().C_Str();
             aiString texPath;
-            if ((matName.empty() || matName == "DefaultMaterial") &&
-                (mat->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) == AI_SUCCESS ||
-                 mat->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) == AI_SUCCESS)) {
-                matName = texPath.C_Str();
+            if (mat->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) == AI_SUCCESS ||
+                mat->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) == AI_SUCCESS) {
+                std::string uri = texPath.C_Str();
+                std::replace(uri.begin(), uri.end(), '\\', '/');
+                if (!uri.empty() && uri[0] != '*') {
+                    // Strip "../" just like renderer_gl/ModelLoader.cpp
+                    std::string cleanUri = uri;
+                    size_t pos = 0;
+                    while ((pos = cleanUri.find("../")) != std::string::npos) {
+                        cleanUri.erase(pos, 3);
+                    }
+
+                    fs::path cand1 = fs::path(m_gameRoot) / cleanUri;
+                    fs::path cand2 = modelDir / uri;
+                    if (fs::exists(cand1) && fs::is_regular_file(cand1)) {
+                        foundPath = cand1;
+                    } else if (fs::exists(cand2) && fs::is_regular_file(cand2)) {
+                        foundPath = cand2;
+                    }
+                }
             }
 
-            std::replace(matName.begin(), matName.end(), '\\', '/');
-            std::string lowerName = matName;
-            std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), ::tolower);
+            // Fallback: resolve via material name if texture URI didn't match
+            if (foundPath.empty()) {
+                std::string matName = mat->GetName().C_Str();
+                std::replace(matName.begin(), matName.end(), '\\', '/');
+                std::string lowerName = matName;
+                std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), ::tolower);
 
-            fs::path rawP(lowerName);
-            std::string pngName = rawP.stem().string() + ".png";
+                fs::path rawP(lowerName);
+                std::string pngName = rawP.stem().string() + ".png";
 
-            fs::path foundPath;
-            fs::path direct1 = fs::path(m_gameRoot) / "materials" / (lowerName + ".png");
-            fs::path direct2 = fs::path(m_gameRoot) / "materials" / lowerName;
-            fs::path direct3 = modelDir / pngName;
+                fs::path direct1 = fs::path(m_gameRoot) / "materials" / (lowerName + ".png");
+                fs::path direct2 = fs::path(m_gameRoot) / "materials" / lowerName;
+                fs::path direct3 = modelDir / pngName;
 
-            if (fs::exists(direct1)) {
-                foundPath = direct1;
-            } else if (fs::exists(direct2) && fs::is_regular_file(direct2)) {
-                foundPath = direct2;
-            } else if (fs::exists(direct3)) {
-                foundPath = direct3;
-            } else if (!m_gameRoot.empty() && !pngName.empty() && pngName != ".png") {
-                fs::path matRoot = fs::path(m_gameRoot) / "materials";
-                if (fs::exists(matRoot)) {
-                    for (auto& entry : fs::recursive_directory_iterator(matRoot)) {
-                        if (entry.is_regular_file()) {
-                            std::string fn = entry.path().filename().string();
-                            std::transform(fn.begin(), fn.end(), fn.begin(), ::tolower);
-                            if (fn == pngName) {
-                                foundPath = entry.path();
-                                break;
+                if (fs::exists(direct1)) {
+                    foundPath = direct1;
+                } else if (fs::exists(direct2) && fs::is_regular_file(direct2)) {
+                    foundPath = direct2;
+                } else if (fs::exists(direct3)) {
+                    foundPath = direct3;
+                } else if (!m_gameRoot.empty() && !pngName.empty() && pngName != ".png") {
+                    fs::path matRoot = fs::path(m_gameRoot) / "materials";
+                    if (fs::exists(matRoot)) {
+                        for (auto& entry : fs::recursive_directory_iterator(matRoot)) {
+                            if (entry.is_regular_file()) {
+                                std::string fn = entry.path().filename().string();
+                                std::transform(fn.begin(), fn.end(), fn.begin(), ::tolower);
+                                if (fn == pngName) {
+                                    foundPath = entry.path();
+                                    break;
+                                }
                             }
                         }
                     }
@@ -200,9 +227,11 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
             }
 
             if (!foundPath.empty()) {
-                std::cout << "[VkModelCache] Loaded model texture: " << foundPath.string() << "\n";
                 sm.texDescSet = m_texCache->GetTextureByPathDescriptor(foundPath.string());
                 sm.hasTexture = (sm.texDescSet != VK_NULL_HANDLE);
+            } else {
+                std::cerr << "[VkModelCache] Missing texture for mesh in " << relOrFullPath
+                          << " (mat: " << mat->GetName().C_Str() << ")\n";
             }
         }
 
@@ -213,8 +242,6 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
         model.meshes.push_back(sm);
     }
 
-    std::cout << "[VkModelCache] Loaded model: " << relOrFullPath
-              << " (" << model.meshes.size() << " submeshes)\n";
     auto [inserted, _] = m_models.emplace(relOrFullPath, std::move(model));
     return inserted->second.meshes.empty() ? nullptr : &inserted->second;
 }

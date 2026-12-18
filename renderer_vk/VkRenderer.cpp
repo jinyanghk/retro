@@ -517,12 +517,22 @@ public:
 
             if (entMdl)
             {
+                glm::vec3 feetPos(
+                    box.center[0],
+                    box.center[1] - box.halfExtents[1] + (box.entityType == 3 ? 36.0f : 0.0f),
+                    box.center[2]);
+                model = glm::translate(glm::mat4(1.0f), feetPos);
+                model = glm::rotate(model, glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
+
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_modelPipeline);
 
                 ModelPushConstants mpc{};
                 mpc.mvp = vp * model;
                 mpc.model = model;
-                mpc.tint = glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f);
+                bool hasColor = (box.color[0] > 0.0f || box.color[1] > 0.0f || box.color[2] > 0.0f);
+                mpc.tint = hasColor
+                               ? glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f)
+                               : glm::vec4(1.0f);
 
                 for (const auto &sm : entMdl->meshes)
                 {
