@@ -17,6 +17,8 @@
 #include "IFileSystem.h"
 #include "IConsole.h"
 #include "IMapLoader.h"
+#include "NetSocket.h"
+#include <memory>
 
 #ifdef STEAM_BUILD
 #include "steam_bridge.h"
@@ -224,21 +226,24 @@ int main(int argc, char *argv[])
     std::string rendererModule = "renderer_gl"; // 默认 OpenGL 后端
     GraphicsAPI graphicsAPI = GraphicsAPI::OpenGL;
 
-    for (int i = 1; i < argc; ++i)
-    {
-        if (std::strcmp(argv[i], "-game") == 0 && i + 1 < argc)
-        {
+    std::string connectAddr;
+    uint16_t connectPort = 27015;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "-game") == 0 && i + 1 < argc) {
             gameName = argv[++i];
-        }
-        else if (std::strcmp(argv[i], "-vk") == 0 || std::strcmp(argv[i], "-vulkan") == 0)
-        {
+        } else if (std::strcmp(argv[i], "-vk") == 0 || std::strcmp(argv[i], "-vulkan") == 0) {
             rendererModule = "renderer_vk";
-            graphicsAPI = GraphicsAPI::Vulkan;
-        }
-        else if (std::strcmp(argv[i], "-gl") == 0 || std::strcmp(argv[i], "-opengl") == 0)
-        {
+            graphicsAPI    = GraphicsAPI::Vulkan;
+        } else if (std::strcmp(argv[i], "-gl") == 0 || std::strcmp(argv[i], "-opengl") == 0) {
             rendererModule = "renderer_gl";
-            graphicsAPI = GraphicsAPI::OpenGL;
+            graphicsAPI    = GraphicsAPI::OpenGL;
+        } else if (std::strcmp(argv[i], "-connect") == 0 && i + 1 < argc) {
+            connectAddr = argv[++i];
+            size_t colon = connectAddr.find(':');
+            if (colon != std::string::npos) {
+                connectPort = static_cast<uint16_t>(std::atoi(connectAddr.substr(colon + 1).c_str()));
+                connectAddr = connectAddr.substr(0, colon);
+            }
         }
     }
     std::cout << "[Launcher] Game: " << gameName
@@ -379,6 +384,18 @@ int main(int argc, char *argv[])
     std::vector<EntityStatePOD> entitySnapshot(2048);
     std::vector<DebugLine> debugLines(8192);
 
+    bool isRemoteClient = !connectAddr.empty();
+    UdpSocket clientSock;
+    NetAddress serverNetAddr{};
+    auto recvSnapPkt = std::make_unique<NetSnapshotPacket>();
+
+    if (isRemoteClient) {
+        UdpSocket::InitSubsystem();
+        clientSock.Open(0);
+        serverNetAddr = UdpSocket::MakeAddress(connectAddr.c_str(), connectPort);
+        std::cout << "[Launcher] Connecting to remote server " << connectAddr << ":" << connectPort << "...\n";
+    }
+
     while (running)
     {
         auto currentTime = std::chrono::high_resolution_clock::now();
@@ -396,19 +413,48 @@ int main(int argc, char *argv[])
             clientGame->OnEvent(e);
             ctx->renderer->ProcessImGuiEvent(ctx->platform->GetNativeEvent());
         }
+
         // 客户端采样输入 -> 服务端权威模拟
         PlayerInputCmd cmd{};
         clientGame->SampleInput(dt, &cmd);
-        serverGame->ServerTick(dt, cmd);
-        // 服务端生成快照 -> 客户端同步状态与视图
-        PlayerStatePOD playerState{};
-        serverGame->GetPlayerState(&playerState);
-        uint32_t entCount = serverGame->BuildEntitySnapshot(
-            entitySnapshot.data(), static_cast<uint32_t>(entitySnapshot.size()));
-        uint32_t lineCount = serverGame->BuildDebugLines(
-            debugLines.data(), static_cast<uint32_t>(debugLines.size()));
-        clientGame->OnServerSnapshot(playerState, entitySnapshot.data(), entCount, debugLines.data(), lineCount);
-        clientGame->ClientTick(dt);
+
+        if (isRemoteClient) {
+            // Send input packet to srcds
+            NetCmdPacket pkt{};
+            pkt.cmd = cmd;
+            clientSock.SendTo(&pkt, sizeof(pkt), serverNetAddr);
+
+            // Drain latest server snapshot packet
+            int bytes = 0;
+            while ((bytes = clientSock.RecvFrom(recvSnapPkt.get(), sizeof(NetSnapshotPacket))) > 0) {
+                if (bytes >= static_cast<int>(offsetof(NetSnapshotPacket, entities)) &&
+                    recvSnapPkt->magic == kNetMagic &&
+                    recvSnapPkt->type == PKT_SERVER_SNAPSHOT) {
+                    clientGame->OnServerSnapshot(
+                        recvSnapPkt->player,
+                        recvSnapPkt->entities,
+                        recvSnapPkt->entityCount,
+                        nullptr, 0
+                    );
+                }
+            }
+            clientGame->ClientTick(dt);
+        } else {
+            // Local single-player loopback
+            serverGame->ServerTick(dt, cmd);
+
+            PlayerStatePOD playerState{};
+            serverGame->GetPlayerState(&playerState);
+
+            uint32_t entCount = serverGame->BuildEntitySnapshot(
+                entitySnapshot.data(), static_cast<uint32_t>(entitySnapshot.size()));
+            uint32_t lineCount = serverGame->BuildDebugLines(
+                debugLines.data(), static_cast<uint32_t>(debugLines.size()));
+
+            clientGame->OnServerSnapshot(playerState, entitySnapshot.data(), entCount, debugLines.data(), lineCount);
+            clientGame->ClientTick(dt);
+        }
+
         // 渲染
         uint32_t mapVer = 0;
         const MapData *mapData = serverGame->GetLoadedMapData(&mapVer);
