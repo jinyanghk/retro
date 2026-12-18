@@ -10,16 +10,16 @@
 
 void npc_zombie::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
-    if (data.record) m_position = data.record->origin;
+    if (data.record) m_position = data.record->origin + glm::vec3(0.0f, 36.0f, 0.0f);
 
     if (m_health <= 0.0f) m_health = 100.0f;
     m_yaw = m_angles.y;
 
     // 1. 创建虚体角色（负责移动和寻路）
-    m_charId = m_ctx->physics->CreateCharacter(m_position.x, m_position.y + 36.0f, m_position.z);
+    m_charId = m_ctx->physics->CreateCharacter(m_position.x, m_position.y, m_position.z);
     
     // 2. 创建 Hitbox（负责吃子弹，不挡路）
-    float hbCenter[3] = { m_position.x, m_position.y + 36.0f, m_position.z };
+    float hbCenter[3] = { m_position.x, m_position.y, m_position.z };
     float hbHalf[3] = { 16.0f, 36.0f, 16.0f };
     uint32_t hitboxId = m_ctx->physics->CreateTrapBody(hbCenter, hbHalf, this);
     world.RegisterBody(hitboxId, this);
@@ -86,11 +86,11 @@ void npc_zombie::Think(World& world, float dt) {
     
     m_ctx->physics->UpdateCharacter(m_charId, velArr, dt, &grounded, newPos);
     
-    m_position = glm::vec3(newPos[0], newPos[1] - 36.0f, newPos[2]);
+    m_position = glm::vec3(newPos[0], newPos[1], newPos[2]);
 
     // 同步 Hitbox 到丧尸的新位置
     if (HasBody()) {
-        m_ctx->physics->SetBodyPosition(m_bodyId, m_position.x, m_position.y + 36.0f, m_position.z);
+        m_ctx->physics->SetBodyPosition(m_bodyId, m_position.x, m_position.y, m_position.z);
     }    
 }
 

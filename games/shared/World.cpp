@@ -390,13 +390,8 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
         glm::vec3 pos = ent->GetPosition();
         
         data.center[0] = pos.x;
-        data.center[1] = pos.y + 16.0f; 
+        data.center[1] = pos.y;
         data.center[2] = pos.z;
-        
-        data.halfExtents[0] = 16.0f;
-        data.halfExtents[1] = 16.0f;
-        data.halfExtents[2] = 16.0f;
-
         ent->GetRenderHalfExtents(data.halfExtents);
         data.entityType = ent->GetRenderEntityType();
         data.animState = ent->GetAnimState();

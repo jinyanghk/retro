@@ -81,11 +81,25 @@ public:
     
     virtual int GetRenderState() const { return 0; }
 
+    virtual int GetRenderEntityType() const { return 0; }
+    virtual int GetAnimState() const { return 0; }    
+
+    // 实体的半尺寸，默认 16
     virtual void GetRenderHalfExtents(float out[3]) const {
         out[0] = out[1] = out[2] = 16.0f;
     }
-    virtual int GetRenderEntityType() const { return 0; }
-    virtual int GetAnimState() const { return 0; }    
+    // 渲染中心 = m_position
+    glm::vec3 GetRenderCenter() const { return m_position; }
+    // 渲染脚底 = center - halfExtents.y
+    glm::vec3 GetRenderFeet() const {
+        float he[3]; GetRenderHalfExtents(he);
+        return m_position - glm::vec3(0.0f, he[1], 0.0f);
+    }
+
+    virtual glm::vec3 GetRenderModelOriginOffset() const {
+        float he[3]; GetRenderHalfExtents(he);
+        return glm::vec3(0.0f, -he[1], 0.0f);
+    }    
 
 protected:
     friend class World;

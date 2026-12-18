@@ -32,7 +32,7 @@ public:
     }
 
     void GetRenderHalfExtents(float out[3]) const override {
-        out[0] = 16.0f; out[1] = 36.0f; out[2] = 16.0f;
+        out[0] = 16.0f; out[1] = 22.5f; out[2] = 16.0f;
     }
     int GetRenderEntityType() const override { return 3; }
     int GetAnimState() const override {
