@@ -363,10 +363,10 @@ set_retro_output_dirs(retro_engine "${RETRO_BIN_DIR}")
 
 # 5. libbase
 add_library(retro_base STATIC
-    base/World.cpp
-    base/Entity.cpp
-    base/WeaponSystem.cpp
-    base/AStar.cpp
+    games/shared/World.cpp
+    games/shared/Entity.cpp
+    games/shared/WeaponSystem.cpp
+    games/shared/AStar.cpp
 )
 target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
@@ -524,18 +524,19 @@ endif()
 set_target_properties(hl2client PROPERTIES OUTPUT_NAME "libclient" PREFIX "")
 set_retro_output_dirs(hl2client "${HL2_BIN_DIR}")
 
-# 10. dedicated_server (srcds)
-add_executable(srcds dedicated_server/main.cpp)
-set_retro_output_dirs(srcds "${CMAKE_CURRENT_BINARY_DIR}")
-target_include_directories(srcds PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(srcds PRIVATE retro_sdk_public ${CMAKE_DL_LIBS})
-
+# 10. dedicated_server (reds)
+add_executable(retro_ds dedicated_server/main.cpp)
+set_retro_output_dirs(retro_ds "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(retro_ds PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(retro_ds PRIVATE retro_sdk_public ${CMAKE_DL_LIBS})
+set_target_properties(retro_ds PROPERTIES OUTPUT_NAME "reds" PREFIX "")
+set_retro_output_dirs(retro_ds "${CMAKE_CURRENT_BINARY_DIR}")
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(srcds PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
+    target_include_directories(retro_ds PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()
-    target_link_libraries(srcds PRIVATE glm::glm)
+    target_link_libraries(retro_ds PRIVATE glm::glm)
 endif()
 
 if(WIN32)
-    target_link_libraries(srcds PRIVATE ws2_32)
+    target_link_libraries(retro_ds PRIVATE ws2_32)
 endif()
