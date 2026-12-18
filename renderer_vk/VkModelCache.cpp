@@ -114,9 +114,11 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
     }
 
     Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(
-        fullPath,
-        aiProcess_Triangulate | aiProcess_GenNormals | aiProcess_LimitBoneWeights);
+    const aiScene* scene = importer.ReadFile(fullPath, 
+        aiProcess_Triangulate 
+        | aiProcess_GenSmoothNormals
+        | aiProcess_CalcTangentSpace
+        | aiProcess_FlipUVs); 
 
     VkLoadedModel model{};
     if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
