@@ -638,7 +638,7 @@ private:
     glm::vec3 m_camPos;
 
     GLuint m_whiteTex = 0;
-    std::string m_gameRoot = "../hl2/"; // 默认值
+    std::string m_gameRoot;
 
     std::vector<GameRenderBoxPOD> m_renderBoxes;
     GLuint m_cubeVAO = 0, m_cubeVBO = 0, m_cubeShader = 0;
