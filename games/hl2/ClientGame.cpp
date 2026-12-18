@@ -143,6 +143,10 @@ public:
             for (const auto& g : mapData->materialGroups) {
                 MapMaterialGroupPOD pod{};
                 std::strncpy(pod.name, g.name.c_str(), sizeof(pod.name) - 1);
+                for (char* p = pod.name; *p != '\0'; ++p) {
+                    if (*p == '\\') *p = '/';
+                    else *p = static_cast<char>(std::tolower(static_cast<unsigned char>(*p)));
+                }
                 pod.indexOffset = g.indexOffset;
                 pod.indexCount = g.indexCount;
                 groups.push_back(pod);
@@ -172,6 +176,10 @@ public:
             box.entityType = e.entityType;
             box.animState = e.animState;
             std::strncpy(box.modelName, e.modelName, sizeof(box.modelName) - 1);
+            for (char* p = box.modelName; *p != '\0'; ++p) {
+                if (*p == '\\') *p = '/';
+                else *p = static_cast<char>(std::tolower(static_cast<unsigned char>(*p)));
+            }
             boxes.push_back(box);
         }
         if (!boxes.empty()) {
@@ -182,6 +190,10 @@ public:
         GameRenderSnapshotPOD snap{};
         const auto& data = GetWeaponViewTable().at(m_player.activeWeapon);
         std::strncpy(snap.weaponModelPath, data.modelPath.c_str(), sizeof(snap.weaponModelPath) - 1);
+        for (char* p = snap.weaponModelPath; *p != '\0'; ++p) {
+            if (*p == '\\') *p = '/';
+            else *p = static_cast<char>(std::tolower(static_cast<unsigned char>(*p)));
+        }
         snap.weaponOffset[0]   = data.offset.x;   snap.weaponOffset[1]   = data.offset.y;   snap.weaponOffset[2]   = data.offset.z;
         snap.weaponRotation[0] = data.rotation.x; snap.weaponRotation[1] = data.rotation.y; snap.weaponRotation[2] = data.rotation.z;
         snap.weaponScale[0]    = data.scale.x;    snap.weaponScale[1]    = data.scale.y;    snap.weaponScale[2]    = data.scale.z;

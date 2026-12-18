@@ -306,8 +306,13 @@ public:
             dst.color[2] = 1.0f;
             dst.entityType = e.entityType;
             dst.animState = e.animState;
+
             std::strncpy(dst.modelName, e.modelName, sizeof(dst.modelName) - 1);
             dst.modelName[sizeof(dst.modelName) - 1] = '\0';
+            for (char* p = dst.modelName; *p != '\0'; ++p) {
+                if (*p == '\\') *p = '/';
+                else *p = static_cast<char>(std::tolower(static_cast<unsigned char>(*p)));
+            }
         }
         return count;
     }
