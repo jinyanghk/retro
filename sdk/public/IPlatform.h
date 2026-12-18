@@ -2,9 +2,11 @@
 #pragma once
 #include <cstdint>
 
-enum class GraphicsAPI : uint32_t {
-    OpenGL = 0,
-    Vulkan = 1
+enum class GraphicsAPI {
+    OpenGL,
+    Vulkan,
+    DirectX11,
+    Metal
 };
 
 // 平台无关的事件结构（POD）

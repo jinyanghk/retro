@@ -190,6 +190,7 @@ jobs:
             -DVCPKG_TARGET_TRIPLET=x64-windows ^
             -DUSE_VCPKG=ON ^
             -DSTEAM_BUILD=ON
+            -DBUILD_DIRECTX=ON
           cmake --build build-msvc --config Release
 
       - name: Upload Windows Artifacts
@@ -285,6 +286,7 @@ jobs:
           cmake -S retro -B build-macos -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/stb \
             -DSTEAM_BUILD=ON
+            -DBUILD_METAL=ON
           cmake --build build-macos -j
 
       - name: Upload macOS Artifacts

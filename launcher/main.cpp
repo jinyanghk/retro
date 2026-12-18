@@ -237,6 +237,12 @@ int main(int argc, char *argv[])
         } else if (std::strcmp(argv[i], "-gl") == 0 || std::strcmp(argv[i], "-opengl") == 0) {
             rendererModule = "renderer_gl";
             graphicsAPI    = GraphicsAPI::OpenGL;
+        }else if (std::strcmp(argv[i], "-dx11") == 0 || std::strcmp(argv[i], "-directx") == 0) {
+            rendererModule = "renderer_dx11";
+            graphicsAPI    = GraphicsAPI::DirectX11;
+        } else if (std::strcmp(argv[i], "-metal") == 0) {
+            rendererModule = "renderer_metal";
+            graphicsAPI    = GraphicsAPI::Metal;
         } else if (std::strcmp(argv[i], "-connect") == 0 && i + 1 < argc) {
             connectAddr = argv[++i];
             size_t colon = connectAddr.find(':');
