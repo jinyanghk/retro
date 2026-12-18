@@ -12,7 +12,7 @@
 #include <glm/glm.hpp>
 
 std::unordered_map<std::string, unsigned int> TextureCache::s_cache;
-static std::string g_textureRoot = "../hl2/";
+static std::string g_textureRoot;
 
 // 👇 内置的路径解析器（替代旧的 FileSystem::ResolveMaterial）
 static std::string ResolvePath(const std::string& materialName) {
@@ -138,16 +138,26 @@ unsigned int TextureCache::GetTextureByPath(const std::string& fullPath) {
     auto it = s_cache.find(fullPath);
     if (it != s_cache.end()) return it->second;
 
-    // 👇 加上正确的根目录前缀
-    std::string realPath = "../hl2/" + fullPath; 
+    std::string cleanRel = fullPath;
+    std::replace(cleanRel.begin(), cleanRel.end(), '\\', '/');
 
-    // 如果它已经自带了 ../hl2/，就不要重复加
-    if (fullPath.find("../hl2/") == 0) {
-        realPath = fullPath;
+    if (g_textureRoot.empty() || cleanRel.find(g_textureRoot) != 0) {
+        std::transform(cleanRel.begin(), cleanRel.end(), cleanRel.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    } else {
+        std::string tail = cleanRel.substr(g_textureRoot.size());
+        std::transform(tail.begin(), tail.end(), tail.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        cleanRel = g_textureRoot + tail;
+    }
+
+    std::string realPath = cleanRel;
+    if (!g_textureRoot.empty() && realPath.find(g_textureRoot) != 0) {
+        realPath = g_textureRoot + cleanRel;
     }
 
     int w = 0, h = 0, channels = 0;
-    stbi_set_flip_vertically_on_load(true);  
+    stbi_set_flip_vertically_on_load(true);
     unsigned char* pixels = stbi_load(realPath.c_str(), &w, &h, &channels, 4);
 
     GLuint tex = 0;
@@ -161,9 +171,9 @@ unsigned int TextureCache::GetTextureByPath(const std::string& fullPath) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
         stbi_image_free(pixels);
-        std::cout << "[TextureCache] Loaded model texture: " << fullPath << std::endl;
+        std::cout << "[TextureCache] Loaded model texture: " << realPath << std::endl;
     } else {
-        std::cerr << "[TextureCache] Failed to load model texture: " << fullPath << std::endl;
+        std::cerr << "[TextureCache] Failed to load model texture: " << realPath << std::endl;
         tex = MakeCheckerTexture(fullPath);
     }
 
