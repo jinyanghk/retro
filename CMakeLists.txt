@@ -360,8 +360,6 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(launcher PRIVATE glm::glm)
 endif()
-set_target_properties(launcher PROPERTIES WIN32_EXECUTABLE FALSE)
-set_retro_output_dirs(launcher "${RETRO_BIN_DIR}")
 
 if(STEAM_BUILD)
     target_sources(launcher PRIVATE steam/steam_bridge.cpp)
