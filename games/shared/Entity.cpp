@@ -1,5 +1,7 @@
 #include "Entity.h"
 #include "World.h"
+#include "EngineContext.h"
+#include "IPhysics.h"
 
 #include <sstream>
 
@@ -72,8 +74,11 @@ void Entity::Spawn(World& world, const EntitySpawnData& data) {
 
 void Entity::Destroy(World& world) {
     if (m_bodyId != 0) {
-        world.UnregisterBody(m_bodyId);
+        uint32_t id = m_bodyId;
         m_bodyId = 0;
+        world.UnregisterBody(id);
+        if (m_ctx && m_ctx->physics)
+            m_ctx->physics->DestroyBody(id);
     }
 }
 

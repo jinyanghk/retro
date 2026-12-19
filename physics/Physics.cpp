@@ -233,8 +233,12 @@ public:
         if (!m_physics || bodyId == 0) return;
         JPH::BodyID id(bodyId);
         auto& bi = m_physics->GetBodyInterface();
-        if (bi.IsAdded(id)) bi.RemoveBody(id);
-        bi.DestroyBody(id);
+        // 5.6 契约：DestroyBody 前必须 RemoveBody。IsAdded 返回“在 broadphase 里”，
+        // 只有 added 时才 RemoveBody + DestroyBody；否则 body 已经不在系统里，再 Destroy 会访问已释放的 freelist 条目。
+        if (bi.IsAdded(id)) {
+            bi.RemoveBody(id);
+            bi.DestroyBody(id);
+        }
     }
 
     void* GetUserData(uint32_t bodyId) override {
