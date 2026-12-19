@@ -358,9 +358,9 @@ private:
         float o[3] = { eyePos.x, eyePos.y, eyePos.z };
         float d[3] = { dir.x, dir.y, dir.z };
         RaycastResult rr;
-        if (m_ctx->physics->Raycast(o, d, 4000.0f, 0x3, m_playerBody, &rr) && rr.hit && rr.userData) {
-            Entity* hitEntity = static_cast<Entity*>(rr.userData);
-            hitEntity->TakeDamage(*m_world, 25.0f, nullptr, dir * 500.0f);
+        if (m_ctx->physics->Raycast(o, d, 4000.0f, 0x3, m_playerBody, &rr) && rr.hit && rr.bodyId != 0) {
+            Entity* hitEntity = m_world->GetEntityFromBody(rr.bodyId);
+            if (hitEntity) hitEntity->TakeDamage(*m_world, 25.0f, nullptr, dir * 500.0f);
         }
 
     }

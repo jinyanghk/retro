@@ -1,0 +1,86 @@
+{
+  "brushes": [
+    {
+      "id": 1,
+      "material": "DEV/DEV_MEASUREGENERIC01",
+      "position": [0, -8, 0],
+      "halfSize": [512, 8, 512]
+    },
+    {
+      "id": 2,
+      "material": "DEV/DEV_MEASUREGENERIC01",
+      "position": [0, 128, -512],
+      "halfSize": [512, 128, 8]
+    },
+    {
+      "id": 3,
+      "material": "DEV/DEV_MEASUREGENERIC01",
+      "position": [0, 128, 512],
+      "halfSize": [512, 128, 8]
+    },
+    {
+      "id": 4,
+      "material": "DEV/DEV_MEASUREGENERIC01",
+      "position": [-512, 128, 0],
+      "halfSize": [8, 128, 512]
+    },
+    {
+      "id": 5,
+      "material": "DEV/DEV_MEASUREGENERIC01",
+      "position": [512, 128, 0],
+      "halfSize": [8, 128, 512]
+    }
+  ],
+  "entities": [
+    {
+      "id": 100,
+      "classname": "info_player_start",
+      "origin": [0, 36, -400],
+      "angles": [0, 0, 0],
+      "type": 0,
+      "bbox_mins": [-16, -36, -16],
+      "bbox_maxs": [16, 36, 16],
+      "properties": { "spawnflags": "1" }
+    },
+    {
+      "id": 101,
+      "classname": "trigger_multiple",
+      "origin": [0, 128, 0],
+      "angles": [0, 0, 0],
+      "type": 0,
+      "bbox_mins": [-128, -128, -128],
+      "bbox_maxs": [128, 128, 128],
+      "properties": {
+        "targetname": "trig1",
+        "wait": "1",
+        "StartDisabled": "0",
+        "spawnflags": "1"
+      }
+    },
+    {
+      "id": 102,
+      "classname": "prop_physics",
+      "origin": [300, 72, 0],
+      "angles": [0, 0, 0],
+      "type": 0,
+      "bbox_mins": [-16, -36, -16],
+      "bbox_maxs": [16, 36, 16],
+      "properties": {
+        "targetname": "box1",
+        "health": "100",
+        "model": "models/props_c17/oildrum001.gltf"
+      }
+    }
+  ],
+  "logic": [
+    {
+      "source": "trig1",
+      "target": "box1",
+      "event": "OnTrigger",
+      "input": "Kill",
+      "delay": 0.0,
+      "type": 0
+    }
+  ],
+  "groups": []
+}

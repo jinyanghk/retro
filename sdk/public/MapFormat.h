@@ -4,8 +4,8 @@
 #include <cstring>
 #include <string>
 
-static constexpr uint32_t MAP_MAGIC   = 0x4856424D; // "MBVH"
-static constexpr uint32_t MAP_VERSION = 10; // 👈 v10: remove spawn/triggers/doors, add logic
+static constexpr uint32_t MAP_MAGIC   = 0x48564252; // "RBVH" (little-endian: 52 42 56 48)
+static constexpr uint32_t MAP_VERSION = 11; // v11: logic record adds sourceName + nodeType
 
 enum LumpType : uint32_t {
     LUMP_GEOMETRY   = 1,
@@ -50,10 +50,13 @@ struct NavGridHeader {
 
 struct LogicNodeRecord {
     char eventName[64];
+    char sourceName[64];   // 👈 新增：事件源实体 targetname
     char targetName[64];
     char inputName[64];
     float delay = 0.0f;
-    uint32_t repeatCount = -1;
+    uint32_t repeatCount = (uint32_t)-1;
+    uint8_t nodeType = 0;  // 👈 新增：0=EntityEvent, 1=Condition, 2=Delay (预留)
+    uint8_t _pad[3] = {};  // 对齐填充
 };
 
 struct NodeRecord {

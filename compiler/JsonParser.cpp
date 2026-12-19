@@ -136,16 +136,20 @@ bool ParseJson(const char* path, MapData& out) {
         }
     }
 
-    // ================= 2. 解析 Entities =================
+    // ================= 3. 解析 Logic =================
     if (data.contains("logic") && data["logic"].is_array()) {
         for (const auto& jl : data["logic"]) {
             LogicNodeRecord node{};
-            strncpy(node.eventName, jl.value("event", "").c_str(), 63);
+            strncpy(node.eventName,  jl.value("event",  "").c_str(), 63);
+            strncpy(node.sourceName, jl.value("source", "").c_str(), 63);  // 👈 新增
             strncpy(node.targetName, jl.value("target", "").c_str(), 63);
-            strncpy(node.inputName, jl.value("input", "").c_str(), 63);
-            node.delay = jl.value("delay", 0.0f);
+            strncpy(node.inputName,  jl.value("input",  "").c_str(), 63);
+            node.delay       = jl.value("delay", 0.0f);
+            node.repeatCount = (uint32_t)jl.value("repeat", -1);
+            node.nodeType    = (uint8_t)jl.value("type", 0);               // 👈 新增
             out.logicNodes.push_back(node);
         }
+        printf("[JsonParser] Loaded %zu logic nodes.\n", out.logicNodes.size());
     }
 
     return true;

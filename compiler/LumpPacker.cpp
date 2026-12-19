@@ -135,18 +135,20 @@ bool PackLumps(const MapData& map,
     }  
 
     // ---- LUMP_LOGIC ----
-    if(!map.logicNodes.empty()) {
+    if (!map.logicNodes.empty()) {
         std::vector<char> buf;
         uint32_t count = (uint32_t)map.logicNodes.size();
-        buf.insert(buf.end(), (char *)&count, (char *)&count + 4);
+        buf.insert(buf.end(), (char*)&count, (char*)&count + 4);
 
-        for(const auto& node : map.logicNodes) {
+        for (const auto& node : map.logicNodes) {
             LogicNodeRecord rec{};
-            strncpy(rec.eventName, node.eventName, 63);
+            strncpy(rec.eventName,  node.eventName,  63);
+            strncpy(rec.sourceName, node.sourceName, 63);  // 👈 新增
             strncpy(rec.targetName, node.targetName, 63);
-            strncpy(rec.inputName, node.inputName, 63);
-            rec.delay = node.delay;
+            strncpy(rec.inputName,  node.inputName,  63);
+            rec.delay       = node.delay;
             rec.repeatCount = node.repeatCount;
+            rec.nodeType    = node.nodeType;               // 👈 新增
 
             buf.insert(buf.end(), (char*)&rec, (char*)&rec + sizeof(LogicNodeRecord));
         }
@@ -156,7 +158,7 @@ bool PackLumps(const MapData& map,
 
     // ---- 回填头部 ----
     uint32_t lumpCount = (uint32_t)dirs.size();
-    memcpy(&outBuffer[headerStart + 0], "MBVH", 4);
+    memcpy(&outBuffer[headerStart + 0], "RBVH", 4);   // 👈 改 "MBVH" → "RBVH"
     uint32_t version = MAP_VERSION;
     memcpy(&outBuffer[headerStart + 4], &version, 4);
     memcpy(&outBuffer[headerStart + 8], &lumpCount, 4);

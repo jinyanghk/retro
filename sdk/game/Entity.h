@@ -11,15 +11,6 @@
 class World;
 struct EngineContext;
 
-struct EntityConnection {
-    std::string output;
-    std::string target;
-    std::string input;
-    std::string param;
-    float delay = 0.0f;
-    bool  once  = false;
-    bool  fired = false;
-};
 
 struct EntitySpawnData {
     const MapData::EntityKV* record = nullptr;
@@ -120,5 +111,4 @@ protected:
     float    m_health = 0.0f;
     bool     m_pendingKill = false;
 
-    std::vector<EntityConnection> m_connections;
 };
