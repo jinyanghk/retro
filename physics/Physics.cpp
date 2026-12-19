@@ -114,7 +114,7 @@ public:
             m_CharSettings->mCharacterPadding = 0.02f;
             m_CharSettings->mPenetrationRecoverySpeed = 1.0f;
             m_CharSettings->mPredictiveContactDistance = 0.1f;
-            m_CharSettings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -17.0f);
+            m_CharSettings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -(17.0f + 14.0f)); // -(halfHeight + radius) = -31
         }
         return true;
     }
@@ -195,7 +195,16 @@ public:
         auto* ch = m_Chars[charId].GetPtr();
         ch->UpdateGroundVelocity();
 
-        float velY = ch->IsSupported() ? 0.0f : (ch->GetLinearVelocity().GetY() - 1200.0f * dt);
+        // Jolt 的 Update/ExtendedUpdate 不会自动给角色加重力（inGravity 只用于站在物体顶上时向下施压）。
+        // 按官方注释：on ground 时用 ground velocity，否则用当前垂直速度；再加上 gravity * dt。
+        JPH::Vec3 lv = ch->GetLinearVelocity();
+        float velY = lv.GetY();
+        if (ch->IsSupported()) {
+            // 贴地时，垂直速度跟随地面（不往下累积），但仍允许跳起
+            velY = ch->GetGroundVelocity().GetY();
+        }
+        velY += m_physics->GetGravity().GetY() * dt;  // -1200 * dt
+
         ch->SetLinearVelocity(JPH::Vec3(vel[0], velY, vel[2]));
 
         JPH::CharacterVirtual::ExtendedUpdateSettings settings;

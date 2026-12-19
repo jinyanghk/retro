@@ -10,7 +10,9 @@
 
 void npc_zombie::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
-    if (data.record) m_position = data.record->origin + glm::vec3(0.0f, 36.0f, 0.0f);
+    // m_position 统一为“胶囊体中心”。胶囊半高 17（CapsuleShapeSettings(17, 14)），
+    // 旧代码的 +36 是 Hitbox 半高，CharacterVirtual 之后不再适用。
+    if (data.record) m_position = data.record->origin + glm::vec3(0.0f, 17.0f, 0.0f);
 
     if (m_health <= 0.0f) m_health = 100.0f;
     m_yaw = m_angles.y;
@@ -19,7 +21,7 @@ void npc_zombie::Spawn(World& world, const EntitySpawnData& data) {
     m_charId = m_ctx->physics->CreateCharacter(m_position.x, m_position.y, m_position.z);
     
     // 2. 创建 Hitbox（负责吃子弹，不挡路）
-    float hbCenter[3] = { m_position.x, m_position.y, m_position.z };
+    float hbCenter[3] = { m_position.x, m_position.y + 19.0f, m_position.z };
     float hbHalf[3] = { 16.0f, 36.0f, 16.0f };
     uint32_t hitboxId = m_ctx->physics->CreateTrapBody(hbCenter, hbHalf, this);
     world.RegisterBody(hitboxId, this);
@@ -90,7 +92,8 @@ void npc_zombie::Think(World& world, float dt) {
 
     // 同步 Hitbox 到丧尸的新位置
     if (HasBody()) {
-        m_ctx->physics->SetBodyPosition(m_bodyId, m_position.x, m_position.y, m_position.z);
+        m_ctx->physics->SetBodyPosition(m_bodyId,
+            m_position.x, m_position.y + 19.0f, m_position.z);
     }    
 }
 

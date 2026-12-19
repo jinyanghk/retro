@@ -87,7 +87,7 @@ public:
 
     // Player & NavGraph
     void      SetPlayerState(const glm::vec3& pos, float hp);
-    glm::vec3 GetPlayerPosition() const { return m_playerPos; }
+    glm::vec3 GetPlayerPosition() const { return m_player.pos; }
     float     GetPlayerHealth() const { return m_playerHealth; }
     const std::vector<MapData::NodeData>& GetFilteredNavNodes() const { return m_filteredNavNodes; }
 

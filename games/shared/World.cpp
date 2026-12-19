@@ -403,3 +403,10 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
 
 World* CreateWorld() { return new World(); }
 void DestroyWorld(World* world) { delete world; }
+
+void World::SetPlayerState(const glm::vec3& pos, float hp) {
+    m_player.pos = pos;
+    m_player.health = hp;
+    m_playerPos = pos;   // 保留兼容，或直接删掉 m_playerPos
+    m_playerHealth = hp;
+}
