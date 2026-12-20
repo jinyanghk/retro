@@ -75,7 +75,7 @@ struct VkLoadedModel {
 
 class VkModelCache {
 public:
-    void VkModelCache::Init(VkPhysicalDevice physDev, VkDevice device, VkTextureCache* texCache,
+    void Init(VkPhysicalDevice physDev, VkDevice device, VkTextureCache* texCache,
                         VkDescriptorSetLayout bonesSetLayout);
     void Shutdown();
 
