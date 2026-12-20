@@ -58,6 +58,13 @@ struct alignas(16) ModelCB {
     glm::vec4 uCameraPos;
 };
 
+struct alignas(16) WeaponCB {
+    glm::mat4 uMVP;
+    glm::mat4 uModel;
+    glm::mat4 uBones[100];
+    glm::vec4 uFakeLightDir;
+};
+
 class Dx11RendererImpl : public IRenderer {
 public:
     bool Init(void* sdlWindow) override {
@@ -105,6 +112,8 @@ public:
         if (!CreateWorldPipeline()) return false;
         Dx11ModelLoader::Init(m_device.Get(), m_context.Get());
         if (!CreateModelPipeline()) return false;
+        if (!CreateWeaponPipeline()) return false;
+        if (!CreateWeaponCBSlot()) return false;        
         if (!CreateModelCBSlot()) return false;        
         if (!CreateCBSlots()) return false;
         if (!InitImGui()) return false;
@@ -138,6 +147,8 @@ public:
         m_vsModel.Reset(); m_psModel.Reset();
         m_modelInputLayout.Reset();
         m_cbModel.Reset();        
+        m_vsWeapon.Reset(); m_psWeapon.Reset();
+        m_cbWeapon.Reset();        
     }
 
     void SetGameRoot(const char* gameRoot) override {
@@ -411,7 +422,88 @@ public:
             }
         }
 
-        // 3. 调试线（ImGui 屏幕空间，和 GL 版一致）
+        // 3. 第一人称武器（view space，不加 m_view）
+        if (m_weaponSnapshot.weaponModelPath[0] != '\0') {
+            std::string weaponPath = m_weaponSnapshot.weaponModelPath;
+            auto it = m_dx11Models.find(weaponPath);
+            if (it == m_dx11Models.end()) {
+                Dx11ModelEntry entry;
+                Dx11ModelData data = Dx11ModelLoader::LoadModel(
+                    m_gameRoot + weaponPath, entry.boneMap, entry.boneCounter, entry.anims);
+                entry.meshes = std::move(data.meshes);
+                entry.scene  = data.scene;
+                it = m_dx11Models.emplace(weaponPath, std::move(entry)).first;
+            }
+            const auto& weapon = it->second;
+            if (!weapon.meshes.empty()) {
+                std::vector<glm::mat4> gunBones(100, glm::mat4(1.0f));
+                if (weapon.scene && !weapon.anims.empty()) {
+                    std::string targetAnim = "idle";
+                    if (m_weaponSnapshot.weaponAnimState == 1) targetAnim = "fire";
+                    if (m_weaponSnapshot.weaponAnimState == 2) targetAnim = "reload";
+                    int animIdx = -1;
+                    for (size_t a = 0; a < weapon.anims.size(); ++a) {
+                        std::string lowerName = weapon.anims[a].name;
+                        std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(), ::tolower);
+                        if (lowerName.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
+                    }
+                    if (animIdx >= 0) {
+                        const auto& anim = weapon.anims[animIdx];
+                        float globalTime = (float)SDL_GetTicks() / 1000.0f;
+                        float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                        AnimHelper::BuildSkinningMatrices(weapon.scene->mRootNode, anim, animTime,
+                                                          weapon.boneMap, gunBones);
+                    }
+                }
+
+                glm::mat4 gunProj = glm::perspective(glm::radians(60.0f), (float)m_width / (float)m_height, 0.01f, 100.0f);
+                glm::mat4 gunBase(1.0f);
+                gunBase = glm::translate(gunBase, glm::vec3(m_weaponSnapshot.weaponOffset[0], m_weaponSnapshot.weaponOffset[1], m_weaponSnapshot.weaponOffset[2]));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[0]), glm::vec3(1, 0, 0));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[1]), glm::vec3(0, 1, 0));
+                gunBase = glm::rotate(gunBase, glm::radians(m_weaponSnapshot.weaponRotation[2]), glm::vec3(0, 0, 1));
+                gunBase = glm::scale(gunBase, glm::vec3(m_weaponSnapshot.weaponScale[0], m_weaponSnapshot.weaponScale[1], m_weaponSnapshot.weaponScale[2]));
+
+                glm::mat4 gunMvp = gunProj * gunBase;
+
+                WeaponCB cb{};
+                cb.uMVP = gunMvp;
+                cb.uModel = gunBase;
+                for (int i = 0; i < 100; ++i) cb.uBones[i] = gunBones[i];
+                glm::vec3 fakeLight = glm::normalize(glm::vec3(0.0f, -1.0f, -1.0f));
+                cb.uFakeLightDir = glm::vec4(fakeLight, 0.0f);
+
+                D3D11_MAPPED_SUBRESOURCE ms{};
+                if (SUCCEEDED(m_context->Map(m_cbWeapon.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
+                    memcpy(ms.pData, &cb, sizeof(cb));
+                    m_context->Unmap(m_cbWeapon.Get(), 0);
+                }
+
+                m_context->IASetInputLayout(m_modelInputLayout.Get());
+                m_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                m_context->VSSetShader(m_vsWeapon.Get(), nullptr, 0);
+                m_context->PSSetShader(m_psWeapon.Get(), nullptr, 0);
+                ID3D11Buffer* cbs[] = { m_cbWeapon.Get() };
+                m_context->VSSetConstantBuffers(0, 1, cbs);
+                m_context->PSSetConstantBuffers(0, 1, cbs);
+                ID3D11SamplerState* samplers[] = { m_sampler.Get() };
+                m_context->PSSetSamplers(0, 1, samplers);
+
+                UINT stride = sizeof(Vertex);
+                UINT offset = 0;
+                for (const auto& mesh : weapon.meshes) {
+                    ID3D11Buffer* vb = mesh.vb.Get();
+                    ID3D11Buffer* ib = mesh.ib.Get();
+                    m_context->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+                    m_context->IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
+                    ID3D11ShaderResourceView* srv = mesh.tex ? mesh.tex : m_whiteSRV.Get();
+                    m_context->PSSetShaderResources(0, 1, &srv);
+                    m_context->DrawIndexed(mesh.indexCount, 0, 0);
+                }
+            }
+        }
+
+        // 4. 调试线（ImGui 屏幕空间，和 GL 版一致）
         if (!m_debugLines.empty()) {
             ImDrawList* fg = ImGui::GetForegroundDrawList();
             for (const auto& l : m_debugLines) {
@@ -609,6 +701,25 @@ private:
         return SUCCEEDED(m_device->CreateBuffer(&bd, nullptr, &m_cbModel));
     }
 
+    bool CreateWeaponPipeline() {
+        ComPtr<ID3DBlob> vsBlob, psBlob;
+        if (!CompileShader(kWeaponHlsl, "VS", "vs_5_0", vsBlob)) return false;
+        if (!CompileShader(kWeaponHlsl, "PS", "ps_5_0", psBlob)) return false;
+        if (FAILED(m_device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &m_vsWeapon))) return false;
+        if (FAILED(m_device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &m_psWeapon))) return false;
+        // InputLayout 和 model 相同（7 元素）——复用 m_modelInputLayout 即可，不用新建
+        return true;
+    }
+
+    bool CreateWeaponCBSlot() {
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = sizeof(WeaponCB);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        return SUCCEEDED(m_device->CreateBuffer(&bd, nullptr, &m_cbWeapon));
+    }
+
     struct MapGroup {
         uint32_t indexOffset = 0;
         uint32_t indexCount = 0;
@@ -667,7 +778,11 @@ private:
         std::vector<Animation> anims;
         const aiScene* scene = nullptr;
     };
-    std::unordered_map<std::string, Dx11ModelEntry> m_dx11Models;           
+    std::unordered_map<std::string, Dx11ModelEntry> m_dx11Models;      
+    
+    ComPtr<ID3D11VertexShader> m_vsWeapon;
+    ComPtr<ID3D11PixelShader>  m_psWeapon;
+    ComPtr<ID3D11Buffer>       m_cbWeapon;    
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new Dx11RendererImpl(); }
