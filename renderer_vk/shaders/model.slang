@@ -1,4 +1,4 @@
-// renderer_vk/shaders/model.slang
+// renderer_vk/shaders/model.slang —— 蒙皮 + 光照 + 纹理
 struct VSInput {
     float3 pos         : POSITION;
     float3 normal      : NORMAL;
@@ -22,13 +22,32 @@ struct PushConstants {
 [[vk::push_constant]] PushConstants pc;
 
 [[vk::binding(0, 0)]] Sampler2D uTex;
+[[vk::binding(0, 1)]] StructuredBuffer<float4x4> uBones;
 
 [shader("vertex")]
 VSOutput vertexMain(VSInput input) {
     VSOutput out;
-    out.svPos  = mul(pc.mvp, float4(input.pos, 1.0));
-    out.normal = mul((float3x3)pc.model, input.normal);
-    out.uv     = input.uv;
+
+    float4x4 skin = float4x4(0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0);
+    float totalWeight = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        int boneID = input.boneIds[i];
+        float w = input.boneWeights[i];
+        if (boneID >= 0 && w > 0.0) {
+            skin += uBones[boneID] * w;
+            totalWeight += w;
+        }
+    }
+    if (totalWeight < 0.0001) {
+        skin = float4x4(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1);
+    } else {
+        skin /= totalWeight;
+    }
+
+    float4 localPos = mul(skin, float4(input.pos, 1.0));
+    out.svPos = mul(pc.mvp, localPos);   // pc.mvp = vp * model（含 feetPos/yaw），和 GL 的 (m_mvp*modelMat) * (skin*pos) 一致
+    out.normal = mul((float3x3)pc.model, mul((float3x3)skin, input.normal));
+    out.uv = input.uv;
     return out;
 }
 

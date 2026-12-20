@@ -1,17 +1,18 @@
 // renderer_vk/VkModelCache.cpp
 #include "VkModelCache.h"
 #include "VkTextureCache.h"
-
+#include "AnimationHelper.h"
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
-
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <iostream>
 
 namespace fs = std::filesystem;
+// 保 aiScene 生命周期（和 GL 版 g_importers 一样）
+static std::vector<std::unique_ptr<Assimp::Importer>> g_vkImporters;
 
 struct VkModelVertex {
     glm::vec3 pos;
@@ -21,10 +22,24 @@ struct VkModelVertex {
     glm::vec4  boneWeights{0.0f};
 };
 
-void VkModelCache::Init(VkPhysicalDevice physDev, VkDevice device, VkTextureCache* texCache) {
+void VkModelCache::Init(VkPhysicalDevice physDev, VkDevice device, VkTextureCache* texCache,
+                        VkDescriptorSetLayout bonesSetLayout) {
     m_physDev  = physDev;
     m_device   = device;
     m_texCache = texCache;
+    m_bonesSetLayout = bonesSetLayout;
+
+    VkDescriptorPoolSize poolSize{};
+    poolSize.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    poolSize.descriptorCount = 256;
+
+    VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+    poolInfo.poolSizeCount = 1;
+    poolInfo.pPoolSizes    = &poolSize;
+    poolInfo.maxSets       = 256;
+    if (vkCreateDescriptorPool(m_device, &poolInfo, nullptr, &m_bonesDescPool) != VK_SUCCESS) {
+        m_bonesDescPool = VK_NULL_HANDLE;
+    }
 }
 
 void VkModelCache::Shutdown() {
@@ -36,8 +51,59 @@ void VkModelCache::Shutdown() {
             if (sm.ib)    vkDestroyBuffer(m_device, sm.ib, nullptr);
             if (sm.ibMem) vkFreeMemory(m_device, sm.ibMem, nullptr);
         }
+        if (kv.second.boneBuf)
+            vkDestroyBuffer(m_device, kv.second.boneBuf, nullptr);
+        if (kv.second.boneBufMem)
+            vkFreeMemory(m_device, kv.second.boneBufMem, nullptr);
     }
     m_models.clear();
+    g_vkImporters.clear();
+    if (m_bonesDescPool) {
+        vkDestroyDescriptorPool(m_device, m_bonesDescPool, nullptr);
+        m_bonesDescPool = VK_NULL_HANDLE;
+    }
+}
+
+static void ExtractBoneWeightForVertices(std::vector<VkModelVertex>& vertices,
+                                         aiMesh* mesh,
+                                         const aiScene* scene,
+                                         std::unordered_map<std::string, BoneInfo>& boneMap,
+                                         int& boneCounter) {
+    for (unsigned int boneIndex = 0; boneIndex < mesh->mNumBones; ++boneIndex) {
+        int boneID = -1;
+        std::string boneName = mesh->mBones[boneIndex]->mName.C_Str();
+        if (boneMap.find(boneName) == boneMap.end()) {
+            BoneInfo newBoneInfo;
+            newBoneInfo.id = boneCounter;
+            aiMatrix4x4 m = mesh->mBones[boneIndex]->mOffsetMatrix;
+            newBoneInfo.offset = glm::mat4(
+                m.a1, m.b1, m.c1, m.d1,
+                m.a2, m.b2, m.c2, m.d2,
+                m.a3, m.b3, m.c3, m.d3,
+                m.a4, m.b4, m.c4, m.d4);
+            boneMap[boneName] = newBoneInfo;
+            boneID = boneCounter++;
+        } else {
+            boneID = boneMap[boneName].id;
+        }
+        auto weights = mesh->mBones[boneIndex]->mWeights;
+        for (unsigned int w = 0; w < mesh->mBones[boneIndex]->mNumWeights; ++w) {
+            int vertexId = weights[w].mVertexId;
+            float weight = weights[w].mWeight;
+            for (int i = 0; i < 4; ++i) {
+                if (vertices[vertexId].boneWeights[i] == 0.0f) {
+                    vertices[vertexId].boneIds[i] = boneID;
+                    vertices[vertexId].boneWeights[i] = weight;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+void VkModelCache::SetGameRoot(const std::string& root) {
+    m_gameRoot = root;
+    std::replace(m_gameRoot.begin(), m_gameRoot.end(), '\\', '/');
 }
 
 uint32_t VkModelCache::FindMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags props) {
@@ -113,12 +179,13 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
         fullPath = m_gameRoot + resolvedRel;
     }
 
-    Assimp::Importer importer;
-    const aiScene* scene = importer.ReadFile(fullPath, 
-        aiProcess_Triangulate 
+// importer 存全局（保 scene 生命周期）
+    auto importer = std::make_unique<Assimp::Importer>();
+    const aiScene* scene = importer->ReadFile(fullPath,
+        aiProcess_Triangulate
         | aiProcess_GenSmoothNormals
         | aiProcess_CalcTangentSpace
-        | aiProcess_FlipUVs); 
+        | aiProcess_FlipUVs);
 
     VkLoadedModel model{};
     if (!scene || !scene->mRootNode || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE)) {
@@ -126,6 +193,8 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
         m_models[relOrFullPath] = std::move(model);
         return nullptr;
     }
+    g_vkImporters.push_back(std::move(importer));
+    model.scene = scene;
 
     fs::path modelDir = fs::path(fullPath).parent_path();
     model.bboxMin = glm::vec3(1e9f);
@@ -134,40 +203,36 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
     for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
         aiMesh* mesh = scene->mMeshes[m];
         std::vector<VkModelVertex> verts(mesh->mNumVertices);
-
         for (unsigned int i = 0; i < mesh->mNumVertices; ++i) {
             verts[i].pos = glm::vec3(mesh->mVertices[i].x, mesh->mVertices[i].y, mesh->mVertices[i].z);
             model.bboxMin = glm::min(model.bboxMin, verts[i].pos);
             model.bboxMax = glm::max(model.bboxMax, verts[i].pos);
-
-            if (mesh->HasNormals()) {
+            if (mesh->HasNormals())
                 verts[i].normal = glm::vec3(mesh->mNormals[i].x, mesh->mNormals[i].y, mesh->mNormals[i].z);
-            } else {
+            else
                 verts[i].normal = glm::vec3(0.0f, 1.0f, 0.0f);
-            }
-
-            if (mesh->mTextureCoords[0]) {
-                // Match renderer_gl/ModelLoader.cpp (1.0f - y because VkTextureCache uses flip=false)
+            if (mesh->mTextureCoords[0])
                 verts[i].uv = glm::vec2(mesh->mTextureCoords[0][i].x, mesh->mTextureCoords[0][i].y);
-            } else {
+            else
                 verts[i].uv = glm::vec2(0.0f);
-            }
+            verts[i].boneIds = glm::ivec4(-1);
+            verts[i].boneWeights = glm::vec4(0.0f);
         }
+
+        // 骨骼权重
+        ExtractBoneWeightForVertices(verts, mesh, scene, model.boneMap, model.boneCounter);
 
         std::vector<uint32_t> indices;
         indices.reserve(mesh->mNumFaces * 3);
         for (unsigned int f = 0; f < mesh->mNumFaces; ++f) {
             const aiFace& face = mesh->mFaces[f];
-            for (unsigned int j = 0; j < face.mNumIndices; ++j) {
+            for (unsigned int j = 0; j < face.mNumIndices; ++j)
                 indices.push_back(face.mIndices[j]);
-            }
         }
-
         if (verts.empty() || indices.empty()) continue;
 
         VkSubMesh sm{};
         sm.indexCount = static_cast<uint32_t>(indices.size());
-
         if (!CreateHostBuffer(verts.size() * sizeof(VkModelVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                               verts.data(), sm.vb, sm.vbMem) ||
             !CreateHostBuffer(indices.size() * sizeof(uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
@@ -256,6 +321,67 @@ const VkLoadedModel* VkModelCache::GetModel(const std::string& relOrFullPath) {
         }
 
         model.meshes.push_back(sm);
+    }
+
+    // 动画
+    for (unsigned int i = 0; i < scene->mNumAnimations; ++i) {
+        aiAnimation* aiAnim = scene->mAnimations[i];
+        Animation anim;
+        anim.name = aiAnim->mName.C_Str();
+        double ticksPerSecond = aiAnim->mTicksPerSecond != 0.0 ? aiAnim->mTicksPerSecond : 25.0;
+        anim.duration = (float)(aiAnim->mDuration / ticksPerSecond);
+        for (unsigned int j = 0; j < aiAnim->mNumChannels; ++j) {
+            aiNodeAnim* channel = aiAnim->mChannels[j];
+            BoneAnimation boneAnim;
+            boneAnim.name = channel->mNodeName.C_Str();
+            for (unsigned int k = 0; k < channel->mNumPositionKeys; ++k) {
+                auto& key = channel->mPositionKeys[k];
+                boneAnim.positions.push_back({ (float)(key.mTime / ticksPerSecond),
+                    glm::vec3(key.mValue.x, key.mValue.y, key.mValue.z) });
+            }
+            for (unsigned int k = 0; k < channel->mNumRotationKeys; ++k) {
+                auto& key = channel->mRotationKeys[k];
+                boneAnim.rotations.push_back({ (float)(key.mTime / ticksPerSecond),
+                    glm::quat(key.mValue.w, key.mValue.x, key.mValue.y, key.mValue.z) });
+            }
+            for (unsigned int k = 0; k < channel->mNumScalingKeys; ++k) {
+                auto& key = channel->mScalingKeys[k];
+                boneAnim.scales.push_back({ (float)(key.mTime / ticksPerSecond),
+                    glm::vec3(key.mValue.x, key.mValue.y, key.mValue.z) });
+            }
+            anim.boneAnimations.push_back(boneAnim);
+        }
+        model.anims.push_back(std::move(anim));
+    }    
+
+    // uBones uniform buffer（100 个 mat4）
+    const VkDeviceSize boneBufSize = sizeof(glm::mat4) * 100;
+    if (CreateHostBuffer(boneBufSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                         nullptr, model.boneBuf, model.boneBufMem)) {
+        // 初始化为单位矩阵
+        void* mapped = nullptr;
+        if (vkMapMemory(m_device, model.boneBufMem, 0, boneBufSize, 0, &mapped) == VK_SUCCESS) {
+            glm::mat4* mats = (glm::mat4*)mapped;
+            for (int i = 0; i < 100; ++i) mats[i] = glm::mat4(1.0f);
+            vkUnmapMemory(m_device, model.boneBufMem);
+        }
+        // descriptor set（m_bonesSetLayout binding 0 = STORAGE_BUFFER）
+        if (m_bonesDescPool && m_bonesSetLayout) {
+            VkDescriptorSetAllocateInfo dsai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            dsai.descriptorPool = m_bonesDescPool;
+            dsai.descriptorSetCount = 1;
+            dsai.pSetLayouts = &m_bonesSetLayout;
+            if (vkAllocateDescriptorSets(m_device, &dsai, &model.boneDescSet) == VK_SUCCESS) {
+                VkDescriptorBufferInfo bufInfo{model.boneBuf, 0, boneBufSize};
+                VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+                write.dstSet = model.boneDescSet;
+                write.dstBinding = 0;
+                write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                write.descriptorCount = 1;
+                write.pBufferInfo = &bufInfo;
+                vkUpdateDescriptorSets(m_device, 1, &write, 0, nullptr);
+            }
+        }
     }
 
     auto [inserted, _] = m_models.emplace(relOrFullPath, std::move(model));
