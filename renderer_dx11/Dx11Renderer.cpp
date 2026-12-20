@@ -616,8 +616,8 @@ private:
 
     bool CreateWorldPipeline() {
         ComPtr<ID3DBlob> vsBlob, psBlob;
-        if (!CompileShader(kWorldHlsl, "VS", "vs_5_0", vsBlob)) return false;
-        if (!CompileShader(kWorldHlsl, "PS", "ps_5_0", psBlob)) return false;
+        if (!CompileShader(Shaders::world_hlsl, "VS", "vs_5_0", vsBlob)) return false;
+        if (!CompileShader(Shaders::world_hlsl, "PS", "ps_5_0", psBlob)) return false;
         if (FAILED(m_device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &m_vsWorld))) return false;
         if (FAILED(m_device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &m_psWorld))) return false;
 
@@ -674,8 +674,8 @@ private:
 
     bool CreateModelPipeline() {
         ComPtr<ID3DBlob> vsBlob, psBlob;
-        if (!CompileShader(kModelHlsl, "VS", "vs_5_0", vsBlob)) return false;
-        if (!CompileShader(kModelHlsl, "PS", "ps_5_0", psBlob)) return false;
+        if (!CompileShader(Shaders::model_hlsl, "VS", "vs_5_0", vsBlob)) return false;
+        if (!CompileShader(Shaders::model_hlsl, "PS", "ps_5_0", psBlob)) return false;
         if (FAILED(m_device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &m_vsModel))) return false;
         if (FAILED(m_device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &m_psModel))) return false;
 
@@ -703,8 +703,8 @@ private:
 
     bool CreateWeaponPipeline() {
         ComPtr<ID3DBlob> vsBlob, psBlob;
-        if (!CompileShader(kWeaponHlsl, "VS", "vs_5_0", vsBlob)) return false;
-        if (!CompileShader(kWeaponHlsl, "PS", "ps_5_0", psBlob)) return false;
+        if (!CompileShader(Shaders::weapon_hlsl, "VS", "vs_5_0", vsBlob)) return false;
+        if (!CompileShader(Shaders::weapon_hlsl, "PS", "ps_5_0", psBlob)) return false;
         if (FAILED(m_device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &m_vsWeapon))) return false;
         if (FAILED(m_device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &m_psWeapon))) return false;
         // InputLayout 和 model 相同（7 元素）——复用 m_modelInputLayout 即可，不用新建

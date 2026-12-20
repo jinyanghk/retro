@@ -152,6 +152,22 @@ add_custom_command(
 add_custom_target(editor_shaders_gen DEPENDS ${EDITOR_SHADER_GEN})
 
 # ==========================================
+# DX11 HLSL Shader Embedding (only if BUILD_DIRECTX)
+# ==========================================
+if(BUILD_DIRECTX)
+    set(DX11_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_dx11/shaders)
+    set(DX11_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/dx11_shaders.h)
+    file(GLOB DX11_SHADER_FILES ${DX11_SHADER_DIR}/*.hlsl)
+    add_custom_command(
+        OUTPUT ${DX11_SHADER_GEN}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/misc/embed_shaders.py ${DX11_SHADER_DIR} ${DX11_SHADER_GEN}
+        DEPENDS ${DX11_SHADER_FILES} ${CMAKE_SOURCE_DIR}/misc/embed_shaders.py
+        COMMENT "Embedding DX11 HLSL shaders"
+    )
+    add_custom_target(dx11_shaders_gen DEPENDS ${DX11_SHADER_GEN})
+endif()
+
+# ==========================================
 # Third-Party Libraries (imgui / imguizmo)
 # ==========================================
 set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/../imgui)
@@ -161,8 +177,10 @@ add_library(imgui STATIC
     ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
     ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
-    ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp
 )
+if(WIN32)
+    target_sources(imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp)
+endif()
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIR} ${VULKAN_INCLUDE_DIR})
@@ -336,17 +354,18 @@ if(BUILD_DIRECTX)
         renderer_dx11/Dx11TextureCache.cpp
         renderer_dx11/Dx11ModelLoader.cpp
     )
+    add_dependencies(retro_renderer_dx11 dx11_shaders_gen)
     target_compile_definitions(retro_renderer_dx11 PRIVATE RETRO_EXPORT_DLL)
     target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public imgui)
     target_include_directories(retro_renderer_dx11 PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/renderer_dx11/shaders
+        ${CMAKE_CURRENT_BINARY_DIR}
         ${STB_INCLUDE_DIR}
     )
     if(MSVC AND NOT USE_VCPKG)
-        target_include_directories(retro_renderer_dx11 PRIVATE ${SDL2_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+        target_include_directories(retro_renderer_dx11 PRIVATE ${SDL2_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
         target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public ${SDL2_LIBRARY} ${ASSIMP_LIBRARY} d3d11 dxgi d3dcompiler)
     else()
-        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public SDL2::SDL2 assimp::assimp d3d11 dxgi d3dcompiler)
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public SDL2::SDL2 assimp::assimp glm::glm nlohmann_json::nlohmann_json d3d11 dxgi d3dcompiler)
     endif()
     set_target_properties(retro_renderer_dx11 PROPERTIES OUTPUT_NAME "librenderer_dx11" PREFIX "")
     set_retro_output_dirs(retro_renderer_dx11 "${RETRO_BIN_DIR}")
