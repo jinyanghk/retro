@@ -22,7 +22,7 @@ public:
             return it->second();
         }
         // 👈 核心修复：不再静默失败，大声喊出来！
-        printf("[EntityFactory] WARNING: Unknown classname '%s', falling back to generic.\n", classname.c_str());
+        //printf("[EntityFactory] WARNING: Unknown classname '%s', falling back to generic.\n", classname.c_str());
         
         // 如果你有通用的实体类，可以兜底返回
         auto fallback = m_creators.find("prop_generic");
