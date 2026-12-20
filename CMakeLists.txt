@@ -161,6 +161,7 @@ add_library(imgui STATIC
     ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
     ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
+    ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp
 )
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 if(MSVC AND NOT USE_VCPKG)
@@ -332,13 +333,20 @@ if(BUILD_DIRECTX)
     endif()
     add_library(retro_renderer_dx11 SHARED
         renderer_dx11/Dx11Renderer.cpp
+        renderer_dx11/Dx11TextureCache.cpp
+        # 后续 P2 加 Dx11TextureCache.cpp / Dx11ModelLoader.cpp / ImGuiBackendDx11.cpp
     )
     target_compile_definitions(retro_renderer_dx11 PRIVATE RETRO_EXPORT_DLL)
+    target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public imgui)
+    target_include_directories(retro_renderer_dx11 PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/renderer_dx11/shaders
+        ${STB_INCLUDE_DIR}
+    )
     if(MSVC AND NOT USE_VCPKG)
-        target_include_directories(retro_renderer_dx11 PRIVATE ${SDL2_INCLUDE_DIR})
-        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public ${SDL2_LIBRARY} d3d11 dxgi)
+        target_include_directories(retro_renderer_dx11 PRIVATE ${SDL2_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public ${SDL2_LIBRARY} d3d11 dxgi d3dcompiler)
     else()
-        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public SDL2::SDL2 d3d11 dxgi)
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public SDL2::SDL2 d3d11 dxgi d3dcompiler)
     endif()
     set_target_properties(retro_renderer_dx11 PROPERTIES OUTPUT_NAME "librenderer_dx11" PREFIX "")
     set_retro_output_dirs(retro_renderer_dx11 "${RETRO_BIN_DIR}")
