@@ -2,7 +2,6 @@
 #include "MapIO.h"
 #include "Globals.h"
 #include "Panels.h"
-#include "Log.h"
 #include "Graph.h"
 
 #include <map> // for gcc13 + nlohmann_json
@@ -42,7 +41,7 @@ bool ExportMapJson(const std::string& path)
             json jf;
             jf["normal"]   = Vec3ToJson(face.m_vecNormal);
             jf["material"] = face.m_szMaterial;
-            
+
             json face_verts = json::array();
             for (int k = 0; k < 4; k++) {
                 int idx = face.m_nVertexIndices[k];
@@ -130,17 +129,17 @@ bool ExportMapJson(const std::string& path)
     root["logic"] = logicArray;
 
     // ================= 5. 写文件 =================
-    std::ofstream f(path);
+    std::string realPath = std::string(g_fs->GetGameRoot()) + "/" + path;
+    std::ofstream f(realPath);
     if (!f.is_open()) {
-        char b[256]; snprintf(b, sizeof(b), "[MAP] FAILED to open %s", path.c_str()); LogAdd(b);
+        printf("[Editor] FAILED to open %s\n", realPath.c_str());
         return false;
     }
     f << root;
     f.close();
 
-    char b[256]; snprintf(b, sizeof(b), "[MAP] exported %s (%zu brushes, %zu entities, %zu groups)",
+    printf("[Editor] exported %s (%zu brushes, %zu entities, %zu groups)\n",
         path.c_str(), brushes.size(), entities.size(), groups.size());
-    LogAdd(b);
     
     // 👈 重要：导出成功后，为了保证编辑器内存里和文件完全一致，建议立刻重新加载一下
     // 否则你还要在编辑器里连续删东西，内存里的旧索引还是会和文件有偏差
@@ -152,14 +151,14 @@ bool ExportMapJson(const std::string& path)
 bool ImportMapJson(const std::string& path)
 {
     if (!g_fs) {
-        LogAdd("[MAP] g_fs not initialized");
+        printf("[Editor] g_fs not initialized\n");
         return false;
     }
 
     uint32_t fileSize = 0;
     const char* rawData = g_fs->ReadFile(path.c_str(), &fileSize);
     if (!rawData || fileSize == 0) {
-        LogAdd("[MAP] FAILED to open map");
+        printf("[Editor] FAILED to open map\n");
         return false;
     }
 
@@ -168,7 +167,7 @@ bool ImportMapJson(const std::string& path)
     try {
         root = json::parse(content);
     } catch (const std::exception& e) {
-        char b[256]; snprintf(b, sizeof(b), "[MAP] json parse error: %s", e.what()); LogAdd(b);
+        printf("[Editor] json parse error: %s\n", e.what());
         return false;
     }
 
