@@ -137,17 +137,24 @@ bool ParseJson(const char* path, MapData& out) {
     }
 
     // ================= 3. 解析 Logic =================
-    if (data.contains("logic") && data["logic"].is_array()) {
-        for (const auto& jl : data["logic"]) {
-            LogicNodeRecord node{};
-            strncpy(node.eventName,  jl.value("event",  "").c_str(), 63);
-            strncpy(node.sourceName, jl.value("source", "").c_str(), 63);  // 👈 新增
-            strncpy(node.targetName, jl.value("target", "").c_str(), 63);
-            strncpy(node.inputName,  jl.value("input",  "").c_str(), 63);
-            node.delay       = jl.value("delay", 0.0f);
-            node.repeatCount = (uint32_t)jl.value("repeat", -1);
-            node.nodeType    = (uint8_t)jl.value("type", 0);               // 👈 新增
-            out.logicNodes.push_back(node);
+    auto pushLogic = [&](const json& jl) {
+        LogicNodeRecord node{};
+        strncpy(node.eventName,  jl.value("event",  "").c_str(), 63);
+        strncpy(node.sourceName, jl.value("source", "").c_str(), 63);
+        strncpy(node.targetName, jl.value("target", "").c_str(), 63);
+        strncpy(node.inputName,  jl.value("input",  "").c_str(), 63);
+        node.delay       = jl.value("delay", 0.0f);
+        node.repeatCount = (uint32_t)jl.value("repeat", -1);
+        node.nodeType    = (uint8_t)jl.value("type", 0);
+        out.logicNodes.push_back(node);
+    };
+
+    if (data.contains("logic")) {
+        const auto& lj = data["logic"];
+        if (lj.is_array()) {
+            for (const auto& jl : lj) pushLogic(jl);
+        } else if (lj.is_object() && lj.contains("links") && lj["links"].is_array()) {
+            for (const auto& jl : lj["links"]) pushLogic(jl);
         }
         printf("[JsonParser] Loaded %zu logic nodes.\n", out.logicNodes.size());
     }

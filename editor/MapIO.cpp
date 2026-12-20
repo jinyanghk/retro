@@ -313,8 +313,11 @@ bool ImportMapJson(const std::string& path)
     }
 
     // ================= 导入 logic =================
-    if (root.contains("logic") && root["logic"].is_array()) {
+    if (root.contains("logic")) {
         g_logicGraph.LoadFromJson(root["logic"]);
+    } else {
+        g_logicGraph.mNodes.clear();
+        g_logicGraph.mLinks.clear();
     }
 
     // 确保可见性数组和物体数量一致
