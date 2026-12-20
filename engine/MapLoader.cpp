@@ -37,8 +37,8 @@ public:
 
         char magic[4];
         f.read(magic, 4);
-        if (strncmp(magic, "MBVH", 4) != 0) {
-            printf("[MapLoader] Invalid map format\n");
+        if (strncmp(magic, "RBVH", 4) != 0) {   // 👈 改 "MBVH" → "RBVH"
+            printf("[MapLoader] Invalid map format (expected RBVH)\n");
             return false;
         }
 
@@ -189,10 +189,12 @@ public:
             for (const auto& r : recs) {
                 MapData::LogicNode node;
                 node.eventName   = LumpString(r.eventName, 64);
+                node.sourceName  = LumpString(r.sourceName, 64);   // 👈 新增
                 node.targetName  = LumpString(r.targetName, 64);
                 node.inputName   = LumpString(r.inputName, 64);
                 node.delay       = r.delay;
-                node.repeatCount = r.repeatCount;
+                node.repeatCount = (int32_t)r.repeatCount;
+                node.nodeType    = r.nodeType;                     // 👈 新增
                 outData.logicNodes.push_back(std::move(node));
             }
             printf("[MapLoader] Loaded %u logic nodes.\n", count);

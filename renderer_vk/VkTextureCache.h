@@ -18,7 +18,7 @@ public:
               VkCommandPool cmdPool, VkDescriptorSetLayout setLayout);
     void Shutdown();
 
-    void SetGameRoot(const std::string& root) { m_gameRoot = root; }
+    void SetGameRoot(const std::string& root);
 
     VkDescriptorSet GetMaterialDescriptor(const std::string& materialName);
     VkDescriptorSet GetTextureByPathDescriptor(const std::string& relOrFullPath);

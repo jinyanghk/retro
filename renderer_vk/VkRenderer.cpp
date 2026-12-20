@@ -4,6 +4,7 @@
 #include "RetroAPI.h"
 #include "VkTextureCache.h"
 #include "VkModelCache.h"
+#include "AnimationHelper.h"
 
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -156,7 +157,7 @@ public:
         }
         m_texCache.SetGameRoot(m_gameRoot);
 
-        m_modelCache.Init(m_physicalDevice, m_device, &m_texCache);
+        m_modelCache.Init(m_physicalDevice, m_device, &m_texCache, m_bonesSetLayout);
         m_modelCache.SetGameRoot(m_gameRoot);
 
         if (!CreateUnitCubeMesh())
@@ -511,74 +512,80 @@ public:
             }
         }
 
-        // 2. Entities (3D Model if box.modelName is set, otherwise colored box)
+        // 2. Entities (3D Model if box.modelName is set)
         for (const auto &box : m_frameBoxes)
         {
-            glm::mat4 model = glm::translate(glm::mat4(1.0f),
-                                             glm::vec3(box.center[0], box.center[1], box.center[2]));
-            model = glm::rotate(model, glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
-
             const VkLoadedModel *entMdl = (box.modelName[0] != '\0')
                                               ? m_modelCache.GetModel(box.modelName)
                                               : nullptr;
+            if (!entMdl)
+                continue;
 
-            if (entMdl)
+            // 和 GL 一致：entityType==3（丧尸）脚底 = center - halfExtents.y（去掉之前的 +36）
+            glm::vec3 feetPos(box.center[0], box.center[1] - box.halfExtents[1], box.center[2]);
+
+            glm::mat4 model = glm::translate(glm::mat4(1.0f), feetPos);
+            model = glm::rotate(model, glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
+
+            // 骨骼动画
+            std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
+            if (entMdl->scene && !entMdl->anims.empty() && box.entityType == 3)
             {
-                glm::vec3 feetPos(
-                    box.center[0],
-                    box.center[1] - box.halfExtents[1] + (box.entityType == 3 ? 36.0f : 0.0f),
-                    box.center[2]);
-                model = glm::translate(glm::mat4(1.0f), feetPos);
-                model = glm::rotate(model, glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
+                std::string targetAnim = "Idle01";
+                if (box.animState == 1) targetAnim = "a_walk2";
+                if (box.animState == 2) targetAnim = "attackD";
 
-                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_modelPipeline);
+                int animIdx = -1;
+                for (size_t a = 0; a < entMdl->anims.size(); ++a)
+                    if (entMdl->anims[a].name.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
 
-                ModelPushConstants mpc{};
-                mpc.mvp = vp * model;
-                mpc.model = model;
-                bool hasColor = (box.color[0] > 0.0f || box.color[1] > 0.0f || box.color[2] > 0.0f);
-                mpc.tint = hasColor
-                               ? glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f)
-                               : glm::vec4(1.0f);
-
-                for (const auto &sm : entMdl->meshes)
+                if (animIdx >= 0)
                 {
-                    mpc.hasTexture = sm.hasTexture ? 1 : 0;
-                    vkCmdPushConstants(cmd, m_modelPipelineLayout,
-                                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                       0, sizeof(ModelPushConstants), &mpc);
-                    if (sm.texDescSet != VK_NULL_HANDLE)
-                    {
-                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                                m_modelPipelineLayout, 0, 1, &sm.texDescSet, 0, nullptr);
-                    }
-                    VkDeviceSize offset = 0;
-                    vkCmdBindVertexBuffers(cmd, 0, 1, &sm.vb, &offset);
-                    vkCmdBindIndexBuffer(cmd, sm.ib, 0, VK_INDEX_TYPE_UINT32);
-                    vkCmdDrawIndexed(cmd, sm.indexCount, 1, 0, 0, 0);
+                    const auto &anim = entMdl->anims[animIdx];
+                    float globalTime = (float)SDL_GetTicks() / 1000.0f;
+                    float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                    AnimHelper::BuildSkinningMatrices(entMdl->scene->mRootNode, anim, animTime,
+                                                      entMdl->boneMap, boneMatrices);
                 }
             }
-            else if (m_cubeVB != VK_NULL_HANDLE)
+
+            // 更新 uBones buffer
+            if (entMdl->boneBuf && entMdl->boneBufMem)
             {
-                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_entityPipeline);
+                void *mapped = nullptr;
+                if (vkMapMemory(m_device, entMdl->boneBufMem, 0, sizeof(glm::mat4) * 100, 0, &mapped) == VK_SUCCESS)
+                {
+                    memcpy(mapped, boneMatrices.data(), sizeof(glm::mat4) * 100);
+                    vkUnmapMemory(m_device, entMdl->boneBufMem);
+                }
+            }
 
-                model = glm::scale(model, glm::vec3(
-                                              box.halfExtents[0] * 2.0f,
-                                              box.halfExtents[1] * 2.0f,
-                                              box.halfExtents[2] * 2.0f));
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_modelPipeline);
 
-                EntityPushConstants epc{};
-                epc.mvp = vp * model;
-                epc.color = glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f);
+            ModelPushConstants mpc{};
+            mpc.mvp = vp * model;
+            mpc.model = model;
+            bool hasColor = (box.color[0] > 0.0f || box.color[1] > 0.0f || box.color[2] > 0.0f);
+            mpc.tint = hasColor
+                           ? glm::vec4(box.color[0], box.color[1], box.color[2], 1.0f)
+                           : glm::vec4(1.0f);
 
-                vkCmdPushConstants(cmd, m_entityPipelineLayout,
+            for (const auto &sm : entMdl->meshes)
+            {
+                mpc.hasTexture = sm.hasTexture ? 1 : 0;
+                vkCmdPushConstants(cmd, m_modelPipelineLayout,
                                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                   0, sizeof(EntityPushConstants), &epc);
+                                   0, sizeof(ModelPushConstants), &mpc);
+
+                // 绑 2 个 set：0=texture，1=bones
+                VkDescriptorSet sets[2] = { sm.texDescSet, entMdl->boneDescSet };
+                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                        m_modelPipelineLayout, 0, 2, sets, 0, nullptr);
 
                 VkDeviceSize offset = 0;
-                vkCmdBindVertexBuffers(cmd, 0, 1, &m_cubeVB, &offset);
-                vkCmdBindIndexBuffer(cmd, m_cubeIB, 0, VK_INDEX_TYPE_UINT32);
-                vkCmdDrawIndexed(cmd, 36, 1, 0, 0, 0);
+                vkCmdBindVertexBuffers(cmd, 0, 1, &sm.vb, &offset);
+                vkCmdBindIndexBuffer(cmd, sm.ib, 0, VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexed(cmd, sm.indexCount, 1, 0, 0, 0);
             }
         }
 
@@ -1101,10 +1108,11 @@ private:
             {2, 0, VK_FORMAT_R32G32B32_SFLOAT, 24},
             {3, 0, VK_FORMAT_R32G32B32A32_SINT, 32},
             {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 48}};
+        VkDescriptorSetLayout setLayouts[2] = { m_texSetLayout, m_bonesSetLayout };
         return BuildGraphicsPipeline(
             kModelVertSpv, kModelVertSpv_size,
             kModelFragSpv, kModelFragSpv_size,
-            binding, attrs, 5, &m_texSetLayout, 1,
+            binding, attrs, 5, setLayouts, 2,
             sizeof(ModelPushConstants), VK_CULL_MODE_NONE,
             m_modelPipelineLayout, m_modelPipeline);
     }
@@ -1394,8 +1402,9 @@ private:
         return true;
     }
 
-    bool CreateDescriptorSetLayout()
-    {
+    VkDescriptorSetLayout m_bonesSetLayout = VK_NULL_HANDLE;
+
+    bool CreateDescriptorSetLayout() {
         VkDescriptorSetLayoutBinding samplerBinding{};
         samplerBinding.binding = 0;
         samplerBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -1405,8 +1414,20 @@ private:
         VkDescriptorSetLayoutCreateInfo ci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         ci.bindingCount = 1;
         ci.pBindings = &samplerBinding;
+        if (vkCreateDescriptorSetLayout(m_device, &ci, nullptr, &m_texSetLayout) != VK_SUCCESS)
+            return false;
 
-        return vkCreateDescriptorSetLayout(m_device, &ci, nullptr, &m_texSetLayout) == VK_SUCCESS;
+        // bones 用 STORAGE_BUFFER（set 1 binding 0）
+        VkDescriptorSetLayoutBinding bonesBinding{};
+        bonesBinding.binding = 0;
+        bonesBinding.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        bonesBinding.descriptorCount = 1;
+        bonesBinding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+
+        VkDescriptorSetLayoutCreateInfo bci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        bci.bindingCount = 1;
+        bci.pBindings = &bonesBinding;
+        return vkCreateDescriptorSetLayout(m_device, &bci, nullptr, &m_bonesSetLayout) == VK_SUCCESS;
     }
 
     void CleanupSwapchainAndDepth()

@@ -129,7 +129,7 @@ configure_file(misc/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version.h)
 # ==========================================
 # Engine & Editor Shader Embedding
 # ==========================================
-set(ENGINE_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_gl/shaders/engine)
+set(ENGINE_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_gl/shaders)
 set(ENGINE_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/engine_shaders.h)
 file(GLOB ENGINE_SHADER_FILES ${ENGINE_SHADER_DIR}/*.vert ${ENGINE_SHADER_DIR}/*.frag)
 add_custom_command(
@@ -140,7 +140,7 @@ add_custom_command(
 )
 add_custom_target(engine_shaders_gen DEPENDS ${ENGINE_SHADER_GEN})
 
-set(EDITOR_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_gl/shaders/editor)
+set(EDITOR_SHADER_DIR ${CMAKE_SOURCE_DIR}/editor/shaders)
 set(EDITOR_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/editor_shaders.h)
 file(GLOB EDITOR_SHADER_FILES ${EDITOR_SHADER_DIR}/*.vert ${EDITOR_SHADER_DIR}/*.frag)
 add_custom_command(
@@ -150,6 +150,22 @@ add_custom_command(
     COMMENT "Embedding Editor GLSL shaders"
 )
 add_custom_target(editor_shaders_gen DEPENDS ${EDITOR_SHADER_GEN})
+
+# ==========================================
+# DX11 HLSL Shader Embedding (only if BUILD_DIRECTX)
+# ==========================================
+if(BUILD_DIRECTX)
+    set(DX11_SHADER_DIR ${CMAKE_SOURCE_DIR}/renderer_dx11/shaders)
+    set(DX11_SHADER_GEN ${CMAKE_CURRENT_BINARY_DIR}/dx11_shaders.h)
+    file(GLOB DX11_SHADER_FILES ${DX11_SHADER_DIR}/*.hlsl)
+    add_custom_command(
+        OUTPUT ${DX11_SHADER_GEN}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/misc/embed_shaders.py ${DX11_SHADER_DIR} ${DX11_SHADER_GEN}
+        DEPENDS ${DX11_SHADER_FILES} ${CMAKE_SOURCE_DIR}/misc/embed_shaders.py
+        COMMENT "Embedding DX11 HLSL shaders"
+    )
+    add_custom_target(dx11_shaders_gen DEPENDS ${DX11_SHADER_GEN})
+endif()
 
 # ==========================================
 # Third-Party Libraries (imgui / imguizmo)
@@ -162,6 +178,9 @@ add_library(imgui STATIC
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
     ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
 )
+if(WIN32)
+    target_sources(imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp)
+endif()
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIR} ${VULKAN_INCLUDE_DIR})
@@ -332,13 +351,21 @@ if(BUILD_DIRECTX)
     endif()
     add_library(retro_renderer_dx11 SHARED
         renderer_dx11/Dx11Renderer.cpp
+        renderer_dx11/Dx11TextureCache.cpp
+        renderer_dx11/Dx11ModelLoader.cpp
     )
+    add_dependencies(retro_renderer_dx11 dx11_shaders_gen)
     target_compile_definitions(retro_renderer_dx11 PRIVATE RETRO_EXPORT_DLL)
+    target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public imgui)
+    target_include_directories(retro_renderer_dx11 PRIVATE
+        ${CMAKE_CURRENT_BINARY_DIR}
+        ${STB_INCLUDE_DIR}
+    )
     if(MSVC AND NOT USE_VCPKG)
-        target_include_directories(retro_renderer_dx11 PRIVATE ${SDL2_INCLUDE_DIR})
-        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public ${SDL2_LIBRARY} d3d11 dxgi)
+        target_include_directories(retro_renderer_dx11 PRIVATE ${SDL2_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public ${SDL2_LIBRARY} ${ASSIMP_LIBRARY} d3d11 dxgi d3dcompiler)
     else()
-        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public SDL2::SDL2 d3d11 dxgi)
+        target_link_libraries(retro_renderer_dx11 PRIVATE retro_sdk_public SDL2::SDL2 assimp::assimp glm::glm nlohmann_json::nlohmann_json d3d11 dxgi d3dcompiler)
     endif()
     set_target_properties(retro_renderer_dx11 PROPERTIES OUTPUT_NAME "librenderer_dx11" PREFIX "")
     set_retro_output_dirs(retro_renderer_dx11 "${RETRO_BIN_DIR}")
@@ -430,7 +457,13 @@ else()
     target_link_libraries(launcher PRIVATE glm::glm)
 endif()
 set_retro_output_dirs(launcher "${CMAKE_CURRENT_BINARY_DIR}")
+if(WIN32)
+    target_link_libraries(launcher PRIVATE ws2_32)
+endif()
 
+if(MSYS)
+    target_link_libraries(launcher PRIVATE ws2_32)
+endif()
 if(STEAM_BUILD)
     target_sources(launcher PRIVATE steam/steam_bridge.cpp)
     target_compile_definitions(launcher PRIVATE STEAM_BUILD)
@@ -560,7 +593,7 @@ add_library(hl2client SHARED
 target_compile_definitions(hl2client PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2client PRIVATE retro_sdk_public retro_sdk_game)
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(hl2client PRIVATE ${GLM_INCLUDE_DIR})
+    target_include_directories(hl2client PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()
     target_link_libraries(hl2client PRIVATE glm::glm)
 endif()
@@ -581,5 +614,9 @@ else()
 endif()
 
 if(WIN32)
+    target_link_libraries(retro_ds PRIVATE ws2_32)
+endif()
+
+if(MSYS)
     target_link_libraries(retro_ds PRIVATE ws2_32)
 endif()

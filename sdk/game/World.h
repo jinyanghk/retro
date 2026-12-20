@@ -87,7 +87,7 @@ public:
 
     // Player & NavGraph
     void      SetPlayerState(const glm::vec3& pos, float hp);
-    glm::vec3 GetPlayerPosition() const { return m_playerPos; }
+    glm::vec3 GetPlayerPosition() const { return m_player.pos; }
     float     GetPlayerHealth() const { return m_playerHealth; }
     const std::vector<MapData::NodeData>& GetFilteredNavNodes() const { return m_filteredNavNodes; }
 
@@ -129,6 +129,11 @@ public:
     WorldRaycastHit RaycastWithIgnore(const glm::vec3& origin, const glm::vec3& dir,
                                     float maxDist, uint32_t ignoreBodyId) const;    
 
+    // ---- Logic Graph runtime ----
+    void FireLogicEvent(const std::string& sourceName, const std::string& eventName,
+                        Entity* activator = nullptr, const std::string& overrideParam = "");
+    const std::vector<MapData::LogicNode>& GetLogicNodes() const { return m_logicNodes; }
+
 private:
     void ProcessIOEvents(float dt);
     void SweepDestroyedEntities();
@@ -160,6 +165,8 @@ private:
     PlayerState  m_player;
     WeaponState  m_weaponState;
     WeaponSystem m_weaponSystem;
+
+    std::vector<MapData::LogicNode> m_logicNodes;
 };
 
 extern "C" RETRO_API World* CreateWorld();

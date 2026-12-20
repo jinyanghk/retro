@@ -278,6 +278,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    SetTextureCacheRoot(gameRoot.c_str());
     ScanMaterialsRecursive((fs::path(gameRoot) / "materials").string());
 
 #ifdef _WIN32

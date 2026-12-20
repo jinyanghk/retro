@@ -12,7 +12,7 @@
 #include <glm/glm.hpp>
 
 std::unordered_map<std::string, unsigned int> TextureCache::s_cache;
-static std::string g_textureRoot = "../hl2/";
+static std::string g_textureRoot;
 
 // 👇 内置的路径解析器（替代旧的 FileSystem::ResolveMaterial）
 static std::string ResolvePath(const std::string& materialName) {

@@ -281,7 +281,12 @@ public:
 
             // 2. 根据旧代码，计算真实的世界矩阵
             // 注意：如果丧尸悬空或者沉入地下，可以微调这个 + 10.0f 的偏移量
-            glm::vec3 feetPos = glm::vec3(box.center[0], box.center[1] - box.halfExtents[1] + 36.0f, box.center[2]);
+            //glm::vec3 feetPos = glm::vec3(box.center[0], box.center[1] - box.halfExtents[1], box.center[2]);
+            glm::vec3 feetPos = glm::vec3(box.center[0], box.center[1], box.center[2]);
+            if (box.entityType == 3) {
+                feetPos.y -= box.halfExtents[1];
+            }
+
             glm::mat4 modelMat = glm::mat4(1.0f);
             modelMat = glm::translate(modelMat, feetPos);
             modelMat = glm::rotate(modelMat, glm::radians(box.yaw), glm::vec3(0, 1, 0));

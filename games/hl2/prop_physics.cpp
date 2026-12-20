@@ -38,13 +38,9 @@ void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
         else                                                       size = glm::vec3(32, 32, 32);
     }
     m_halfExtents = size * 0.5f;
-    m_position    = spawnPos;
-
-    // 4. 创建物理刚体
-    //    Step 0 修复：HL2 模型原点是脚底，box 中心要上移 halfExtents.y
-    //    （若将来发现某些模型原点是几何中心，可在此按 classname 分支）
     glm::vec3 boxCenter = spawnPos + glm::vec3(0.0f, m_halfExtents.y, 0.0f);
-
+    m_position = boxCenter;
+    
     float half[3]   = { m_halfExtents.x, m_halfExtents.y, m_halfExtents.z };
     float center[3] = { boxCenter.x, boxCenter.y, boxCenter.z };
 
@@ -87,7 +83,7 @@ void prop_physics::Think(World& world, float dt) {
     float x = 0, y = 0, z = 0;
     if (m_ctx->physics->GetBodyPosition(m_bodyId, &x, &y, &z)) {
         // box 中心 → 模型原点：减去 halfExtents.y（与 Spawn 的偏移对称）
-        m_position = glm::vec3(x, y, z) - glm::vec3(0.0f, m_halfExtents.y, 0.0f);
+        m_position = glm::vec3(x, y, z);
     }
 }
 
@@ -117,7 +113,7 @@ void prop_physics::TakeDamage(World& world, float amount, Entity* attacker, cons
         Explode(world, attacker);
     } else if (m_isBreakable) {
         float pos[3] = { m_position.x, m_position.y, m_position.z };
-        m_ctx->audio->Play3D("sound/physics/wood/wood_break.wav", pos, 1.0f, false);
+        m_ctx->audio->Play3D("sound/physics/wood/wood_box_break2.wav", pos, 1.0f, false);
         MarkForKill();
     }
 }

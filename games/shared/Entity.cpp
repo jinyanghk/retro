@@ -1,5 +1,7 @@
 #include "Entity.h"
 #include "World.h"
+#include "EngineContext.h"
+#include "IPhysics.h"
 
 #include <sstream>
 
@@ -72,8 +74,11 @@ void Entity::Spawn(World& world, const EntitySpawnData& data) {
 
 void Entity::Destroy(World& world) {
     if (m_bodyId != 0) {
-        world.UnregisterBody(m_bodyId);
+        uint32_t id = m_bodyId;
         m_bodyId = 0;
+        world.UnregisterBody(id);
+        if (m_ctx && m_ctx->physics)
+            m_ctx->physics->DestroyBody(id);
     }
 }
 
@@ -90,16 +95,13 @@ void Entity::TakeDamage(World& world, float amount, Entity* attacker, const glm:
 
 void Entity::FireOutput(World& world, const std::string& outputName,
                         Entity* activator, const std::string& overrideParam) {
-    for (auto& conn : m_connections) {
-        if (conn.output != outputName) continue;
-        if (conn.once && conn.fired) continue;
-        conn.fired = true;
-        const std::string& p = overrideParam.empty() ? conn.param : overrideParam;
-        world.QueueEvent(conn.target, conn.input, p, conn.delay, activator);
-    }
+    // sourceName 用 targetname 匹配（editor 的 graph 节点按 targetname 关联）
+    world.FireLogicEvent(m_targetname, outputName, activator, overrideParam);
 }
 
 void Entity::AcceptInput(World& world, const std::string& inputName,
                          Entity* activator, const std::string& param) {
+    printf("[Entity] %s (%s) AcceptInput '%s'\n",
+           m_classname.c_str(), m_targetname.c_str(), inputName.c_str());
     if (inputName == "Kill") MarkForKill();
 }

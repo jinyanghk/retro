@@ -338,3 +338,8 @@ VkDescriptorSet VkTextureCache::GetTextureByPathDescriptor(const std::string& re
     m_cache[relOrFullPath] = tex;
     return tex.descriptorSet;
 }
+
+void VkTextureCache::SetGameRoot(const std::string& root) {
+    m_gameRoot = root;
+    std::replace(m_gameRoot.begin(), m_gameRoot.end(), '\\', '/');
+}

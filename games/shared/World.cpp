@@ -37,6 +37,7 @@ void World::Clear() {
 void World::LoadFromMap(const MapData& mapData) {
     Clear();
     m_mapData = &mapData;
+    m_logicNodes = mapData.logicNodes;   // 👈 新增
 
     printf("[World] Total entities in mapData: %zu\n", mapData.entities.size());
 
@@ -69,17 +70,6 @@ void World::LoadFromMap(const MapData& mapData) {
         }
 
         // 2. 纯逻辑实体：跳过
-        if (cls == "worldspawn" ||
-            cls.find("info_") == 0 || cls.find("logic_") == 0 ||
-            cls.find("path_") == 0 || cls.find("light") == 0 ||
-            cls.find("env_") == 0 || cls.find("keyframe_") == 0 ||
-            cls.find("scripted_") == 0 || cls.find("ambient_") == 0 ||
-            cls.find("filter_") == 0 || cls.find("move_") == 0 ||
-            cls.find("func_") == 0 || cls.find("phys_") == 0 ||
-            cls.find("ai_") == 0 || cls.find("constraint") == 0 ||
-            cls.find("infodecal") == 0 || cls.find("trigger_") == 0) {
-            continue;
-        }
 
         auto ent = static_cast<EntityFactory*>(m_ctx->entityFactory)->Create(rec.classname);
         if (!ent) continue;
@@ -390,13 +380,8 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
         glm::vec3 pos = ent->GetPosition();
         
         data.center[0] = pos.x;
-        data.center[1] = pos.y + 16.0f; 
+        data.center[1] = pos.y;
         data.center[2] = pos.z;
-        
-        data.halfExtents[0] = 16.0f;
-        data.halfExtents[1] = 16.0f;
-        data.halfExtents[2] = 16.0f;
-
         ent->GetRenderHalfExtents(data.halfExtents);
         data.entityType = ent->GetRenderEntityType();
         data.animState = ent->GetAnimState();
@@ -408,3 +393,32 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
 
 World* CreateWorld() { return new World(); }
 void DestroyWorld(World* world) { delete world; }
+
+void World::SetPlayerState(const glm::vec3& pos, float hp) {
+    m_player.pos = pos;
+    m_player.health = hp;
+    m_playerPos = pos;   // 保留兼容，或直接删掉 m_playerPos
+    m_playerHealth = hp;
+}
+
+void World::FireLogicEvent(const std::string& sourceName, const std::string& eventName,
+                           Entity* activator, const std::string& overrideParam) {
+    if (sourceName.empty() || eventName.empty()) return;
+
+    int fired = 0;
+    for (const auto& node : m_logicNodes) {
+        // 目前只处理 EntityEvent (nodeType == 0)
+        if (node.nodeType != 0) continue;
+        if (node.sourceName != sourceName) continue;
+        if (node.eventName  != eventName)  continue;
+
+        const std::string& p = overrideParam.empty() ? std::string() : overrideParam;
+        // 注意：MapData::LogicNode 没有 param 字段，overrideParam 有值就透传，否则空
+        QueueEvent(node.targetName, node.inputName, p, node.delay, activator);
+        ++fired;
+    }
+    if (fired > 0) {
+        printf("[World] FireLogicEvent source='%s' event='%s' -> %d queued\n",
+               sourceName.c_str(), eventName.c_str(), fired);
+    }
+}
