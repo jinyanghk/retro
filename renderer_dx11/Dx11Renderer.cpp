@@ -4,6 +4,9 @@
 #include "RetroAPI.h"
 #include "Dx11TextureCache.h"
 #include "dx11_shaders.h"
+#include "Dx11ModelLoader.h"
+#include "AnimationHelper.h"   // AnimHelper::BuildSkinningMatrices
+#include "assimp/scene.h"      // aiScene（ModelLoader.h 已 include，但显式一下）
 
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -43,6 +46,16 @@ struct alignas(16) WorldCB {
     glm::mat4 uModel;
     int uAlphaTest;
     int _pad[3];
+};
+
+struct alignas(16) ModelCB {
+    glm::mat4 uMVP;
+    glm::mat4 uModel;
+    glm::mat4 uBones[100];
+    glm::vec4 uSunDir;
+    glm::vec4 uSunColor;
+    glm::vec4 uAmbient;
+    glm::vec4 uCameraPos;
 };
 
 class Dx11RendererImpl : public IRenderer {
@@ -90,6 +103,9 @@ public:
         if (!CreateStates()) return false;
         if (!CreateWhiteTexture()) return false;
         if (!CreateWorldPipeline()) return false;
+        Dx11ModelLoader::Init(m_device.Get(), m_context.Get());
+        if (!CreateModelPipeline()) return false;
+        if (!CreateModelCBSlot()) return false;        
         if (!CreateCBSlots()) return false;
         if (!InitImGui()) return false;
 
@@ -117,6 +133,11 @@ public:
         m_context.Reset();
         m_device.Reset();
         Dx11TextureCache::Shutdown();
+        m_dx11Models.clear();
+        Dx11ModelLoader::Shutdown();
+        m_vsModel.Reset(); m_psModel.Reset();
+        m_modelInputLayout.Reset();
+        m_cbModel.Reset();        
     }
 
     void SetGameRoot(const char* gameRoot) override {
@@ -298,7 +319,99 @@ public:
             }
         }
 
-        // 2. 调试线（ImGui 屏幕空间，和 GL 版一致）
+        // 2. 实体模型（骨骼动画）
+        if (!m_renderBoxes.empty()) {
+            static const glm::vec3 sunDir   = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
+            static const glm::vec3 sunColor = glm::vec3(0.55f, 0.65f, 0.85f);
+            static const glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f);
+            float globalTime = (float)SDL_GetTicks() / 1000.0f;
+
+            for (const auto& box : m_renderBoxes) {
+                std::string modelName = box.modelName;
+                if (modelName.empty()) continue;
+
+                auto it = m_dx11Models.find(modelName);
+                if (it == m_dx11Models.end()) {
+                    Dx11ModelEntry entry;
+                    Dx11ModelData data = Dx11ModelLoader::LoadModel(
+                        m_gameRoot + modelName, entry.boneMap, entry.boneCounter, entry.anims);
+                    entry.meshes = std::move(data.meshes);
+                    entry.scene  = data.scene;
+                    it = m_dx11Models.emplace(modelName, std::move(entry)).first;
+                }
+                const auto& model = it->second;
+                if (model.meshes.empty()) continue;
+
+                // 和 GL 版一致：丧尸（entityType==3）脚底偏移
+                glm::vec3 feetPos(box.center[0], box.center[1], box.center[2]);
+                if (box.entityType == 3) feetPos.y -= box.halfExtents[1];
+
+                glm::mat4 modelMat(1.0f);
+                modelMat = glm::translate(modelMat, feetPos);
+                modelMat = glm::rotate(modelMat, glm::radians(box.yaw), glm::vec3(0, 1, 0));
+
+                // 骨骼动画
+                std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
+                if (model.scene && !model.anims.empty() && box.entityType == 3) {
+                    std::string targetAnim = "Idle01";
+                    if (box.animState == 1) targetAnim = "a_walk2";
+                    if (box.animState == 2) targetAnim = "attackD";
+                    int animIdx = -1;
+                    for (size_t a = 0; a < model.anims.size(); ++a)
+                        if (model.anims[a].name.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
+                    if (animIdx >= 0) {
+                        const auto& anim = model.anims[animIdx];
+                        float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                        AnimHelper::BuildSkinningMatrices(model.scene->mRootNode, anim, animTime,
+                                                          model.boneMap, boneMatrices);
+                    }
+                }
+
+                // cbuffer
+                ModelCB cb{};
+                cb.uMVP = m_mvp * modelMat;
+                cb.uModel = modelMat;
+                for (int i = 0; i < 100; ++i) cb.uBones[i] = boneMatrices[i];
+                cb.uSunDir    = glm::vec4(sunDir, 0.0f);
+                cb.uSunColor  = glm::vec4(sunColor, 1.0f);
+                cb.uAmbient   = glm::vec4(ambient, 1.0f);
+                cb.uCameraPos = glm::vec4(m_camPos, 1.0f);
+
+                D3D11_MAPPED_SUBRESOURCE ms{};
+                if (SUCCEEDED(m_context->Map(m_cbModel.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
+                    memcpy(ms.pData, &cb, sizeof(cb));
+                    m_context->Unmap(m_cbModel.Get(), 0);
+                }
+
+                m_context->IASetInputLayout(m_modelInputLayout.Get());
+                m_context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                m_context->VSSetShader(m_vsModel.Get(), nullptr, 0);
+                m_context->PSSetShader(m_psModel.Get(), nullptr, 0);
+                ID3D11Buffer* cbs[] = { m_cbModel.Get() };
+                m_context->VSSetConstantBuffers(0, 1, cbs);
+                m_context->PSSetConstantBuffers(0, 1, cbs);
+                ID3D11SamplerState* samplers[] = { m_sampler.Get() };
+                m_context->PSSetSamplers(0, 1, samplers);
+
+                UINT stride = sizeof(Vertex);
+                UINT offset = 0;
+                for (const auto& mesh : model.meshes) {
+                    ID3D11Buffer* vb = mesh.vb.Get();
+                    ID3D11Buffer* ib = mesh.ib.Get();
+                    m_context->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+                    m_context->IASetIndexBuffer(ib, DXGI_FORMAT_R32_UINT, 0);
+
+                    ID3D11ShaderResourceView* srvs[2] = {
+                        mesh.tex ? mesh.tex : m_whiteSRV.Get(),
+                        mesh.normalMap ? mesh.normalMap : m_whiteSRV.Get()
+                    };
+                    m_context->PSSetShaderResources(0, 2, srvs);
+                    m_context->DrawIndexed(mesh.indexCount, 0, 0);
+                }
+            }
+        }
+
+        // 3. 调试线（ImGui 屏幕空间，和 GL 版一致）
         if (!m_debugLines.empty()) {
             ImDrawList* fg = ImGui::GetForegroundDrawList();
             for (const auto& l : m_debugLines) {
@@ -467,6 +580,35 @@ private:
         return true;
     }
 
+    bool CreateModelPipeline() {
+        ComPtr<ID3DBlob> vsBlob, psBlob;
+        if (!CompileShader(kModelHlsl, "VS", "vs_5_0", vsBlob)) return false;
+        if (!CompileShader(kModelHlsl, "PS", "ps_5_0", psBlob)) return false;
+        if (FAILED(m_device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &m_vsModel))) return false;
+        if (FAILED(m_device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &m_psModel))) return false;
+
+        D3D11_INPUT_ELEMENT_DESC elems[] = {
+            { "POSITION",     0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,  D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD",     0, DXGI_FORMAT_R32G32_FLOAT,       0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "BLENDINDICES", 0, DXGI_FORMAT_R32G32B32A32_SINT,  0, 20, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "BLENDWEIGHT",  0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "NORMAL",       0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 52, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "TANGENT",      0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 64, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+            { "BITANGENT",    0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 76, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        };
+        return SUCCEEDED(m_device->CreateInputLayout(elems, 7,
+            vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), &m_modelInputLayout));
+    }
+
+    bool CreateModelCBSlot() {
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = sizeof(ModelCB);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        return SUCCEEDED(m_device->CreateBuffer(&bd, nullptr, &m_cbModel));
+    }
+
     struct MapGroup {
         uint32_t indexOffset = 0;
         uint32_t indexCount = 0;
@@ -511,6 +653,21 @@ private:
     std::vector<DebugLine> m_debugLines;
     GameRenderSnapshotPOD m_weaponSnapshot;
     float m_playerHealth = 100.0f;
+
+    // 成员
+    ComPtr<ID3D11VertexShader> m_vsModel;
+    ComPtr<ID3D11PixelShader>  m_psModel;
+    ComPtr<ID3D11InputLayout>  m_modelInputLayout;
+    ComPtr<ID3D11Buffer>       m_cbModel;
+
+    struct Dx11ModelEntry {
+        std::vector<Dx11Mesh> meshes;
+        std::unordered_map<std::string, BoneInfo> boneMap;
+        int boneCounter = 0;
+        std::vector<Animation> anims;
+        const aiScene* scene = nullptr;
+    };
+    std::unordered_map<std::string, Dx11ModelEntry> m_dx11Models;           
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new Dx11RendererImpl(); }
