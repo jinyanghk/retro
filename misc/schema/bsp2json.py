@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """
 bsp2json.py - Convert Source Engine (HL2) v19/v20 BSP to RetroEngine Canonical Map JSON v1.
+
+Based on bsp2json_old.py (validated geometry/material/disp pipeline) + incremental schema alignment:
+  - --schema <fgd.json> to precisely classify I/O outputs vs plain keyvalues
+  - top-level 'logic' = {nodes, links} (source/target/event/input/param/delay/repeat/type)
+  - keeps everything else from old script: dual-sided brushes, displacements, groups, nav_nodes,
+    clean_material_name, conv_axis, NODRAW kept, origin/angles blacklisted from properties.
+
 Usage:
     python3 bsp2json.py d1_town_01.bsp -o out.json --schema schema.json
 """
@@ -12,63 +19,297 @@ import math
 import struct
 import argparse
 
-# Source BSP Lump Indices
+# Source BSP v19/v20 Lump Indices
 LUMP_ENTITIES = 0
 LUMP_PLANES = 1
 LUMP_TEXDATA = 2
 LUMP_VERTEXES = 3
-LUMP_NODES = 5
 LUMP_TEXINFO = 6
 LUMP_FACES = 7
+LUMP_EDGES = 12
+LUMP_SURFEDGES = 13
 LUMP_MODELS = 14
-LUMP_DISPINF = 26
+LUMP_DISPINFO = 26
 LUMP_DISP_VERTS = 33
 LUMP_TEXDATA_STRING_DATA = 43
 LUMP_TEXDATA_STRING_TABLE = 44
 
-UNIT_SCALE = 1.0  # Keep Source Hammer units (matches retro_editor / MapLoader)
+SURF_LIGHT = 0x0001
+SURF_SKY2D = 0x0002
+SURF_SKY = 0x0004
+SURF_WARP = 0x0008
+SURF_NODRAW = 0x0080
+SURF_HINT = 0x0100
+SURF_SKIP = 0x0200
+SURF_TRIGGER = 0x0400
+
+# 保持旧版成功的跳过逻辑，不剔除 NODRAW 导致碰撞丢失
+SKIP_FLAGS = SURF_SKY2D | SURF_SKY | SURF_HINT | SURF_SKIP | SURF_TRIGGER
 
 
-def src_to_yup(x, y, z):
-    """Source (X=east, Y=north, Z=up) -> RetroEngine Y-up [x, z, -y]."""
-    return [
-        round(float(x) * UNIT_SCALE, 4),
-        round(float(z) * UNIT_SCALE, 4),
-        round(float(-y) * UNIT_SCALE, 4),
+def read_lump(data, lumps, idx):
+    offset, length, version, fourcc = lumps[idx]
+    return data[offset:offset + length]
+
+
+def conv_pt(x, y, z):
+    # Source Z-up -> RetroEngine Y-up
+    return [float(x), float(z), float(-y)]
+
+
+def conv_axis(vec4, scale_hint=1.0):
+    nx, ny, nz, shift = vec4
+    rx, ry, rz = float(nx), float(nz), float(-ny)
+    length = math.sqrt(rx * rx + ry * ry + rz * rz)
+    if length > 1e-6:
+        scale = 1.0 / length
+        rx *= scale
+        ry *= scale
+        rz *= scale
+    else:
+        scale = scale_hint
+    return f"[{rx:.6f} {ry:.6f} {rz:.6f} {float(shift):.6f}] {scale:.6f}"
+
+
+# 保留旧版成功的贴图清洗逻辑
+_AUTO_TEX_RE = re.compile(r'^maps/[^/]+/(.+?)_(-?\d+)_(-?\d+)_(-?\d+)$', re.IGNORECASE)
+_WVT_PATCH_RE = re.compile(r'^maps/[^/]+/(.+?)_wvt_patch$', re.IGNORECASE)
+
+
+def clean_material_name(mat):
+    if not mat:
+        return "dev/dev_measuregeneric01"
+    m = _AUTO_TEX_RE.match(mat)
+    if not m:
+        m = _WVT_PATCH_RE.match(mat)
+    if m:
+        mat = m.group(1)
+    return mat.lower()
+
+
+def parse_bsp(bsp_path):
+    with open(bsp_path, 'rb') as f:
+        data = f.read()
+
+    magic, version = struct.unpack_from('<4sI', data, 0)
+    if magic != b'VBSP':
+        raise ValueError(f"Not a valid Source VBSP file: {magic}")
+    print(f"[BSP] Loaded VBSP version {version}")
+
+    lumps = []
+    for i in range(64):
+        lumps.append(struct.unpack_from('<III4s', data, 8 + i * 16))
+
+    # 1. Vertexes (12 bytes: float x, y, z)
+    v_raw = read_lump(data, lumps, LUMP_VERTEXES)
+    num_verts = len(v_raw) // 12
+    verts = [struct.unpack_from('<fff', v_raw, i * 12) for i in range(num_verts)]
+
+    # 2. Edges (4 bytes: uint16 v0, v1)
+    e_raw = read_lump(data, lumps, LUMP_EDGES)
+    num_edges = len(e_raw) // 4
+    edges = [struct.unpack_from('<HH', e_raw, i * 4) for i in range(num_edges)]
+
+    # 3. Surfedges (4 bytes: int32)
+    se_raw = read_lump(data, lumps, LUMP_SURFEDGES)
+    num_se = len(se_raw) // 4
+    surfedges = struct.unpack_from(f'<{num_se}i', se_raw, 0)
+
+    # 4. Planes (20 bytes: float nx, ny, nz, dist; int32 type)
+    p_raw = read_lump(data, lumps, LUMP_PLANES)
+    num_planes = len(p_raw) // 20
+    planes = [struct.unpack_from('<fffi', p_raw, i * 20) for i in range(num_planes)]
+
+    # 5. Textures
+    str_data = read_lump(data, lumps, LUMP_TEXDATA_STRING_DATA)
+    str_tbl_raw = read_lump(data, lumps, LUMP_TEXDATA_STRING_TABLE)
+    num_strs = len(str_tbl_raw) // 4
+    str_offsets = struct.unpack_from(f'<{num_strs}i', str_tbl_raw, 0)
+
+    def get_tex_name(str_id):
+        if str_id < 0 or str_id >= len(str_offsets):
+            return "DEV/DEV_MEASUREGENERIC01"
+        start = str_offsets[str_id]
+        end = str_data.find(b'\x00', start)
+        if end == -1:
+            end = len(str_data)
+        return str_data[start:end].decode('ascii', errors='ignore')
+
+    td_raw = read_lump(data, lumps, LUMP_TEXDATA)
+    num_td = len(td_raw) // 32
+    texdatas = [struct.unpack_from('<fffiiiII', td_raw, i * 32) for i in range(num_td)]
+
+    ti_raw = read_lump(data, lumps, LUMP_TEXINFO)
+    num_ti = len(ti_raw) // 72
+    texinfos = []
+    for i in range(num_ti):
+        off = i * 72
+        uvec = struct.unpack_from('<ffff', ti_raw, off)
+        vvec = struct.unpack_from('<ffff', ti_raw, off + 16)
+        flags, td_idx = struct.unpack_from('<ii', ti_raw, off + 64)
+        texinfos.append((uvec, vvec, flags, td_idx))
+
+    # 6. Displacements
+    di_raw = read_lump(data, lumps, LUMP_DISPINFO)
+    num_di = len(di_raw) // 176
+    dispinfos = []
+    for i in range(num_di):
+        off = i * 176
+        sx, sy, sz = struct.unpack_from('<fff', di_raw, off)
+        disp_vert_start, disp_tri_start, power = struct.unpack_from('<iii', di_raw, off + 12)
+        dispinfos.append(((sx, sy, sz), disp_vert_start, power))
+
+    dv_raw = read_lump(data, lumps, LUMP_DISP_VERTS)
+    num_dv = len(dv_raw) // 20
+    dispverts = [struct.unpack_from('<fffff', dv_raw, i * 20) for i in range(num_dv)]
+
+    # 7. Faces
+    f_raw = read_lump(data, lumps, LUMP_FACES)
+    num_faces = len(f_raw) // 56
+    faces = []
+    for i in range(num_faces):
+        off = i * 56
+        planenum, side, onNode = struct.unpack_from('<HBB', f_raw, off)
+        firstedge, numedges, texinfo_idx, dispinfo_idx = struct.unpack_from('<ihhh', f_raw, off + 4)
+        faces.append((planenum, side, firstedge, numedges, texinfo_idx, dispinfo_idx))
+
+    # 8. Models
+    m_raw = read_lump(data, lumps, LUMP_MODELS)
+    num_models = len(m_raw) // 48
+    models = []
+    for i in range(num_models):
+        off = i * 48
+        mn = struct.unpack_from('<fff', m_raw, off)
+        mx = struct.unpack_from('<fff', m_raw, off + 12)
+        org = struct.unpack_from('<fff', m_raw, off + 24)
+        headnode, firstface, numfaces = struct.unpack_from('<iii', m_raw, off + 36)
+        models.append({'mins': mn, 'maxs': mx, 'origin': org, 'firstface': firstface, 'numfaces': numfaces})
+
+    # 9. Entities
+    ent_text = read_lump(data, lumps, LUMP_ENTITIES).decode('latin1', errors='ignore')
+
+    return {
+        'verts': verts, 'edges': edges, 'surfedges': surfedges,
+        'planes': planes, 'texinfos': texinfos, 'texdatas': texdatas,
+        'get_tex_name': get_tex_name, 'dispinfos': dispinfos,
+        'dispverts': dispverts, 'faces': faces, 'models': models,
+        'ent_text': ent_text
+    }
+
+
+def parse_entities_text(ent_text):
+    entities = []
+    cur = {}
+    for raw_line in ent_text.splitlines():
+        line = raw_line.strip()
+        if line == '{':
+            cur = {}
+        elif line == '}':
+            if cur:
+                entities.append(cur)
+            cur = {}
+        elif line.startswith('"'):
+            parts = line.split('"')
+            if len(parts) >= 4:
+                cur[parts[1]] = parts[3]
+    return entities
+
+
+def build_face_poly(bsp, face_idx):
+    planenum, side, firstedge, numedges, texinfo_idx, dispinfo_idx = bsp['faces'][face_idx]
+    if texinfo_idx < 0 or texinfo_idx >= len(bsp['texinfos']):
+        return None
+
+    uvec, vvec, flags, td_idx = bsp['texinfos'][texinfo_idx]
+    if flags & SKIP_FLAGS:
+        return None
+
+    mat_name = "DEV/DEV_MEASUREGENERIC01"
+    if 0 <= td_idx < len(bsp['texdatas']):
+        str_id = bsp['texdatas'][td_idx][3]
+        mat_name = bsp['get_tex_name'](str_id)
+
+    mat_name = clean_material_name(mat_name)
+    if 'tools/' in mat_name:
+        return None
+
+    poly_verts = []
+    for k in range(numedges):
+        se = bsp['surfedges'][firstedge + k]
+        if se >= 0:
+            v_idx = bsp['edges'][se][0]
+        else:
+            v_idx = bsp['edges'][-se][1]
+        poly_verts.append(bsp['verts'][v_idx])
+
+    if len(poly_verts) < 3:
+        return None
+
+    nx, ny, nz, _ = bsp['planes'][planenum]
+    if side != 0:
+        nx, ny, nz = -nx, -ny, -nz
+
+    return {
+        'verts': poly_verts,
+        'normal': (nx, ny, nz),
+        'uaxis': conv_axis(uvec),
+        'vaxis': conv_axis(vvec),
+        'material': mat_name,
+        'dispinfo_idx': dispinfo_idx
+    }
+
+
+def make_wedge_brush(t0, t1, t2, mat, uaxis, vaxis, thickness=16.0):
+    e1 = (t1[0] - t0[0], t1[1] - t0[1], t1[2] - t0[2])
+    e2 = (t2[0] - t0[0], t2[1] - t0[1], t2[2] - t0[2])
+    nx = e1[1] * e2[2] - e1[2] * e2[1]
+    ny = e1[2] * e2[0] - e1[0] * e2[2]
+    nz = e1[0] * e2[1] - e1[1] * e2[0]
+    nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if nlen < 1e-5:
+        return None
+    nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
+
+    b0 = (t0[0], t0[1], t0[2] - thickness)
+    b1 = (t1[0], t1[1], t1[2] - thickness)
+    b2 = (t2[0], t2[1], t2[2] - thickness)
+
+    pts = [t0, t1, t2, b0, b1, b2]
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    zs = [p[2] for p in pts]
+    mn = (min(xs), min(ys), min(zs))
+    mx = (max(xs), max(ys), max(zs))
+    center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
+    half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
+
+    faces = [
+        {
+            'normal': [nx, nz, -ny],
+            'material': mat,
+            'vertices': [conv_pt(*t0), conv_pt(*t2), conv_pt(*t1)],
+            'uaxis': uaxis,
+            'vaxis': vaxis,
+        },
+        {
+            'normal': [-nx, -nz, ny],
+            'material': mat,
+            'vertices': [conv_pt(*b0), conv_pt(*b1), conv_pt(*b2)],
+            'uaxis': uaxis,
+            'vaxis': vaxis,
+        }
     ]
+    return {
+        'position': conv_pt(*center),
+        'halfSize': [half[0], half[2], half[1]],
+        'material': mat,
+        'faces': faces
+    }
 
 
-def src_angles_to_yup(angles_str):
-    """Source 'pitch yaw roll' -> RetroEngine Y-up [pitch, yaw, roll]."""
-    if not angles_str:
-        return [0.0, 0.0, 0.0]
-    parts = angles_str.strip().split()
-    if len(parts) < 3:
-        return [0.0, 0.0, 0.0]
-    try:
-        pitch = float(parts[0])
-        yaw = float(parts[1])
-        roll = float(parts[2])
-        # Source yaw rotates around +Z (up); in Y-up (+Y up, -Z forward), yaw maps directly
-        return [round(pitch, 3), round(yaw, 3), round(roll, 3)]
-    except ValueError:
-        return [0.0, 0.0, 0.0]
-
-
-def parse_vec3_str(s, default=(0.0, 0.0, 0.0)):
-    if not s:
-        return list(default)
-    parts = s.strip().split()
-    if len(parts) < 3:
-        return list(default)
-    try:
-        return [float(parts[0]), float(parts[1]), float(parts[2])]
-    except ValueError:
-        return list(default)
-
+# ---------- New: schema + I/O helpers (from bsp2json_new.py) ----------
 
 def load_fgd_schema(schema_path):
-    """Build lookup: classname -> set of lowercase output names."""
     if not schema_path or not os.path.exists(schema_path):
         return {}
     with open(schema_path, 'r', encoding='utf-8') as f:
@@ -81,11 +322,7 @@ def load_fgd_schema(schema_path):
 
 
 def parse_io_target_str(val):
-    """
-    Parse Source I/O connection string:
-      'target,input,param,delay,refire' or ESC ('\x1b') separated.
-    Returns dict or None if not a valid 5-field I/O connection.
-    """
+    """Parse Source I/O connection string 'target,input,param,delay,refire' or ESC-separated."""
     sep = '\x1b' if '\x1b' in val else ','
     parts = val.split(sep)
     if len(parts) != 5:
@@ -108,60 +345,168 @@ def parse_io_target_str(val):
     }
 
 
-def parse_entities_lump(raw_bytes, outputs_by_class):
-    """Parse Source entity lump text into canonical entities + logic graph."""
-    text = raw_bytes.decode('latin-1', errors='ignore').rstrip('\x00')
-    blocks = re.findall(r'\{([^{}]*)\}', text, re.DOTALL)
+def export_to_json(bsp, out_path, outputs_by_class):
+    out = {'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
 
-    entities = []
-    raw_links = []
-    node_meta = {}  # targetname -> nodeType (0=Source, 1=Logic, 2=Target)
+    world_model = bsp['models'][0]
+    first_face = world_model['firstface']
+    num_faces = world_model['numfaces']
 
-    for idx, blk in enumerate(blocks):
-        ent_id = idx + 1
-        kv_pairs = re.findall(r'"([^"]*)"\s*"([^"]*)"', blk)
-        classname = ''
-        raw_kv = []
-        for k, v in kv_pairs:
-            if k.lower() == 'classname':
-                classname = v
-            raw_kv.append((k, v))
+    face_brushes = 0
+    disp_brushes = 0
 
-        if not classname:
+    for fi in range(first_face, first_face + num_faces):
+        fp = build_face_poly(bsp, fi)
+        if not fp:
             continue
 
-        known_outs = outputs_by_class.get(classname.lower(), set())
-        props = {}
-        ent_outputs = []
+        di_idx = fp['dispinfo_idx']
+        if di_idx >= 0 and di_idx < len(bsp['dispinfos']) and len(fp['verts']) == 4:
+            start_pos, dv_start, power = bsp['dispinfos'][di_idx]
+            dim = (1 << power) + 1
+            corners = fp['verts']
+            start_c = min(range(4), key=lambda idx: (
+                (corners[idx][0] - start_pos[0]) ** 2 +
+                (corners[idx][1] - start_pos[1]) ** 2 +
+                (corners[idx][2] - start_pos[2]) ** 2
+            ))
+            c00 = corners[start_c]
+            c10 = corners[(start_c + 1) % 4]
+            c11 = corners[(start_c + 2) % 4]
+            c01 = corners[(start_c + 3) % 4]
 
-        for k, v in raw_kv:
+            grid = []
+            for r in range(dim):
+                vf = r / float(dim - 1)
+                row = []
+                for c in range(dim):
+                    uf = c / float(dim - 1)
+                    bx = (1 - uf) * (1 - vf) * c00[0] + uf * (1 - vf) * c10[0] + uf * vf * c11[0] + (1 - uf) * vf * c01[0]
+                    by = (1 - uf) * (1 - vf) * c00[1] + uf * (1 - vf) * c10[1] + uf * vf * c11[1] + (1 - uf) * vf * c01[1]
+                    bz = (1 - uf) * (1 - vf) * c00[2] + uf * (1 - vf) * c10[2] + uf * vf * c11[2] + (1 - uf) * vf * c01[2]
+                    vx, vy, vz, dist, _ = bsp['dispverts'][dv_start + r * dim + c]
+                    row.append((bx + vx * dist, by + vy * dist, bz + vz * dist))
+                grid.append(row)
+
+            for r in range(dim - 1):
+                for c in range(dim - 1):
+                    p00, p10, p11, p01 = grid[r][c], grid[r][c + 1], grid[r + 1][c + 1], grid[r + 1][c]
+                    for tri in ((p00, p10, p11), (p00, p11, p01)):
+                        wb = make_wedge_brush(tri[0], tri[1], tri[2], fp['material'], fp['uaxis'], fp['vaxis'])
+                        if wb:
+                            wb['id'] = len(out['brushes']) + 1
+                            out['brushes'].append(wb)
+                            disp_brushes += 1
+        else:
+            nx, ny, nz = fp['normal']
+            front = fp['verts']
+            back = [(v[0] - nx * 8.0, v[1] - ny * 8.0, v[2] - nz * 8.0) for v in front]
+            all_p = front + back
+            xs = [p[0] for p in all_p]
+            ys = [p[1] for p in all_p]
+            zs = [p[2] for p in all_p]
+            mn = (min(xs), min(ys), min(zs))
+            mx = (max(xs), max(ys), max(zs))
+            center = ((mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5)
+            half = ((mx[0] - mn[0]) * 0.5, (mx[1] - mn[1]) * 0.5, (mx[2] - mn[2]) * 0.5)
+
+            json_faces = [
+                {
+                    'normal': [nx, nz, -ny],
+                    'material': fp['material'],
+                    'vertices': [conv_pt(*v) for v in reversed(front)],
+                    'uaxis': fp['uaxis'],
+                    'vaxis': fp['vaxis'],
+                },
+                {
+                    'normal': [-nx, -nz, ny],
+                    'material': fp['material'],
+                    'vertices': [conv_pt(*v) for v in back],
+                    'uaxis': fp['uaxis'],
+                    'vaxis': fp['vaxis'],
+                }
+            ]
+            out['brushes'].append({
+                'id': len(out['brushes']) + 1,
+                'position': conv_pt(*center),
+                'halfSize': [half[0], half[2], half[1]],
+                'material': fp['material'],
+                'faces': json_faces,
+            })
+            face_brushes += 1
+
+    # Parse Entities & Valve's Explicit Node Graph
+    raw_ents = parse_entities_text(bsp['ent_text'])
+    nodeid_to_idx = {}
+    node_links_raw = []
+    logic_links = []
+    node_meta = {}  # targetname -> nodeType
+
+    for idx, kv in enumerate(raw_ents):
+        cn = kv.get('classname', '')
+        ent_id = idx + 1
+
+        # info_node_link: build nav link
+        if cn == 'info_node_link':
+            node_links_raw.append(kv)
+            continue
+
+        o_parts = [float(x) for x in kv.get('origin', '0 0 0').split()]
+        origin = o_parts if len(o_parts) == 3 else [0.0, 0.0, 0.0]
+
+        bbox_mins = [-16.0, 0.0, -16.0]
+        bbox_maxs = [16.0, 72.0, 16.0]
+
+        model_str = kv.get('model', '')
+        if model_str.startswith('*'):
+            try:
+                m_idx = int(model_str[1:])
+                if 0 < m_idx < len(bsp['models']):
+                    m = bsp['models'][m_idx]
+                    mn, mx = m['mins'], m['maxs']
+                    if origin == [0.0, 0.0, 0.0]:
+                        origin = [(mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5]
+                    bbox_mins = [mn[0] - origin[0], mn[2] - origin[2], -(mx[1] - origin[1])]
+                    bbox_maxs = [mx[0] - origin[0], mx[2] - origin[2], -(mn[1] - origin[1])]
+            except ValueError:
+                pass
+
+        if cn == 'info_node':
+            node_idx = len(out['nav_nodes'])
+            if 'nodeid' in kv:
+                nodeid_to_idx[kv['nodeid']] = node_idx
+            out['nav_nodes'].append(conv_pt(origin[0], origin[1], origin[2] + 8.0))
+
+        y_lift = 8.0 if cn == 'info_node' else 0.0
+
+        # Blacklist: binary fields already present in fixed structs
+        blacklist = {'origin', 'angles', 'classname', 'bbox_mins', 'bbox_maxs', 'hammerid'}
+
+        known_outs = outputs_by_class.get(cn.lower(), set())
+        props = {}
+        tname = kv.get('targetname', '').strip()
+        ent_outputs = []
+        for k, v in kv.items():
             kl = k.lower()
-            if kl == 'classname':
+            if kl in blacklist:
                 continue
             is_known_out = kl in known_outs or kl.startswith('on')
             parsed_io = parse_io_target_str(v) if is_known_out else None
             if parsed_io is not None:
                 ent_outputs.append((k, parsed_io))
             else:
-                # Keep last value for duplicate non-I/O keys
                 props[k] = v
 
-        origin_src = parse_vec3_str(props.get('origin', '0 0 0'))
-        origin = src_to_yup(*origin_src)
-        angles = src_angles_to_yup(props.get('angles', '0 0 0'))
-
-        # Ensure source entity has a targetname if it fires outputs
-        tname = props.get('targetname', '').strip()
         if ent_outputs and not tname:
             tname = f"__auto_{ent_id}"
             props['targetname'] = tname
 
-        is_logic_cls = classname.lower().startswith(('logic_', 'math_', 'func_brush', 'env_'))
+        is_logic_cls = cn.lower().startswith(('logic_', 'math_', 'func_brush', 'env_'))
         if tname:
             node_meta.setdefault(tname, 1 if is_logic_cls else 0)
 
         for event_name, io_data in ent_outputs:
-            link = {
+            logic_links.append({
                 'source': tname,
                 'target': io_data['target'],
                 'event': event_name,
@@ -170,217 +515,106 @@ def parse_entities_lump(raw_bytes, outputs_by_class):
                 'delay': io_data['delay'],
                 'repeat': io_data['repeat'],
                 'type': io_data['type'],
-            }
-            raw_links.append(link)
+            })
             node_meta.setdefault(io_data['target'], 2)
 
-        entities.append({
+        out['entities'].append({
             'id': ent_id,
-            'classname': classname,
-            'origin': origin,
-            'angles': angles,
-            'type': 0,
-            'bbox_mins': [-16.0, -16.0, -16.0],
-            'bbox_maxs': [16.0, 16.0, 16.0],
+            'classname': cn,
+            'origin': conv_pt(origin[0], origin[1], origin[2] + y_lift),
+            'angles': [0.0, 0.0, 0.0],
+            'bbox_mins': bbox_mins,
+            'bbox_maxs': bbox_maxs,
             'properties': props,
-            '_model_str': props.get('model', ''),
         })
 
-    # Layout logic nodes cleanly on a 2D grid for retro_editor Graph panel
-    nodes = []
+    for lk in node_links_raw:
+        if lk.get('initialstate', '0') == '1':
+            continue
+        s_id = lk.get('StartNode', '')
+        e_id = lk.get('EndNode', '')
+        if s_id in nodeid_to_idx and e_id in nodeid_to_idx:
+            out['nav_links'].append([nodeid_to_idx[s_id], nodeid_to_idx[e_id]])
+
+    # logic.nodes: grid layout
+    logic_nodes = []
     cols = max(1, int(math.ceil(math.sqrt(max(1, len(node_meta))))))
     for i, (name, ntype) in enumerate(node_meta.items()):
         col = i % cols
         row = i // cols
-        nodes.append({
+        logic_nodes.append({
             'targetname': name,
             'nodeType': ntype,
             'x': float(100 + col * 240),
             'y': float(100 + row * 140),
         })
+    out['logic'] = {'nodes': logic_nodes, 'links': logic_links}
 
-    return entities, {'nodes': nodes, 'links': raw_links}
+    # ================= 重新加入自动分组 =================
+    groups = []
+    nav_entities = []
+    enemy_entities = []
+    light_entities = []
+    spawn_entities = []
+    infodecal_entities = []
+    env_entities = []
+    rope_entities = []
 
+    for ent in out['entities']:
+        cn = ent['classname']
+        eid = ent['id']
+        if cn == 'info_node':
+            nav_entities.append(eid)
+        elif cn == 'npc_zombie':
+            enemy_entities.append(eid)
+        elif cn in ('light', 'light_spot', 'light_environment'):
+            light_entities.append(eid)
+        elif cn == 'info_player_start':
+            spawn_entities.append(eid)
+        elif cn == 'infodecal':
+            infodecal_entities.append(eid)
+        elif cn in ('keyframe_rope', 'move_rope'):
+            rope_entities.append(eid)
+        elif cn in ('env_fire', 'env_firesource', 'env_firesensor', 'env_microphone',
+                    'env_spark', 'env_steam', 'env_soundscape'):
+            env_entities.append(eid)
 
-class BspReader:
-    def __init__(self, path):
-        with open(path, 'rb') as f:
-            self.data = f.read()
-        magic, version = struct.unpack_from('<4sI', self.data, 0)
-        if magic != b'VBSP':
-            raise ValueError(f"Not a valid Source VBSP file: {magic}")
-        self.version = version
-        self.lumps = []
-        offset = 8
-        for _ in range(64):
-            fileofs, filelen, lumpver, fourcc = struct.unpack_from('<3i4s', self.data, offset)
-            self.lumps.append((fileofs, filelen, lumpver))
-            offset += 16
+    def add_group(name, entities):
+        if not entities:
+            return
+        groups.append({
+            "name": name,
+            "visible": True,
+            "brushes": [],
+            "entities": entities
+        })
 
-    def lump_bytes(self, idx):
-        ofs, length, _ = self.lumps[idx]
-        if ofs <= 0 or length <= 0 or ofs + length > len(self.data):
-            return b''
-        return self.data[ofs:ofs + length]
+    add_group("Nav_Nodes", nav_entities)
+    add_group("Enemy_Spawns", enemy_entities)
+    add_group("Lighting", light_entities)
+    add_group("Player_Spawn", spawn_entities)
+    add_group("Infodecal", infodecal_entities)
+    add_group("Environment", env_entities)
+    add_group("Ropes", rope_entities)
 
-    def parse_textures(self):
-        str_data = self.lump_bytes(LUMP_TEXDATA_STRING_DATA)
-        tbl_bytes = self.lump_bytes(LUMP_TEXDATA_STRING_TABLE)
-        texdata_bytes = self.lump_bytes(LUMP_TEXDATA)
-        texinfo_bytes = self.lump_bytes(LUMP_TEXINFO)
+    out['groups'] = groups
+    # ====================================================
 
-        str_offsets = struct.unpack(f'<{len(tbl_bytes)//4}i', tbl_bytes) if tbl_bytes else ()
-        texdata_names = []
-        for i in range(0, len(texdata_bytes), 32):
-            _, _, _, name_id = struct.unpack_from('<3fi', texdata_bytes, i)
-            if 0 <= name_id < len(str_offsets):
-                s_ofs = str_offsets[name_id]
-                end = str_data.find(b'\x00', s_ofs)
-                name = str_data[s_ofs:end].decode('ascii', errors='ignore').lower()
-                texdata_names.append(name or 'dev/dev_measuregeneric01')
-            else:
-                texdata_names.append('dev/dev_measuregeneric01')
+    out['version'] = 1
 
-        texinfos = []
-        for i in range(0, len(texinfo_bytes), 72):
-            # 2x4 floats (64 bytes) + flags (int) + texdata (int)
-            u0, u1, u2, u3, v0, v1, v2, v3, flags, td_idx = struct.unpack_from('<8fii', texinfo_bytes, i)
-            mat = texdata_names[td_idx] if 0 <= td_idx < len(texdata_names) else 'dev/dev_measuregeneric01'
-            texinfos.append({
-                'material': mat,
-                'flags': flags,
-                'uaxis': f"[{u0:.4f} {u2:.4f} {-u1:.4f} {u3:.4f}] 1",
-                'vaxis': f"[{v0:.4f} {v2:.4f} {-v1:.4f} {v3:.4f}] 1",
-            })
-        return texinfos
-
-    def parse_geometry(self, texinfos, entities):
-        v_bytes = self.lump_bytes(LUMP_VERTEXES)
-        verts = [
-            src_to_yup(*struct.unpack_from('<3f', v_bytes, i))
-            for i in range(0, len(v_bytes), 12)
-        ]
-
-        # Surfedges (lump 13) & Edges (lump 12)
-        edge_bytes = self.lump_bytes(12)
-        edges = [struct.unpack_from('<2H', edge_bytes, i) for i in range(0, len(edge_bytes), 4)]
-        se_bytes = self.lump_bytes(13)
-        surfedges = struct.unpack(f'<{len(se_bytes)//4}i', se_bytes) if se_bytes else ()
-
-        # Models (lump 14): mins(3f), maxs(3f), origin(3f), headnode(i), firstface(i), numfaces(i) -> 48 bytes
-        m_bytes = self.lump_bytes(LUMP_MODELS)
-        models = []
-        for i in range(0, len(m_bytes), 48):
-            vals = struct.unpack_from('<9f3i', m_bytes, i)
-            mins_y = src_to_yup(vals[0], vals[1], vals[2])
-            maxs_y = src_to_yup(vals[3], vals[4], vals[5])
-            bmin = [min(mins_y[k], maxs_y[k]) for k in range(3)]
-            bmax = [max(mins_y[k], maxs_y[k]) for k in range(3)]
-            models.append({
-                'bbox_mins': bmin,
-                'bbox_maxs': bmax,
-                'firstface': vals[10],
-                'numfaces': vals[11],
-            })
-
-        # Assign model bounds to brush entities (*1, *2, ...)
-        for ent in entities:
-            mstr = ent.pop('_model_str', '')
-            if mstr.startswith('*'):
-                try:
-                    m_idx = int(mstr[1:])
-                    if 0 <= m_idx < len(models):
-                        ent['bbox_mins'] = models[m_idx]['bbox_mins']
-                        ent['bbox_maxs'] = models[m_idx]['bbox_maxs']
-                except ValueError:
-                    pass
-
-        # Worldspawn faces (model 0) -> thin brush slabs for compiler BVH
-        f_bytes = self.lump_bytes(LUMP_FACES)
-        brushes = []
-        if models:
-            m0 = models[0]
-            brush_id = 1
-            for f_idx in range(m0['firstface'], m0['firstface'] + m0['numfaces']):
-                f_ofs = f_idx * 56
-                if f_ofs + 56 > len(f_bytes):
-                    break
-                # planenum(H), side(B), onNode(B), firstedge(i), numedges(h), texinfo(h), dispinfo(h)
-                _, _, _, firstedge, numedges, ti_idx, disp_idx = struct.unpack_from('<HBBihhh', f_bytes, f_ofs)
-                if numedges < 3:
-                    continue
-                ti = texinfos[ti_idx] if 0 <= ti_idx < len(texinfos) else {
-                    'material': 'dev/dev_measuregeneric01',
-                    'flags': 0,
-                    'uaxis': '[1 0 0 0] 1',
-                    'vaxis': '[0 1 0 0] 1',
-                }
-                # Skip tool/sky/nodraw faces (SURF_SKY=0x4, SURF_NODRAW=0x80, SURF_TRIGGER=0x400)
-                if ti['flags'] & (0x4 | 0x80 | 0x400):
-                    continue
-
-                poly = []
-                for se_i in range(firstedge, firstedge + numedges):
-                    if se_i >= len(surfedges):
-                        break
-                    se = surfedges[se_i]
-                    v_i = edges[se][0] if se >= 0 else edges[-se][1]
-                    if 0 <= v_i < len(verts):
-                        poly.append(verts[v_i])
-
-                if len(poly) < 3:
-                    continue
-
-                # Compute face normal & AABB
-                e1 = [poly[1][k] - poly[0][k] for k in range(3)]
-                e2 = [poly[2][k] - poly[0][k] for k in range(3)]
-                nx = e1[1] * e2[2] - e1[2] * e2[1]
-                ny = e1[2] * e2[0] - e1[0] * e2[2]
-                nz = e1[0] * e2[1] - e1[1] * e2[0]
-                nlen = math.sqrt(nx * nx + ny * ny + nz * nz)
-                if nlen < 1e-6:
-                    continue
-                normal = [round(nx / nlen, 5), round(ny / nlen, 5), round(nz / nlen, 5)]
-
-                pmin = [min(p[k] for p in poly) for k in range(3)]
-                pmax = [max(p[k] for p in poly) for k in range(3)]
-                pos = [round((pmin[k] + pmax[k]) * 0.5, 4) for k in range(3)]
-                half = [round(max(0.5, (pmax[k] - pmin[k]) * 0.5), 4) for k in range(3)]
-
-                brushes.append({
-                    'id': brush_id,
-                    'material': ti['material'],
-                    'position': pos,
-                    'halfSize': half,
-                    'angles': [0.0, 0.0, 0.0],
-                    'vertices': poly,
-                    'faces': [{
-                        'normal': normal,
-                        'material': ti['material'],
-                        'uaxis': ti['uaxis'],
-                        'vaxis': ti['vaxis'],
-                        'vertices': poly,
-                    }],
-                })
-                brush_id += 1
-
-        return brushes
+    with open(out_path, 'w', encoding='utf-8') as f:
+        json.dump(out, f, indent=2)
+    print(f"[BSP->JSON] Wrote {face_brushes} world faces + {disp_brushes} disp triangles, "
+          f"{len(out['entities'])} entities, {len(out['nav_nodes'])} nav_nodes, "
+          f"{len(out['nav_links'])} explicit links, {len(groups)} groups, "
+          f"{len(logic_nodes)} logic nodes, {len(logic_links)} logic links")
 
 
-def extract_nav_nodes(entities):
-    """Extract info_node entities into top-level nav_nodes list."""
-    nav_nodes = []
-    for ent in entities:
-        if ent['classname'].lower() in ('info_node', 'info_node_hint'):
-            nav_nodes.append(ent['origin'])
-    return nav_nodes
-
-
-def main():
+if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('bsp', help='Input Source .bsp file')
     ap.add_argument('-o', '--out', default=None, help='Output .json file path')
-    ap.add_argument('--schema', default='schema_1.json', help='Path to fgd2json output schema (editor.json)')
+    ap.add_argument('--schema', default=None, help='Path to fgd2json output schema (schema.json)')
     args = ap.parse_args()
 
     outputs_by_class = load_fgd_schema(args.schema)
@@ -389,32 +623,8 @@ def main():
     else:
         print("[bsp2json] WARN no FGD schema loaded; falling back to heuristic I/O detection")
 
-    bsp = BspReader(args.bsp)
-    entities, logic = parse_entities_lump(bsp.lump_bytes(LUMP_ENTITIES), outputs_by_class)
-    texinfos = bsp.parse_textures()
-    brushes = bsp.parse_geometry(texinfos, entities)
-    nav_nodes = extract_nav_nodes(entities)
+    bsp_file = args.bsp
+    json_file = args.out or (bsp_file.rsplit('.', 1)[0] + '.json')
 
-    out_doc = {
-        'version': 1,
-        'brushes': brushes,
-        'entities': entities,
-        'logic': logic,
-        'nav_nodes': nav_nodes,
-        'nav_links': [],
-    }
-
-    out_path = args.out or (os.path.splitext(args.bsp)[0] + '.json')
-    with open(out_path, 'w', encoding='utf-8') as f:
-        json.dump(out_doc, f, indent=2)
-
-    print(
-        f"[bsp2json] wrote {out_path}: "
-        f"{len(brushes)} brushes, {len(entities)} entities, "
-        f"{len(logic['nodes'])} logic nodes, {len(logic['links'])} logic links, "
-        f"{len(nav_nodes)} nav nodes"
-    )
-
-
-if __name__ == '__main__':
-    main()
+    parsed = parse_bsp(bsp_file)
+    export_to_json(parsed, json_file, outputs_by_class)
