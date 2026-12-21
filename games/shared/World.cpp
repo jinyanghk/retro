@@ -407,13 +407,11 @@ void World::FireLogicEvent(const std::string& sourceName, const std::string& eve
 
     int fired = 0;
     for (const auto& node : m_logicNodes) {
-        // 目前只处理 EntityEvent (nodeType == 0)
         if (node.nodeType != 0) continue;
         if (node.sourceName != sourceName) continue;
         if (node.eventName  != eventName)  continue;
 
-        const std::string& p = overrideParam.empty() ? std::string() : overrideParam;
-        // 注意：MapData::LogicNode 没有 param 字段，overrideParam 有值就透传，否则空
+        const std::string& p = overrideParam.empty() ? node.param : overrideParam;
         QueueEvent(node.targetName, node.inputName, p, node.delay, activator);
         ++fired;
     }

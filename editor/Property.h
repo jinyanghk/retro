@@ -16,6 +16,12 @@ struct GdbKeyValue {
     std::vector<Choice> choices;
 };
 
+struct GdbIO {
+    std::string name;
+    std::string type;
+    std::string description;
+};
+
 struct GdbClass {
     std::string kind;       // PointClass / SolidClass / BaseClass / NPCClass / ...
     std::string description;
@@ -25,6 +31,8 @@ struct GdbClass {
     glm::vec3   sizeMaxs   = glm::vec3( 8);
     bool        hasSize    = false;
     std::vector<GdbKeyValue> keyValues;
+    std::vector<GdbIO>       inputs;
+    std::vector<GdbIO>       outputs;
 };
 
 class Property {

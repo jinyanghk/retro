@@ -21,6 +21,7 @@ static json Vec3ToJson(const glm::vec3& v)
 bool ExportMapJson(const std::string& path)
 {
     json root;
+    root["version"] = 1;
     
     // ================= 1. 导出 Brushes =================
     json brushes = json::array();

@@ -143,6 +143,7 @@ bool ParseJson(const char* path, MapData& out) {
         strncpy(node.sourceName, jl.value("source", "").c_str(), 63);
         strncpy(node.targetName, jl.value("target", "").c_str(), 63);
         strncpy(node.inputName,  jl.value("input",  "").c_str(), 63);
+        strncpy(node.param,      jl.value("param",  "").c_str(), 127);
         node.delay       = jl.value("delay", 0.0f);
         node.repeatCount = (uint32_t)jl.value("repeat", -1);
         node.nodeType    = (uint8_t)jl.value("type", 0);

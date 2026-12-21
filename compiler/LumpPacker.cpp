@@ -146,6 +146,7 @@ bool PackLumps(const MapData& map,
             strncpy(rec.sourceName, node.sourceName, 63);  // 👈 新增
             strncpy(rec.targetName, node.targetName, 63);
             strncpy(rec.inputName,  node.inputName,  63);
+            strncpy(rec.param,      node.param,      127);
             rec.delay       = node.delay;
             rec.repeatCount = node.repeatCount;
             rec.nodeType    = node.nodeType;               // 👈 新增

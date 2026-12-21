@@ -92,6 +92,26 @@ bool Property::LoadFromFile(const std::string& path)
                 c.keyValues.push_back(kv);
             }
         }
+
+        if (v.contains("inputs") && v["inputs"].is_array()) {
+            for (const auto& inj : v["inputs"]) {
+                GdbIO io;
+                io.name        = inj.value("name", "");
+                io.type        = inj.value("type", "void");
+                io.description = inj.value("desc", "");
+                if (!io.name.empty()) c.inputs.push_back(io);
+            }
+        }
+        if (v.contains("outputs") && v["outputs"].is_array()) {
+            for (const auto& outj : v["outputs"]) {
+                GdbIO io;
+                io.name        = outj.value("name", "");
+                io.type        = outj.value("type", "void");
+                io.description = outj.value("desc", "");
+                if (!io.name.empty()) c.outputs.push_back(io);
+            }
+        }
+
         m_classes[classname] = std::move(c);
     }
     printf("[Property] loaded %zu classes from %s\n", m_classes.size(), path.c_str());
