@@ -168,7 +168,7 @@ if(BUILD_DIRECTX)
 endif()
 
 # ==========================================
-# Third-Party Libraries (imgui / imguizmo)
+# Third-Party Libraries (imgui / imguizmo / imgui-node-editor)
 # ==========================================
 set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/../imgui)
 add_library(imgui STATIC
@@ -191,12 +191,25 @@ endif()
 
 set(IMGUIZMO_DIR ${CMAKE_SOURCE_DIR}/../ImGuizmo/src/)
 add_library(imguizmo STATIC
-    ${IMGUIZMO_DIR}/ImGuizmo.cpp ${IMGUIZMO_DIR}/GraphEditor.cpp
-    ${IMGUIZMO_DIR}/ImCurveEdit.cpp ${IMGUIZMO_DIR}/ImGradient.cpp
-    ${IMGUIZMO_DIR}/ImSequencer.cpp ${IMGUIZMO_DIR}/ImVectorEditor.cpp
+    ${IMGUIZMO_DIR}/ImGuizmo.cpp 
+    #${IMGUIZMO_DIR}/GraphEditor.cpp
+    #${IMGUIZMO_DIR}/ImCurveEdit.cpp 
+    #${IMGUIZMO_DIR}/ImGradient.cpp
+    #${IMGUIZMO_DIR}/ImSequencer.cpp 
+    #${IMGUIZMO_DIR}/ImVectorEditor.cpp
 )
 target_include_directories(imguizmo PUBLIC ${IMGUIZMO_DIR} ${IMGUI_DIR})
 target_link_libraries(imguizmo PUBLIC imgui)
+
+set(IMGUI_NODE_EDITOR_DIR ${CMAKE_SOURCE_DIR}/../imgui-node-editor)
+add_library(imgui_node_editor STATIC
+    ${IMGUI_NODE_EDITOR_DIR}/crude_json.cpp
+    ${IMGUI_NODE_EDITOR_DIR}/imgui_canvas.cpp
+    ${IMGUI_NODE_EDITOR_DIR}/imgui_node_editor.cpp
+    ${IMGUI_NODE_EDITOR_DIR}/imgui_node_editor_api.cpp
+)
+target_include_directories(imgui_node_editor PUBLIC ${IMGUI_NODE_EDITOR_DIR} ${IMGUI_DIR})
+target_link_libraries(imgui_node_editor PUBLIC imgui)
 
 # ==========================================
 # SDK Interface Libraries
@@ -527,9 +540,9 @@ target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game)
 target_include_directories(retro_editor PRIVATE ${STB_INCLUDE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_editor PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(retro_editor PRIVATE imgui imguizmo ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL)
+    target_link_libraries(retro_editor PRIVATE imgui imguizmo imgui_node_editor ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL)
 else()
-    target_link_libraries(retro_editor PRIVATE imgui imguizmo SDL2::SDL2main SDL2::SDL2 glm::glm GLEW::GLEW OpenGL::GL nlohmann_json::nlohmann_json)
+    target_link_libraries(retro_editor PRIVATE imgui imguizmo imgui_node_editor SDL2::SDL2main SDL2::SDL2 glm::glm GLEW::GLEW OpenGL::GL nlohmann_json::nlohmann_json)
 endif()
 set_target_properties(retro_editor PROPERTIES OUTPUT_NAME "editor" PREFIX "")
 set_retro_output_dirs(retro_editor "${RETRO_BIN_DIR}")

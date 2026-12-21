@@ -4,19 +4,23 @@
 #include <cstdint>
 #include <nlohmann/json.hpp>
 
-// 节点数据：以 targetname 为主键（不再依赖不稳定的 entityIndex）
+namespace ax { namespace NodeEditor { struct EditorContext; } }
+
 struct LogicNodeData {
-    std::string targetname;    // 主键：实体 properties["targetname"]
-    uint64_t    entityId = 0;  // 辅助：editor 内部定位（g_entities[i].m_id）
-    std::string name;          // 显示标题
-    float x = 0.0f, y = 0.0f;
-    bool  selected = false;
-    uint8_t nodeType = 0;      // 0=Entity（预留 1=Condition, 2=Delay）
+    uint32_t    uid = 0;           // Stable runtime ID for NodeEditor
+    std::string targetname;        // Primary key: entity properties["targetname"]
+    uint64_t    entityId = 0;      // Helper: g_entities[i].m_id
+    std::string classname;         // Cached entity classname for FGD lookup
+    std::string name;              // Display title
+    float       x = 0.0f, y = 0.0f;
+    bool        selected = false;
+    bool        posDirty = true;   // Push (x, y) to NodeEditor on next frame
+    uint8_t     nodeType = 0;      // 0=Entity
 };
 
-// 连线数据
 struct LogicLinkData {
-    int         fromNodeIndex = 0;   // mNodes 索引
+    uint32_t    uid = 0;           // Stable runtime ID for NodeEditor
+    int         fromNodeIndex = 0; // Index into mNodes
     int         toNodeIndex   = 0;
     std::string eventName     = "OnTrigger";
     std::string inputName     = "Open";
@@ -30,17 +34,31 @@ public:
     std::vector<LogicLinkData> mLinks;
     bool m_bHideUnconnected = true;
 
+    ~LogicGraphEditor();
+
     void DrawPanel();
     void SaveToJson(nlohmann::json& outJson) const;
     void LoadFromJson(const nlohmann::json& inJson);
     void AddEntityNode(int entityIndex);
     int  FindNodeByEntityIndex(int entityIndex) const;
-
-    // 新增：按 targetname 查节点
     int  FindNodeByTargetname(const std::string& tname) const;
 
 private:
-    int  m_selectedLink = -1;   // 连线列表里选中的行
+    void EnsureContext();
+    void DestroyContext();
+    int  FindNodeByUid(uint32_t uid) const;
+    int  FindLinkByUid(uint32_t uid) const;
+    void RemoveNodeAt(int nodeIndex);
+    void DrawNode(int nodeIndex);
+    void HandleCreationAndDeletion();
+    void DrawLinkInspector();
+
+    ax::NodeEditor::EditorContext* m_context = nullptr;
+    uint32_t m_nextUid = 1;
+    int      m_selectedLink = -1;
+    bool     m_requestNavigateAll = false;
+    int      m_contextNodeIndex = -1;
+    int      m_contextLinkIndex = -1;
 };
 
 extern LogicGraphEditor g_logicGraph;

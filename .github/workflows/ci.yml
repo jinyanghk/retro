@@ -235,6 +235,12 @@ jobs:
           repository: CedricGuillemet/ImGuizmo
           path: ImGuizmo
 
+      - name: Checkout imgui-node-editor
+        uses: actions/checkout@v4
+        with:
+          repository: thedmd/imgui-node-editor
+          path: imgui-node-editor
+
       - name: Checkout JoltPhysics
         uses: actions/checkout@v4
         with:
