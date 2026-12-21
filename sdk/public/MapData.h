@@ -80,6 +80,7 @@ struct MapData {
         std::string sourceName;   // 👈 新增
         std::string targetName;
         std::string inputName;
+        std::string param;
         float       delay = 0.0f;
         int         repeatCount = -1;
         uint8_t     nodeType = 0; // 👈 新增

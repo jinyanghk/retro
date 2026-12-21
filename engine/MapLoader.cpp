@@ -192,6 +192,7 @@ public:
                 node.sourceName  = LumpString(r.sourceName, 64);   // 👈 新增
                 node.targetName  = LumpString(r.targetName, 64);
                 node.inputName   = LumpString(r.inputName, 64);
+                node.param       = LumpString(r.param, 128);
                 node.delay       = r.delay;
                 node.repeatCount = (int32_t)r.repeatCount;
                 node.nodeType    = r.nodeType;                     // 👈 新增
