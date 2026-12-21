@@ -346,7 +346,7 @@ def parse_io_target_str(val):
 
 
 def export_to_json(bsp, out_path, outputs_by_class):
-    out = {'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
+    out = {'version': 1, 'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
 
     world_model = bsp['models'][0]
     first_face = world_model['firstface']
@@ -355,6 +355,7 @@ def export_to_json(bsp, out_path, outputs_by_class):
     face_brushes = 0
     disp_brushes = 0
 
+    # ================= 1. 世界几何（双面 + 厚度 + disp） =================
     for fi in range(first_face, first_face + num_faces):
         fp = build_face_poly(bsp, fi)
         if not fp:
@@ -435,18 +436,17 @@ def export_to_json(bsp, out_path, outputs_by_class):
             })
             face_brushes += 1
 
-    # Parse Entities & Valve's Explicit Node Graph
+    # ================= 2. 实体 + 逻辑图 =================
     raw_ents = parse_entities_text(bsp['ent_text'])
     nodeid_to_idx = {}
     node_links_raw = []
     logic_links = []
-    node_meta = {}  # targetname -> nodeType
+    node_meta = {}  # targetname -> nodeType (0=source, 1=logic_cls, 2=target)
 
     for idx, kv in enumerate(raw_ents):
         cn = kv.get('classname', '')
         ent_id = idx + 1
 
-        # info_node_link: build nav link
         if cn == 'info_node_link':
             node_links_raw.append(kv)
             continue
@@ -479,7 +479,6 @@ def export_to_json(bsp, out_path, outputs_by_class):
 
         y_lift = 8.0 if cn == 'info_node' else 0.0
 
-        # Blacklist: binary fields already present in fixed structs
         blacklist = {'origin', 'angles', 'classname', 'bbox_mins', 'bbox_maxs', 'hammerid'}
 
         known_outs = outputs_by_class.get(cn.lower(), set())
@@ -528,6 +527,7 @@ def export_to_json(bsp, out_path, outputs_by_class):
             'properties': props,
         })
 
+    # nav links
     for lk in node_links_raw:
         if lk.get('initialstate', '0') == '1':
             continue
@@ -536,21 +536,50 @@ def export_to_json(bsp, out_path, outputs_by_class):
         if s_id in nodeid_to_idx and e_id in nodeid_to_idx:
             out['nav_links'].append([nodeid_to_idx[s_id], nodeid_to_idx[e_id]])
 
-    # logic.nodes: grid layout
+    # ================= 3. logic.nodes + targetname -> index =================
     logic_nodes = []
+    tname_to_idx = {}
     cols = max(1, int(math.ceil(math.sqrt(max(1, len(node_meta))))))
     for i, (name, ntype) in enumerate(node_meta.items()):
         col = i % cols
         row = i // cols
+        tname_to_idx[name] = i
         logic_nodes.append({
             'targetname': name,
             'nodeType': ntype,
             'x': float(100 + col * 240),
             'y': float(100 + row * 140),
         })
-    out['logic'] = {'nodes': logic_nodes, 'links': logic_links}
 
-    # ================= 重新加入自动分组 =================
+    # ================= 4. logic.links（双字段：editor + Source/compiler） =================
+    logic_links_out = []
+    for lnk in logic_links:
+        src = lnk['source']
+        dst = lnk['target']
+        from_idx = tname_to_idx.get(src, -1)
+        to_idx   = tname_to_idx.get(dst, -1)
+        logic_links_out.append({
+            # editor Graph.cpp::LoadFromJson
+            'fromNodeIndex': from_idx,
+            'toNodeIndex':   to_idx,
+            'fromTarget':    src,
+            'toTarget':      dst,
+            'eventName':     lnk['event'],
+            'inputName':     lnk['input'],
+            'param':         lnk['param'],
+            'delay':         lnk['delay'],
+            # Source/compiler JsonParser::pushLogic + validate_map.py
+            'source':        src,
+            'target':        dst,
+            'event':         lnk['event'],
+            'input':         lnk['input'],
+            'repeat':        lnk['repeat'],
+            'type':          lnk['type'],
+        })
+
+    out['logic'] = {'nodes': logic_nodes, 'links': logic_links_out}
+
+    # ================= 5. 自动分组 =================
     groups = []
     nav_entities = []
     enemy_entities = []
@@ -598,16 +627,13 @@ def export_to_json(bsp, out_path, outputs_by_class):
     add_group("Ropes", rope_entities)
 
     out['groups'] = groups
-    # ====================================================
-
-    out['version'] = 1
 
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump(out, f, indent=2)
     print(f"[BSP->JSON] Wrote {face_brushes} world faces + {disp_brushes} disp triangles, "
           f"{len(out['entities'])} entities, {len(out['nav_nodes'])} nav_nodes, "
           f"{len(out['nav_links'])} explicit links, {len(groups)} groups, "
-          f"{len(logic_nodes)} logic nodes, {len(logic_links)} logic links")
+          f"{len(logic_nodes)} logic nodes, {len(logic_links_out)} logic links")
 
 
 if __name__ == '__main__':

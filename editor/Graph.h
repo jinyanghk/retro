@@ -36,6 +36,7 @@ public:
 
     ~LogicGraphEditor();
 
+    void AutoLayout();
     void DrawPanel();
     void SaveToJson(nlohmann::json& outJson) const;
     void LoadFromJson(const nlohmann::json& inJson);
