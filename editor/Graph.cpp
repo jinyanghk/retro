@@ -812,14 +812,13 @@ void LogicGraphEditor::AutoLayout()
         connected[l.toNodeIndex]   = true;
     }
 
-    // --- 2. 找连通分量（无向 BFS）---
+    // --- 2. 找连通分量 ---
     std::vector<int> compId(N, -1);
     std::vector<std::vector<int>> comps;
     for (int i = 0; i < N; ++i)
     {
         if (compId[i] != -1) continue;
         if (!connected[i]) { compId[i] = -2; continue; }
-
         std::vector<int> comp;
         std::vector<int> stack = { i };
         compId[i] = (int)comps.size();
@@ -828,13 +827,11 @@ void LogicGraphEditor::AutoLayout()
             int u = stack.back(); stack.pop_back();
             comp.push_back(u);
             for (int v : undir[u])
-            {
                 if (compId[v] == -1)
                 {
                     compId[v] = (int)comps.size();
                     stack.push_back(v);
                 }
-            }
         }
         comps.push_back(std::move(comp));
     }
@@ -857,7 +854,7 @@ void LogicGraphEditor::AutoLayout()
         return 70.0f + 22.0f * std::max(nIn, nOut);
     };
 
-    // --- 4. 每个分量内部：Kahn 拓扑 + 最长路径分层 + 层内垂直排 ---
+    // --- 4. 分量内部布局 ---
     struct Placement { int idx; float rx, ry; };
     struct CompBox {
         float width = 0, height = 0;
@@ -867,10 +864,10 @@ void LogicGraphEditor::AutoLayout()
 
     const float kNodeGapX = 60.0f;
     const float kNodeGapY = 24.0f;
+    const float kMaxColH  = 1400.0f;
 
     for (const auto &comp : comps)
     {
-        // 局部入度
         std::unordered_map<int,int> localIndeg;
         for (int u : comp) localIndeg[u] = 0;
         for (int u : comp)
@@ -879,7 +876,6 @@ void LogicGraphEditor::AutoLayout()
 
         std::vector<int> q;
         for (int u : comp) if (localIndeg[u] == 0) q.push_back(u);
-
         std::vector<int> topo;
         topo.reserve(comp.size());
         for (size_t qi = 0; qi < q.size(); ++qi)
@@ -889,12 +885,10 @@ void LogicGraphEditor::AutoLayout()
             for (int v : adj[u])
                 if (localIndeg.count(v) && --localIndeg[v] == 0) q.push_back(v);
         }
-        // 环上节点附加到末尾
         std::vector<bool> inTopo(N, false);
         for (int u : topo) inTopo[u] = true;
         for (int u : comp) if (!inTopo[u]) topo.push_back(u);
 
-        // 最长路径分层
         std::unordered_map<int,int> layer;
         for (int u : comp) layer[u] = 0;
         for (int u : topo)
@@ -907,37 +901,45 @@ void LogicGraphEditor::AutoLayout()
         std::vector<std::vector<int>> byL(maxL + 1);
         for (int u : comp) byL[layer[u]].push_back(u);
 
-        // 分量内布局（左上角 0,0），列 = layer，层内垂直排
         CompBox box;
         float xCur = 0;
         for (int L = 0; L <= maxL; ++L)
         {
             float colW = 0;
             for (int u : byL[L]) colW = std::max(colW, estimateWidth(u));
+
             float yCur = 0;
+            float subX = xCur;
             for (int u : byL[L])
             {
-                box.placements.push_back({ u, xCur, yCur });
-                yCur += estimateHeight(u) + kNodeGapY;
+                float h = estimateHeight(u);
+                if (yCur > 0 && yCur + h > kMaxColH)
+                {
+                    subX += colW + kNodeGapX * 0.5f;
+                    yCur = 0;
+                }
+                box.placements.push_back({ u, subX, yCur });
+                yCur += h + kNodeGapY;
+                box.height = std::max(box.height, yCur);
             }
-            box.height = std::max(box.height, yCur);
-            xCur += colW + kNodeGapX;
+            float layerWidth = subX + colW - xCur;
+            xCur += layerWidth + kNodeGapX;
         }
         box.width = xCur;
         boxes.push_back(std::move(box));
     }
 
-    // --- 5. 分量网格布局：按行排，行宽上限 = 目标宽度 ---
+    // --- 5. 分量网格 ---
     const float kCompPadX = 60.0f;
     const float kCompPadY = 80.0f;
-    const float kOriginX = 80.0f;
-    const float kOriginY = 80.0f;
+    const float kOriginX  = 80.0f;
+    const float kOriginY  = 80.0f;
 
     float totalArea = 0;
     for (const auto &b : boxes)
         totalArea += (b.width + kCompPadX) * (b.height + kCompPadY);
-    float targetWidth = std::sqrt(std::max(totalArea, 1.0f) * 1.8f);
-    targetWidth = std::max(targetWidth, 1200.0f);
+    float targetWidth = std::sqrt(std::max(totalArea, 1.0f) * 2.2f);
+    targetWidth = std::max(targetWidth, 1400.0f);
 
     float curX = kOriginX, curY = kOriginY, rowMaxH = 0;
     for (auto &b : boxes)
@@ -958,12 +960,12 @@ void LogicGraphEditor::AutoLayout()
         rowMaxH = std::max(rowMaxH, b.height);
     }
 
-    // --- 6. 孤立节点：底部单独网格 ---
+    // --- 6. 孤立节点：放远处，避免把主体缩太小 ---
     int isolatedCount = 0;
     for (int i = 0; i < N; ++i) if (!connected[i]) isolatedCount++;
     if (isolatedCount > 0)
     {
-        float isoBaseY = curY + rowMaxH + kCompPadY * 2.0f;
+        float isoBaseY = curY + rowMaxH + 400.0f;
         int isoCols = std::max(1, (int)std::ceil(std::sqrt((double)isolatedCount * 1.5f)));
         float isoCellW = 260.0f;
         float isoCellH = 160.0f;
