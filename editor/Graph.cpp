@@ -1,6 +1,6 @@
 #include "Graph.h"
 #include "Globals.h"
-#include "Log.h"
+#include "Property.h"
 #include "imgui.h"
 #include "GraphEditor.h"
 #include <algorithm>
@@ -9,6 +9,17 @@
 #include <set>
 
 LogicGraphEditor g_logicGraph;
+
+static const GdbClass* FindClassByTargetname(const std::string& tname) {
+    if (tname.empty()) return nullptr;
+    for (size_t i = 0; g_entities.size() > i; ++i) {
+        auto it = g_entities[i].m_properties.find("targetname");
+        if (it != g_entities[i].m_properties.end() && it->second == tname) {
+            return Property::Instance().GetClass(g_entities[i].m_szName);
+        }
+    }
+    return nullptr;
+}
 
 int LogicGraphEditor::FindNodeByEntityIndex(int entityIndex) const {
     if (entityIndex < 0 || entityIndex >= (int)g_entities.size()) return -1;
@@ -198,7 +209,7 @@ void LogicGraphEditor::DrawPanel() {
     }
     ImGui::EndChild();
 
-    if (m_selectedLink >= 0 && m_selectedLink < (int)mLinks.size()) {
+    if (m_selectedLink >= 0 && (int)mLinks.size() > m_selectedLink) {
         auto& l = mLinks[m_selectedLink];
         ImGui::Text("Selected Link:");
         ImGui::SameLine();
@@ -206,11 +217,59 @@ void LogicGraphEditor::DrawPanel() {
             mLinks.erase(mLinks.begin() + m_selectedLink);
             m_selectedLink = -1;
         } else {
+            const GdbClass* srcCls = (l.fromNodeIndex >= 0 && (int)mNodes.size() > l.fromNodeIndex)
+                ? FindClassByTargetname(mNodes[l.fromNodeIndex].targetname) : nullptr;
+            const GdbClass* dstCls = (l.toNodeIndex >= 0 && (int)mNodes.size() > l.toNodeIndex)
+                ? FindClassByTargetname(mNodes[l.toNodeIndex].targetname) : nullptr;
+
+            if (srcCls && !srcCls->outputs.empty()) {
+                ImGui::SetNextItemWidth(160.0f);
+                if (ImGui::BeginCombo("##EventCombo", l.eventName.c_str())) {
+                    for (const auto& o : srcCls->outputs) {
+                        std::string item = o.name + " (" + o.type + ")";
+                        if (ImGui::Selectable(item.c_str(), o.name == l.eventName)) {
+                            l.eventName = o.name;
+                        }
+                        if (!o.description.empty() && ImGui::IsItemHovered()) {
+                            ImGui::SetTooltip("%s", o.description.c_str());
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::SameLine();
+            }
             char evBuf[64]; strncpy(evBuf, l.eventName.c_str(), 63); evBuf[63] = 0;
+            ImGui::SetNextItemWidth(160.0f);
             if (ImGui::InputText("Event", evBuf, sizeof(evBuf))) l.eventName = evBuf;
 
+            std::string paramType = "string";
+            if (dstCls && !dstCls->inputs.empty()) {
+                ImGui::SetNextItemWidth(160.0f);
+                if (ImGui::BeginCombo("##InputCombo", l.inputName.c_str())) {
+                    for (const auto& in : dstCls->inputs) {
+                        std::string item = in.name + " (" + in.type + ")";
+                        if (ImGui::Selectable(item.c_str(), in.name == l.inputName)) {
+                            l.inputName = in.name;
+                        }
+                        if (!in.description.empty() && ImGui::IsItemHovered()) {
+                            ImGui::SetTooltip("%s", in.description.c_str());
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::SameLine();
+                for (const auto& in : dstCls->inputs) {
+                    if (in.name == l.inputName) { paramType = in.type; break; }
+                }
+            }
             char inBuf[64]; strncpy(inBuf, l.inputName.c_str(), 63); inBuf[63] = 0;
+            ImGui::SetNextItemWidth(160.0f);
             if (ImGui::InputText("Input", inBuf, sizeof(inBuf))) l.inputName = inBuf;
+
+            char paramBuf[128]; strncpy(paramBuf, l.param.c_str(), 127); paramBuf[127] = 0;
+            std::string paramLabel = "Param (" + paramType + ")";
+            ImGui::SetNextItemWidth(180.0f);
+            if (ImGui::InputText(paramLabel.c_str(), paramBuf, sizeof(paramBuf))) l.param = paramBuf;
 
             ImGui::DragFloat("Delay (s)", &l.delay, 0.05f, 0.0f, 60.0f, "%.2f");
         }
@@ -245,6 +304,7 @@ void LogicGraphEditor::SaveToJson(nlohmann::json& outJson) const {
         j["target"] = mNodes[link.toNodeIndex].targetname;
         j["event"]  = link.eventName;
         j["input"]  = link.inputName;
+        j["param"] = link.param;
         j["delay"]  = link.delay;
         jlinks.push_back(j);
     }
@@ -289,6 +349,7 @@ void LogicGraphEditor::LoadFromJson(const nlohmann::json& inJson) {
             link.toNodeIndex   = targetToNodeIdx[targetName];
             link.eventName = jl.value("event", "OnTrigger");
             link.inputName = jl.value("input", "Open");
+            link.param = jl.value("param", "");
             link.delay     = jl.value("delay", 0.0f);
             mLinks.push_back(link);
         }
@@ -337,6 +398,7 @@ void LogicGraphEditor::LoadFromJson(const nlohmann::json& inJson) {
             link.toNodeIndex   = itTo->second;
             link.eventName = jl.value("event", "OnTrigger");
             link.inputName = jl.value("input", "Open");
+            link.param = jl.value("param", "");
             link.delay     = jl.value("delay", 0.0f);
             mLinks.push_back(link);
         }
@@ -350,7 +412,7 @@ void LogicGraphEditor::AddEntityNode(int entityIndex) {
     auto& e = g_entities[entityIndex];
     auto it = e.m_properties.find("targetname");
     if (it == e.m_properties.end() || it->second.empty()) {
-        LogAdd("[Graph] Entity has no targetname, cannot add");
+        printf("[Graph] Entity has no targetname, cannot add\n");
         return;
     }
     if (e.m_szName == "worldspawn") return;

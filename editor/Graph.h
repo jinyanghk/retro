@@ -20,6 +20,7 @@ struct LogicLinkData {
     int         toNodeIndex   = 0;
     std::string eventName     = "OnTrigger";
     std::string inputName     = "Open";
+    std::string param         = "";
     float       delay         = 0.0f;
 };
 
