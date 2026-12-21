@@ -1102,7 +1102,7 @@ void LogicGraphEditor::AddEntityNode(int entityIndex)
 
 void DrawGraphEditorPanel()
 {
-    if (!ImGui::Begin("Entity I/O Graph"))
+    if (!ImGui::Begin("Graph"))
     {
         ImGui::End();
         return;
