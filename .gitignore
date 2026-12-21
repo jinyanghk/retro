@@ -21,3 +21,5 @@ __pycache__
 /assets
 /deps
 /dist-win64
+
+schema.json
