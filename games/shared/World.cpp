@@ -32,12 +32,23 @@ void World::Clear() {
     m_ioQueue.clear();
     m_pendingLevelChange.clear();
     m_nextEntityId = 1;
+    // ---- 新 ----
+    m_linkRuntime.clear();
+    m_time = 0.0f;
 }
 
 void World::LoadFromMap(const MapData& mapData) {
     Clear();
     m_mapData = &mapData;
-    m_logicNodes = mapData.logicNodes;   // 👈 新增
+    m_logicNodes = mapData.logicNodes;
+
+    // 新：初始化 runtime（repeat 计数）
+    m_linkRuntime.clear();
+    m_linkRuntime.resize(m_logicNodes.size());
+    for (size_t i = 0; i < m_logicNodes.size(); ++i) {
+        m_linkRuntime[i].remainingFires = m_logicNodes[i].repeatCount;
+    }
+    m_time = 0.0f;
 
     printf("[World] Total entities in mapData: %zu\n", mapData.entities.size());
 
@@ -155,6 +166,7 @@ void World::LoadFromMap(const MapData& mapData) {
 // ============================================================================
 
 void World::Update(float dt) {
+    m_time += dt;            // 新
     ProcessIOEvents(dt);
     size_t count = m_entities.size();
     for (size_t i = 0; i < count; ++i) {
@@ -245,7 +257,8 @@ void World::ProcessIOEvents(float dt) {
             m_ioQueue.erase(m_ioQueue.begin() + i);
 
             Entity* activator = GetEntityById(ev.activatorId);
-            auto targets = FindEntitiesByName(ev.targetname);
+            Entity* source    = GetEntityById(ev.sourceEntityId);
+            auto targets = ResolveTargets(ev.targetname, activator, source);
             for (Entity* target : targets) {
                 if (target && !target->IsPendingKill())
                     target->AcceptInput(*this, ev.inputName, activator, ev.param);
@@ -281,6 +294,43 @@ std::vector<Entity*> World::FindEntitiesByName(const std::string& targetname) co
         if (!e->IsPendingKill() && e->GetTargetname() == targetname)
             out.push_back(e.get());
     return out;
+}
+
+std::vector<Entity*> World::ResolveTargets(const std::string& target,
+                                           Entity* activator, Entity* self) const {
+    std::vector<Entity*> out;
+    if (target.empty()) return out;
+
+    if (target == "!activator" || target == "!caller") {
+        if (activator) out.push_back(activator);
+        return out;
+    }
+    if (target == "!self") {
+        if (self) out.push_back(self);
+        return out;
+    }
+    if (target == "!player") {
+        // 玩家目前不是 Entity（PlayerState），先返回空
+        return out;
+    }
+    if (target[0] == '*') {
+        int id = atoi(target.c_str() + 1);
+        if (id > 0) {
+            if (Entity* e = GetEntityById((uint32_t)id)) out.push_back(e);
+        }
+        return out;
+    }
+    if (!target.empty() && target.back() == '*') {
+        std::string prefix = target.substr(0, target.size() - 1);
+        for (const auto& e : m_entities) {
+            if (e->IsPendingKill()) continue;
+            const std::string& tn = e->GetTargetname();
+            if (tn.size() >= prefix.size() && tn.compare(0, prefix.size(), prefix) == 0)
+                out.push_back(e.get());
+        }
+        return out;
+    }
+    return FindEntitiesByName(target);
 }
 
 std::vector<Entity*> World::FindEntitiesByClass(const std::string& classname) const {
@@ -361,14 +411,22 @@ void World::RadiusDamage(const glm::vec3& center, float radius, float maxDamage,
 }
 
 void World::QueueEvent(const std::string& targetname, const std::string& inputName,
-                       const std::string& param, float delay, Entity* activator) {
+                       const std::string& param, float delay, Entity* activator,
+                       int linkIndex, uint32_t sourceEntityId) {
     DelayedIOEvent ev;
-    ev.targetname = targetname;
-    ev.inputName  = inputName;
-    ev.param      = param;
+    ev.targetname    = targetname;
+    ev.inputName     = inputName;
+    ev.param         = param;
     ev.timeRemaining = std::max(0.0f, delay);
     ev.activatorId   = activator ? activator->GetId() : 0;
+    ev.linkIndex     = linkIndex;
+    ev.sourceEntityId = sourceEntityId;
     m_ioQueue.push_back(std::move(ev));
+}
+
+void World::AddOutput(Entity& source, const std::string& param) {
+    printf("[World] AddOutput (stub) from '%s': %s\n",
+           source.GetTargetname().c_str(), param.c_str());
 }
 
 void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
@@ -401,22 +459,51 @@ void World::SetPlayerState(const glm::vec3& pos, float hp) {
     m_playerHealth = hp;
 }
 
-void World::FireLogicEvent(const std::string& sourceName, const std::string& eventName,
-                           Entity* activator, const std::string& overrideParam) {
+void World::FireLogicEventImpl(const std::string& sourceName, uint32_t sourceEntityId,
+                               const std::string& eventName, Entity* activator,
+                               const std::string& overrideParam) {
     if (sourceName.empty() || eventName.empty()) return;
 
     int fired = 0;
-    for (const auto& node : m_logicNodes) {
+    for (size_t i = 0; i < m_logicNodes.size(); ++i) {
+        const auto& node = m_logicNodes[i];
         if (node.nodeType != 0) continue;
         if (node.sourceName != sourceName) continue;
         if (node.eventName  != eventName)  continue;
 
+        // 新：repeat 计数
+        if (i < m_linkRuntime.size()) {
+            auto& rt = m_linkRuntime[i];
+            if (rt.remainingFires == 0) continue;          // 用完
+            if (rt.remainingFires > 0) rt.remainingFires--; // 递减
+        }
+
         const std::string& p = overrideParam.empty() ? node.param : overrideParam;
-        QueueEvent(node.targetName, node.inputName, p, node.delay, activator);
+        QueueEvent(node.targetName, node.inputName, p, node.delay, activator,
+                   (int)i, sourceEntityId);
         ++fired;
     }
     if (fired > 0) {
         printf("[World] FireLogicEvent source='%s' event='%s' -> %d queued\n",
                sourceName.c_str(), eventName.c_str(), fired);
     }
+}
+
+void World::FireLogicEvent(const std::string& sourceName, const std::string& eventName,
+                           Entity* activator, const std::string& overrideParam) {
+    uint32_t srcId = 0;
+    for (const auto& e : m_entities) {
+        if (!e->IsPendingKill() && e->GetTargetname() == sourceName) {
+            srcId = e->GetId();
+            break;
+        }
+    }
+    FireLogicEventImpl(sourceName, srcId, eventName, activator, overrideParam);
+}
+
+void World::FireLogicEventFrom(Entity* source, const std::string& eventName,
+                               Entity* activator, const std::string& overrideParam) {
+    if (!source || eventName.empty()) return;
+    FireLogicEventImpl(source->GetTargetname(), source->GetId(),
+                       eventName, activator, overrideParam);
 }

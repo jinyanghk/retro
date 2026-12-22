@@ -95,13 +95,36 @@ void Entity::TakeDamage(World& world, float amount, Entity* attacker, const glm:
 
 void Entity::FireOutput(World& world, const std::string& outputName,
                         Entity* activator, const std::string& overrideParam) {
-    // sourceName 用 targetname 匹配（editor 的 graph 节点按 targetname 关联）
-    world.FireLogicEvent(m_targetname, outputName, activator, overrideParam);
+    world.FireLogicEventFrom(this, outputName, activator, overrideParam);
 }
 
 void Entity::AcceptInput(World& world, const std::string& inputName,
                          Entity* activator, const std::string& param) {
-    printf("[Entity] %s (%s) AcceptInput '%s'\n",
-           m_classname.c_str(), m_targetname.c_str(), inputName.c_str());
-    if (inputName == "Kill") MarkForKill();
+    printf("[Entity] %s (%s) AcceptInput '%s'%s%s\n",
+           m_classname.c_str(), m_targetname.c_str(), inputName.c_str(),
+           param.empty() ? "" : " param=", param.c_str());
+
+    if (inputName == "Kill") {
+        MarkForKill();
+        return;
+    }
+    if (inputName == "KillHierarchy") {
+        MarkForKill();  // 阶段 5 加父子层级后递归
+        return;
+    }
+    if (inputName == "Enable")  { m_enabled = true;  return; }
+    if (inputName == "Disable") { m_enabled = false; return; }
+    if (inputName == "Toggle")  { m_enabled = !m_enabled; return; }
+
+    if (inputName == "FireUser1") { FireOutput(world, "OnUser1", activator, param); return; }
+    if (inputName == "FireUser2") { FireOutput(world, "OnUser2", activator, param); return; }
+    if (inputName == "FireUser3") { FireOutput(world, "OnUser3", activator, param); return; }
+    if (inputName == "FireUser4") { FireOutput(world, "OnUser4", activator, param); return; }
+
+    if (inputName == "AddOutput") {
+        // 阶段 5: world.AddOutput(*this, param);
+        printf("[Entity] AddOutput (stub) '%s': %s\n", m_targetname.c_str(), param.c_str());
+        return;
+    }
+    // 子类未处理；基类默认什么也不做
 }

@@ -24,6 +24,9 @@ struct DelayedIOEvent {
     std::string param;
     float    timeRemaining = 0.0f;
     uint32_t activatorId   = 0;
+    // ---- 新 ----
+    int      linkIndex      = -1;
+    uint32_t sourceEntityId = 0;    
 };
 
 struct WorldRaycastHit {
@@ -102,7 +105,8 @@ public:
     const MapData* GetMapData() const { return m_mapData; }
 
     void QueueEvent(const std::string& targetname, const std::string& inputName,
-                    const std::string& param, float delay, Entity* activator = nullptr);
+                    const std::string& param, float delay, Entity* activator = nullptr,
+                    int linkIndex = -1, uint32_t sourceEntityId = 0);
 
     void RequestLevelChange(const std::string& nextMapName) { m_pendingLevelChange = nextMapName; }
     bool HasPendingLevelChange() const { return !m_pendingLevelChange.empty(); }
@@ -134,11 +138,31 @@ public:
                         Entity* activator = nullptr, const std::string& overrideParam = "");
     const std::vector<MapData::LogicNode>& GetLogicNodes() const { return m_logicNodes; }
 
+    // ---- 新：I/O 运行时 ----
+    struct LogicLinkRuntime {
+        int remainingFires = -1;   // -1 无限，0 用完，>0 剩余
+    };
+    std::vector<LogicLinkRuntime> m_linkRuntime;
+    float m_time = 0.0f;
+
+    void FireLogicEventFrom(Entity* source, const std::string& eventName,
+                            Entity* activator = nullptr,
+                            const std::string& overrideParam = "");
+
+    std::vector<Entity*> ResolveTargets(const std::string& target,
+                                        Entity* activator, Entity* self) const;
+
+    void AddOutput(Entity& source, const std::string& param); // 阶段 5 占位
+
 private:
     void ProcessIOEvents(float dt);
     void SweepDestroyedEntities();
 
     float RaycastDist(const glm::vec3& origin, const glm::vec3& dir, float maxDist) const;
+
+    void FireLogicEventImpl(const std::string& sourceName, uint32_t sourceEntityId,
+                            const std::string& eventName, Entity* activator,
+                            const std::string& overrideParam);
 
     EngineContext* m_ctx = nullptr;
 
