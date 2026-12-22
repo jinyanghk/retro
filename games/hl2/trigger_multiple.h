@@ -1,5 +1,6 @@
 #pragma once
 #include "Entity.h"
+#include <string>
 
 class trigger_multiple : public Entity {
 public:
@@ -8,8 +9,13 @@ public:
     void AcceptInput(World& world, const std::string& inputName,
                      Entity* activator, const std::string& param) override;
 
-private:
+protected:
     bool  m_playerInside = false;
     float m_waitTime = 1.0f;
     float m_retriggerCooldown = 0.0f;
+    std::string m_filterName;
+    bool  m_fireOnce = false;      // 新：trigger_once 用
+
+private:
+    bool  PassesFilter(World& world, Entity* activator);
 };

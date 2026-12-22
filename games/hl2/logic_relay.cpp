@@ -28,7 +28,7 @@ void logic_relay::AcceptInput(World& world, const std::string& inputName,
         return;
     }
     if (inputName == "CancelPending") {
-        // 阶段 3 简化：不动 m_ioQueue；后续可清 source 是它的队列项
+        world.CancelPendingEvents(this);
         return;
     }
     Entity::AcceptInput(world, inputName, activator, param);

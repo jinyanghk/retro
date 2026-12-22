@@ -153,7 +153,7 @@ public:
                                         Entity* activator, Entity* self) const;
 
     void AddOutput(Entity& source, const std::string& param); // 阶段 5 占位
-
+    void CancelPendingEvents(Entity* source);
 private:
     void ProcessIOEvents(float dt);
     void SweepDestroyedEntities();

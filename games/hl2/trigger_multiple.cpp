@@ -1,4 +1,6 @@
 #include "trigger_multiple.h"
+#include "filter_activator_name.h"
+#include "filter_activator_class.h"
 #include "World.h"
 #include "EngineContext.h"
 #include "IPhysics.h"
@@ -12,6 +14,8 @@ void trigger_multiple::Spawn(World& world, const EntitySpawnData& data) {
     m_enabled = (sd == 0);          // 基类成员
     m_playerInside = false;
     m_retriggerCooldown = 0.0f;
+
+    m_filterName = data.GetString("filtername", "");
 
     // 阶段 3：碰撞体（kinematic sensor）——用 bbox 做 trap body
     float half[3] = {
@@ -74,4 +78,21 @@ void trigger_multiple::AcceptInput(World& world, const std::string& inputName,
         return;
     }
     Entity::AcceptInput(world, inputName, activator, param);
+}
+
+bool trigger_multiple::PassesFilter(World& world, Entity* activator) {
+    if (m_filterName.empty()) return true;
+    auto filters = world.FindEntitiesByName(m_filterName);
+    if (filters.empty()) return true;  // filter 不存在则放行
+    // 现在只有玩家（activator 为 nullptr）—— 玩家没有 Entity，filter_activator_name 会 match 不到
+    // 阶段 3：玩家无 Entity 时，filter 默认放行（或用 !player 特殊判断）
+    // 后续玩家实体化后再改
+    for (Entity* f : filters) {
+        if (auto* fn = dynamic_cast<filter_activator_name*>(f)) {
+            if (activator && !fn->PassesFilter(activator)) return false;
+        } else if (auto* fc = dynamic_cast<filter_activator_class*>(f)) {
+            if (activator && !fc->PassesFilter(activator)) return false;
+        }
+    }
+    return true;
 }

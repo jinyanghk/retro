@@ -591,6 +591,10 @@ add_library(hl2server SHARED
     games/hl2/weapon_physcannon.cpp
     games/hl2/weapon_pistol.cpp
     games/hl2/weapon_smg1.cpp
+    games/hl2/filter_activator_name.cpp
+    games/hl2/filter_activator_class.cpp
+    games/hl2/env_fire.cpp
+    games/hl2/env_spark.cpp
 )
 target_compile_definitions(hl2server PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2server PRIVATE retro_sdk_public retro_sdk_game retro_base)

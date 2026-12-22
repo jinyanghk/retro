@@ -53,6 +53,11 @@
 #include "logic_relay.h"
 #include "logic_auto.h"
 #include "light.h"
+#include "filter_activator_name.h"
+#include "filter_activator_class.h"
+#include "env_fire.h"
+#include "env_spark.h"
+#include "trigger_once.h"
 
 #include <iostream>
 #include <cmath>
@@ -141,6 +146,13 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("logic_relay", []() { return std::make_unique<logic_relay>(); });
     factory.Register("logic_auto",  []() { return std::make_unique<logic_auto>();  });
     factory.Register("light",       []() { return std::make_unique<light>();       });                 
+
+    factory.Register("filter_activator_name",  []() { return std::make_unique<filter_activator_name>();  });
+    factory.Register("filter_activator_class", []() { return std::make_unique<filter_activator_class>(); });
+    factory.Register("env_fire",  []() { return std::make_unique<env_fire>();  });
+    factory.Register("env_spark", []() { return std::make_unique<env_spark>(); });
+    factory.Register("trigger_once", []() { return std::make_unique<trigger_once>(); });
+
 }
 
 struct ServerConsoleData

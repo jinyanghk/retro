@@ -7,6 +7,8 @@
 #include <iostream>
 #include <algorithm>
 #include <cmath>
+#include <sstream>
+#include <cstdlib>
 #include <nlohmann/json.hpp>
 
 // ============================================================================
@@ -168,7 +170,7 @@ void World::LoadFromMap(const MapData& mapData) {
             e->OnMapSpawn(*this);
     }
     SweepDestroyedEntities();   // m_removeOnFire 的 logic_auto 会被清掉
-        
+
 }
 
 // ============================================================================
@@ -434,9 +436,47 @@ void World::QueueEvent(const std::string& targetname, const std::string& inputNa
     m_ioQueue.push_back(std::move(ev));
 }
 
+// World.cpp
 void World::AddOutput(Entity& source, const std::string& param) {
-    printf("[World] AddOutput (stub) from '%s': %s\n",
-           source.GetTargetname().c_str(), param.c_str());
+    // 格式: "<output> <target>:<input>:<param>:<delay>:<repeat>"
+    std::istringstream iss(param);
+    std::string outputName, rest;
+    if (!(iss >> outputName >> rest)) {
+        printf("[World] AddOutput: bad format '%s'\n", param.c_str());
+        return;
+    }
+
+    // rest 用 ':' 分 5 段
+    std::vector<std::string> parts;
+    size_t start = 0;
+    for (int i = 0; i < 4; ++i) {
+        size_t colon = rest.find(':', start);
+        if (colon == std::string::npos) break;
+        parts.push_back(rest.substr(start, colon - start));
+        start = colon + 1;
+    }
+    parts.push_back(rest.substr(start));
+    if (parts.size() < 5) {
+        printf("[World] AddOutput: expected 5 fields, got %zu '%s'\n", parts.size(), param.c_str());
+        return;
+    }
+
+    MapData::LogicNode node;
+    node.sourceName = source.GetTargetname();
+    node.eventName  = outputName;
+    node.targetName = parts[0];
+    node.inputName  = parts[1];
+    node.param      = parts[2];
+    node.delay      = (float)std::atof(parts[3].c_str());
+    node.repeatCount = std::atoi(parts[4].c_str());
+    node.nodeType   = 0;
+
+    m_logicNodes.push_back(node);
+    m_linkRuntime.push_back({ node.repeatCount });
+    printf("[World] AddOutput: %s.%s -> %s.%s param='%s' delay=%.2f repeat=%d\n",
+           node.sourceName.c_str(), node.eventName.c_str(),
+           node.targetName.c_str(), node.inputName.c_str(),
+           node.param.c_str(), node.delay, node.repeatCount);
 }
 
 void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
@@ -516,4 +556,13 @@ void World::FireLogicEventFrom(Entity* source, const std::string& eventName,
     if (!source || eventName.empty()) return;
     FireLogicEventImpl(source->GetTargetname(), source->GetId(),
                        eventName, activator, overrideParam);
+}
+
+void World::CancelPendingEvents(Entity* source) {
+    if (!source) return;
+    uint32_t sid = source->GetId();
+    m_ioQueue.erase(
+        std::remove_if(m_ioQueue.begin(), m_ioQueue.end(),
+            [sid](const DelayedIOEvent& ev) { return ev.sourceEntityId == sid; }),
+        m_ioQueue.end());
 }

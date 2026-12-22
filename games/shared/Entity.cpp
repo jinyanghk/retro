@@ -122,8 +122,7 @@ void Entity::AcceptInput(World& world, const std::string& inputName,
     if (inputName == "FireUser4") { FireOutput(world, "OnUser4", activator, param); return; }
 
     if (inputName == "AddOutput") {
-        // 阶段 5: world.AddOutput(*this, param);
-        printf("[Entity] AddOutput (stub) '%s': %s\n", m_targetname.c_str(), param.c_str());
+        world.AddOutput(*this, param);
         return;
     }
     // 子类未处理；基类默认什么也不做
