@@ -98,6 +98,10 @@ public:
     // 新：logic_auto 等需要的地图加载回调
     virtual void OnMapSpawn(World& world) {}
 
+    uint32_t m_parentId = 0;
+    glm::vec3 m_parentOffset{0.0f};
+    uint32_t GetParentId() const { return m_parentId; }
+
 protected:
     friend class World;
 

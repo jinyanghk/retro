@@ -259,6 +259,11 @@ public:
             d->console->Print(buf);
         }, &m_consoleData);
 
+        m_ctx->console->RegisterCommand("iodebug", [](const char**, int, void*) {
+            World::s_ioDebug = !World::s_ioDebug;
+            printf("[Console] iodebug %s\n", World::s_ioDebug ? "ON" : "OFF");
+        }, nullptr);
+
         return true;
     }
 

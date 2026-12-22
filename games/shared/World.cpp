@@ -11,6 +11,8 @@
 #include <cstdlib>
 #include <nlohmann/json.hpp>
 
+bool World::s_ioDebug = false;
+
 // ============================================================================
 // Lifecycle
 // ============================================================================
@@ -178,8 +180,20 @@ void World::LoadFromMap(const MapData& mapData) {
 // ============================================================================
 
 void World::Update(float dt) {
-    m_time += dt;            // 新
+    m_time += dt;
+    // 父跟随
+    for (auto& e : m_entities) {
+        if (e->m_parentId != 0) {
+            if (Entity* p = GetEntityById(e->m_parentId)) {
+                e->m_position = p->GetPosition() + e->m_parentOffset;
+                if (e->HasBody() && m_ctx && m_ctx->physics)
+                    m_ctx->physics->SetBodyPosition(e->m_bodyId,
+                        e->m_position.x, e->m_position.y, e->m_position.z);
+            }
+        }
+    }
     ProcessIOEvents(dt);
+
     size_t count = m_entities.size();
     for (size_t i = 0; i < count; ++i) {
         Entity* ent = m_entities[i].get();
@@ -533,7 +547,7 @@ void World::FireLogicEventImpl(const std::string& sourceName, uint32_t sourceEnt
                    (int)i, sourceEntityId);
         ++fired;
     }
-    if (fired > 0) {
+    if (fired > 0 && s_ioDebug) {
         printf("[World] FireLogicEvent source='%s' event='%s' -> %d queued\n",
                sourceName.c_str(), eventName.c_str(), fired);
     }
@@ -565,4 +579,22 @@ void World::CancelPendingEvents(Entity* source) {
         std::remove_if(m_ioQueue.begin(), m_ioQueue.end(),
             [sid](const DelayedIOEvent& ev) { return ev.sourceEntityId == sid; }),
         m_ioQueue.end());
+}
+
+void World::KillHierarchy(Entity* root) {
+    if (!root) return;
+    uint32_t rootId = root->GetId();
+    // 收集 root 和所有 parentId==rootId 的实体（递归）
+    std::vector<uint32_t> killList;
+    killList.push_back(rootId);
+    for (size_t i = 0; i < killList.size(); ++i) {
+        uint32_t pid = killList[i];
+        for (auto& e : m_entities) {
+            if (!e->IsPendingKill() && e->m_parentId == pid)
+                killList.push_back(e->GetId());
+        }
+    }
+    for (uint32_t id : killList) {
+        if (Entity* e = GetEntityById(id)) e->MarkForKill();
+    }
 }

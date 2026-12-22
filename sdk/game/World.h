@@ -154,6 +154,9 @@ public:
 
     void AddOutput(Entity& source, const std::string& param); // 阶段 5 占位
     void CancelPendingEvents(Entity* source);
+    void KillHierarchy(Entity* root);
+
+    static bool s_ioDebug;    
 private:
     void ProcessIOEvents(float dt);
     void SweepDestroyedEntities();

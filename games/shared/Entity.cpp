@@ -100,16 +100,18 @@ void Entity::FireOutput(World& world, const std::string& outputName,
 
 void Entity::AcceptInput(World& world, const std::string& inputName,
                          Entity* activator, const std::string& param) {
-    printf("[Entity] %s (%s) AcceptInput '%s'%s%s\n",
-           m_classname.c_str(), m_targetname.c_str(), inputName.c_str(),
-           param.empty() ? "" : " param=", param.c_str());
+    if (World::s_ioDebug) {
+        printf("[Entity] %s (%s) AcceptInput '%s'%s%s\n",
+               m_classname.c_str(), m_targetname.c_str(), inputName.c_str(),
+            param.empty() ? "" : " param=", param.c_str());
+    }
 
     if (inputName == "Kill") {
         MarkForKill();
         return;
     }
     if (inputName == "KillHierarchy") {
-        MarkForKill();  // 阶段 5 加父子层级后递归
+        world.KillHierarchy(this);
         return;
     }
     if (inputName == "Enable")  { m_enabled = true;  return; }
@@ -126,4 +128,30 @@ void Entity::AcceptInput(World& world, const std::string& inputName,
         return;
     }
     // 子类未处理；基类默认什么也不做
+
+    if (inputName == "SetParent") {
+        // param 是 parent targetname 或 "!activator"
+        Entity* parent = nullptr;
+        if (param == "!activator") parent = activator;
+        else {
+            auto v = world.FindEntitiesByName(param);
+            if (!v.empty()) parent = v[0];
+        }
+        if (parent) {
+            m_parentId = parent->GetId();
+            m_parentOffset = m_position - parent->GetPosition();
+        }
+        if (HasBody() && m_ctx && m_ctx->physics)
+            m_ctx->physics->SetBodyGravityFactor(m_bodyId, 0.0f);
+        
+        return;
+    }
+    if (inputName == "ClearParent") {
+        m_parentId = 0;
+
+        if (HasBody() && m_ctx && m_ctx->physics)
+            m_ctx->physics->SetBodyGravityFactor(m_bodyId, 1.0f);
+
+        return;
+    }    
 }
