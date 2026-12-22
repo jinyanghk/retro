@@ -11,7 +11,13 @@ public:
                      Entity* activator, const std::string& param) override;
 
     // 渲染
-    std::string GetRenderModel() const override { return m_modelName; }
+    std::string GetRenderModel() const override {
+        if (m_modelName.size() > 4 && m_modelName.substr(m_modelName.size() - 4) == ".mdl") {
+            return m_modelName.substr(0, m_modelName.size() - 4) + ".gltf";
+        }
+        return m_modelName;
+    }
+    
     void GetRenderHalfExtents(float out[3]) const override {
         out[0] = m_halfExtents.x;
         out[1] = m_halfExtents.y;

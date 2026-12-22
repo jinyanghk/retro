@@ -595,6 +595,7 @@ add_library(hl2server SHARED
     games/hl2/filter_activator_class.cpp
     games/hl2/env_fire.cpp
     games/hl2/env_spark.cpp
+    games/hl2/env_steam.cpp
 )
 target_compile_definitions(hl2server PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2server PRIVATE retro_sdk_public retro_sdk_game retro_base)

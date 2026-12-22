@@ -58,6 +58,7 @@
 #include "env_fire.h"
 #include "env_spark.h"
 #include "trigger_once.h"
+#include "env_steam.h"
 
 #include <iostream>
 #include <cmath>
@@ -152,6 +153,9 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("env_fire",  []() { return std::make_unique<env_fire>();  });
     factory.Register("env_spark", []() { return std::make_unique<env_spark>(); });
     factory.Register("trigger_once", []() { return std::make_unique<trigger_once>(); });
+    factory.Register("env_steam", []() { return std::make_unique<env_steam>(); });
+
+    factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
 
 }
 
@@ -245,7 +249,10 @@ public:
             for (const auto& e : d->world->GetEntities()) {
                 if (e->IsPendingKill()) continue;
                 const std::string& tn = e->GetTargetname();
-                if (!filter.empty() && tn.find(filter) == std::string::npos) continue;
+                const std::string& cn = e->GetClassname();
+                if (!filter.empty() &&
+                    tn.find(filter) == std::string::npos &&
+                    cn.find(filter) == std::string::npos) continue;
                 char buf[256];
                 std::snprintf(buf, sizeof(buf), "  [%u] %s  tn='%s'  pos=(%.0f,%.0f,%.0f)",
                     e->GetId(), e->GetClassname().c_str(), tn.c_str(),
@@ -269,6 +276,15 @@ public:
 
     void ServerTick(float dt, const PlayerInputCmd &cmd) override
     {
+        if (cmd.consoleOpen) {
+            
+            // 只不更新玩家，世界继续
+            //m_world->Update(dt);
+            //m_ctx->physics->Step(dt);      
+            
+            // 暂停：不更新玩家/物理/世界（或只渲染）
+            return;
+        }        
         PlayerState &p = m_world->GetPlayer();
         p.camYaw = cmd.yaw;
         p.camPitch = std::clamp(cmd.pitch, -89.0f, 89.0f);
