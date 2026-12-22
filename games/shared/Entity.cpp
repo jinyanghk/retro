@@ -140,10 +140,9 @@ void Entity::AcceptInput(World& world, const std::string& inputName,
         if (parent) {
             m_parentId = parent->GetId();
             m_parentOffset = m_position - parent->GetPosition();
+            if (HasBody() && m_ctx && m_ctx->physics)
+                m_ctx->physics->SetBodyGravityFactor(m_bodyId, 0.0f);
         }
-        if (HasBody() && m_ctx && m_ctx->physics)
-            m_ctx->physics->SetBodyGravityFactor(m_bodyId, 0.0f);
-        
         return;
     }
     if (inputName == "ClearParent") {
