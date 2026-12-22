@@ -21,6 +21,10 @@ public:
     
     bool IsExplosive() const { return m_isExplosive; }
 
+    void AcceptInput(World& world, const std::string& inputName,
+                     Entity* activator, const std::string& param) override;
+    bool IsMotionEnabled() const { return m_motionEnabled; }
+
 private:
     void Explode(World& world, Entity* attacker);
 
@@ -34,4 +38,6 @@ private:
     float m_explodeDamage = 0.0f;
     float m_explodeRadius = 0.0f;
     bool m_isBreakable = false;
+
+    bool m_motionEnabled = true;
 };

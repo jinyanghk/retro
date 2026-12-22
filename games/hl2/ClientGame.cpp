@@ -13,12 +13,37 @@
 #include <cstring>
 #include <vector>
 
-static char ScancodeToChar(uint32_t sc) {
-    if (sc >= 30 && sc <= 38) return '1' + (sc - 30);
-    if (sc == 39) return '0';
-    if (sc >= 4 && sc <= 29) return 'a' + (sc - 4);
-    if (sc == 44) return ' ';
-    return 0;
+static char ScancodeToChar(uint32_t sc, bool shift) {
+    // 数字 1..9 (30..38), 0 (39)
+    if (sc >= 30 && sc <= 38) {
+        if (!shift) return (char)('1' + (sc - 30));
+        static const char shifted[] = "!@#$%^&*(";
+        return shifted[sc - 30];
+    }
+    if (sc == 39) return shift ? ')' : '0';
+
+    // 字母 a..z (4..29)
+    if (sc >= 4 && sc <= 29) {
+        char c = (char)('a' + (sc - 4));
+        return shift ? (char)(c - 'a' + 'A') : c;
+    }
+
+    // 符号
+    switch (sc) {
+        case 44: return ' ';                    // Space
+        case 45: return shift ? '_' : '-';      // Minus (underscore!)
+        case 46: return shift ? '+' : '=';      // Equals
+        case 47: return shift ? '{' : '[';      // LeftBracket
+        case 48: return shift ? '}' : ']';      // RightBracket
+        case 49: return shift ? '|' : '\\';     // Backslash
+        case 51: return shift ? ':' : ';';      // Semicolon
+        case 52: return shift ? '"' : '\'';     // Apostrophe
+        case 53: return shift ? '~' : '`';      // Grave
+        case 54: return shift ? '<' : ',';      // Comma
+        case 55: return shift ? '>' : '.';      // Period
+        case 56: return shift ? '?' : '/';      // Slash
+        default: return 0;
+    }
 }
 
 class HL2ClientGame : public IClientGame {
@@ -33,6 +58,11 @@ public:
     }
 
     void OnEvent(const PlatformEvent& e) override {
+        // Shift 状态（LeftShift=225, RightShift=229）
+        if (e.key == 225 || e.key == 229) {
+            m_shiftDown = (e.type == PlatformEvent::KeyDown);
+            return;
+        }
         if (e.type != PlatformEvent::KeyDown) return;
 
         if (e.key == 53) { // ~ toggle console
@@ -46,7 +76,7 @@ public:
         if (m_ctx->console->IsVisible()) {
             if (e.key == 40) m_ctx->console->SubmitInput();
             else if (e.key == 42) m_ctx->console->BackspaceInput();
-            else if (char c = ScancodeToChar(e.key)) m_ctx->console->AddInputChar(c);
+            else if (char c = ScancodeToChar(e.key, m_shiftDown)) m_ctx->console->AddInputChar(c);
             return;
         }
 
@@ -59,13 +89,17 @@ public:
         else if (e.key == 32) m_pendingWeapon = 2;
     }
 
-    void SampleInput(float dt, PlayerInputCmd* outCmd) override {
+void SampleInput(float dt, PlayerInputCmd* outCmd) override {
         if (!outCmd) return;
+
+        bool consoleOpen = m_ctx->console->IsVisible();
 
         float dx = 0.0f, dy = 0.0f;
         m_ctx->platform->GetMouseDelta(&dx, &dy);
-        m_localYaw += dx * m_mouseSensitivity;
-        m_localPitch = std::clamp(m_localPitch - dy * m_mouseSensitivity, -89.0f, 89.0f);
+        if (!consoleOpen && m_mouseCaptured) {
+            m_localYaw += dx * m_mouseSensitivity;
+            m_localPitch = std::clamp(m_localPitch - dy * m_mouseSensitivity, -89.0f, 89.0f);
+        }
 
         PlayerInputCmd cmd{};
         cmd.commandNumber = ++m_cmdSeq;
@@ -73,11 +107,11 @@ public:
         cmd.yaw = m_localYaw;
         cmd.pitch = m_localPitch;
         cmd.mouseCaptured = m_mouseCaptured;
-        cmd.consoleOpen = m_ctx->console->IsVisible();
+        cmd.consoleOpen = consoleOpen;
         cmd.weaponSelect = m_pendingWeapon;
         m_pendingWeapon = -1;
 
-        if (!cmd.consoleOpen) {
+        if (!consoleOpen) {
             if (m_ctx->platform->IsKeyDown(26)) cmd.forwardMove += 1.0f; // W
             if (m_ctx->platform->IsKeyDown(22)) cmd.forwardMove -= 1.0f; // S
             if (m_ctx->platform->IsKeyDown(7))  cmd.sideMove    += 1.0f; // D
@@ -222,6 +256,8 @@ private:
     uint32_t m_lastFireCount = 0;
     int m_weaponAnimState = 0;
     float m_weaponAnimTimer = 0.0f;
+
+    bool m_shiftDown = false;
 };
 
 RETRO_EXTERN_C IClientGame* CreateClientGame(EngineContext* ctx) { return new HL2ClientGame(); }

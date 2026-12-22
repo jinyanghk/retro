@@ -50,6 +50,15 @@
 #include "weapon_physcannon.h"
 #include "weapon_pistol.h"
 #include "weapon_smg1.h"
+#include "logic_relay.h"
+#include "logic_auto.h"
+#include "light.h"
+#include "filter_activator_name.h"
+#include "filter_activator_class.h"
+#include "env_fire.h"
+#include "env_spark.h"
+#include "trigger_once.h"
+#include "env_steam.h"
 
 #include <iostream>
 #include <cmath>
@@ -134,6 +143,20 @@ static void RegisterServerEntities(EntityFactory &factory)
                      { return std::make_unique<weapon_pistol>(); });
     factory.Register("weapon_smg1", []()
                      { return std::make_unique<weapon_smg1>(); });
+
+    factory.Register("logic_relay", []() { return std::make_unique<logic_relay>(); });
+    factory.Register("logic_auto",  []() { return std::make_unique<logic_auto>();  });
+    factory.Register("light",       []() { return std::make_unique<light>();       });                 
+
+    factory.Register("filter_activator_name",  []() { return std::make_unique<filter_activator_name>();  });
+    factory.Register("filter_activator_class", []() { return std::make_unique<filter_activator_class>(); });
+    factory.Register("env_fire",  []() { return std::make_unique<env_fire>();  });
+    factory.Register("env_spark", []() { return std::make_unique<env_spark>(); });
+    factory.Register("trigger_once", []() { return std::make_unique<trigger_once>(); });
+    factory.Register("env_steam", []() { return std::make_unique<env_steam>(); });
+
+    factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
+
 }
 
 struct ServerConsoleData
@@ -200,11 +223,68 @@ public:
             *d->navDebug = !(*d->navDebug);
             d->console->Print(*d->navDebug ? "Nav debug ON" : "Nav debug OFF"); }, &m_consoleData);
 
+        m_ctx->console->RegisterCommand("ent_fire", [](const char** args, int argc, void* userData) {
+            auto* d = static_cast<ServerConsoleData*>(userData);
+            if (argc < 2) { d->console->Print("usage: ent_fire <target> <input> [param]"); return; }
+            std::string target = args[0];
+            std::string input  = args[1];
+            std::string param  = (argc >= 3) ? args[2] : "";
+            auto targets = d->world->ResolveTargets(target, nullptr, nullptr);
+            if (targets.empty()) {
+                d->console->Print(("ent_fire: no target '" + target + "'").c_str());
+                return;
+            }
+            for (Entity* t : targets) {
+                if (t && !t->IsPendingKill())
+                    t->AcceptInput(*d->world, input, nullptr, param);
+            }
+            std::string msg = "ent_fire: " + std::to_string(targets.size()) + " target(s) fired";
+            d->console->Print(msg.c_str());
+        }, &m_consoleData);
+
+        m_ctx->console->RegisterCommand("ent_list", [](const char** args, int argc, void* userData) {
+            auto* d = static_cast<ServerConsoleData*>(userData);
+            std::string filter = (argc >= 1) ? args[0] : "";
+            int count = 0;
+            for (const auto& e : d->world->GetEntities()) {
+                if (e->IsPendingKill()) continue;
+                const std::string& tn = e->GetTargetname();
+                const std::string& cn = e->GetClassname();
+                if (!filter.empty() &&
+                    tn.find(filter) == std::string::npos &&
+                    cn.find(filter) == std::string::npos) continue;
+                char buf[256];
+                std::snprintf(buf, sizeof(buf), "  [%u] %s  tn='%s'  pos=(%.0f,%.0f,%.0f)",
+                    e->GetId(), e->GetClassname().c_str(), tn.c_str(),
+                    e->GetPosition().x, e->GetPosition().y, e->GetPosition().z);
+                d->console->Print(buf);
+                ++count;
+                if (count > 100) { d->console->Print("... (truncated)"); break; }
+            }
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "ent_list: %d entities", count);
+            d->console->Print(buf);
+        }, &m_consoleData);
+
+        m_ctx->console->RegisterCommand("iodebug", [](const char**, int, void*) {
+            World::s_ioDebug = !World::s_ioDebug;
+            printf("[Console] iodebug %s\n", World::s_ioDebug ? "ON" : "OFF");
+        }, nullptr);
+
         return true;
     }
 
     void ServerTick(float dt, const PlayerInputCmd &cmd) override
     {
+        if (cmd.consoleOpen) {
+            
+            // 只不更新玩家，世界继续
+            //m_world->Update(dt);
+            //m_ctx->physics->Step(dt);      
+            
+            // 暂停：不更新玩家/物理/世界（或只渲染）
+            return;
+        }        
         PlayerState &p = m_world->GetPlayer();
         p.camYaw = cmd.yaw;
         p.camPitch = std::clamp(cmd.pitch, -89.0f, 89.0f);

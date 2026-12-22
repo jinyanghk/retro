@@ -560,6 +560,9 @@ add_library(hl2server SHARED
     games/hl2/item_healthkit.cpp
     games/hl2/item_item_crate.cpp
     games/hl2/item_suit.cpp
+    games/hl2/light.cpp
+    games/hl2/logic_auto.cpp
+    games/hl2/logic_relay.cpp
     games/hl2/math_counter.cpp
     games/hl2/npc_bullseye.cpp
     games/hl2/npc_crow.cpp
@@ -588,6 +591,11 @@ add_library(hl2server SHARED
     games/hl2/weapon_physcannon.cpp
     games/hl2/weapon_pistol.cpp
     games/hl2/weapon_smg1.cpp
+    games/hl2/filter_activator_name.cpp
+    games/hl2/filter_activator_class.cpp
+    games/hl2/env_fire.cpp
+    games/hl2/env_spark.cpp
+    games/hl2/env_steam.cpp
 )
 target_compile_definitions(hl2server PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2server PRIVATE retro_sdk_public retro_sdk_game retro_base)

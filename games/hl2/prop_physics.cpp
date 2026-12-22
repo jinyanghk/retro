@@ -88,9 +88,9 @@ void prop_physics::Think(World& world, float dt) {
 }
 
 void prop_physics::Destroy(World& world) {
-    if (HasBody()) {
-        m_ctx->physics->DestroyBody(m_bodyId);   // 先销毁物理体
-    }
+    //if (HasBody()) {
+    //    m_ctx->physics->DestroyBody(m_bodyId);   // 先销毁物理体
+    //}
     Entity::Destroy(world);                       // 再解注册（Entity::Destroy 会 UnregisterBody）
 }
 
@@ -130,4 +130,50 @@ void prop_physics::Explode(World& world, Entity* attacker) {
 
     world.RadiusDamage(blastPos, m_explodeRadius, m_explodeDamage, 650.0f, this);
     MarkForKill();
+}
+
+void prop_physics::AcceptInput(World& world, const std::string& inputName,
+                               Entity* activator, const std::string& param) {
+    if (inputName == "Break") {
+        if (m_exploded) return;
+        if (m_isExplosive) {
+            Explode(world, activator);
+        } else {
+            FireOutput(world, "OnBreak", activator);
+            if (m_isBreakable) {
+                float pos[3] = { m_position.x, m_position.y, m_position.z };
+                if (m_ctx && m_ctx->audio)
+                    m_ctx->audio->Play3D("sound/physics/wood/wood_box_break2.wav", pos, 1.0f, false);
+            }
+            MarkForKill();
+        }
+        return;
+    }
+
+    if (inputName == "EnableMotion") {
+        m_motionEnabled = true;
+        if (HasBody()) m_ctx->physics->SetBodyGravityFactor(m_bodyId, 1.0f);
+        return;
+    }
+    if (inputName == "DisableMotion") {
+        m_motionEnabled = false;
+        if (HasBody()) m_ctx->physics->SetBodyGravityFactor(m_bodyId, 0.0f);
+        return;
+    }
+    if (inputName == "Sleep") {
+        if (HasBody()) m_ctx->physics->SetBodyVelocity(m_bodyId, 0.0f, 0.0f, 0.0f);
+        return;
+    }
+    if (inputName == "Wake") {
+        return;
+    }
+    if (inputName == "SetMass") {
+        // IPhysics 无 SetMass，阶段 5 加；先记下
+        return;
+    }
+    if (inputName == "SetParent") {
+        // 阶段 5
+        return;
+    }
+    Entity::AcceptInput(world, inputName, activator, param);
 }

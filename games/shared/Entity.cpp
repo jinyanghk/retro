@@ -95,13 +95,62 @@ void Entity::TakeDamage(World& world, float amount, Entity* attacker, const glm:
 
 void Entity::FireOutput(World& world, const std::string& outputName,
                         Entity* activator, const std::string& overrideParam) {
-    // sourceName 用 targetname 匹配（editor 的 graph 节点按 targetname 关联）
-    world.FireLogicEvent(m_targetname, outputName, activator, overrideParam);
+    world.FireLogicEventFrom(this, outputName, activator, overrideParam);
 }
 
 void Entity::AcceptInput(World& world, const std::string& inputName,
                          Entity* activator, const std::string& param) {
-    printf("[Entity] %s (%s) AcceptInput '%s'\n",
-           m_classname.c_str(), m_targetname.c_str(), inputName.c_str());
-    if (inputName == "Kill") MarkForKill();
+    if (World::s_ioDebug) {
+        printf("[Entity] %s (%s) AcceptInput '%s'%s%s\n",
+               m_classname.c_str(), m_targetname.c_str(), inputName.c_str(),
+            param.empty() ? "" : " param=", param.c_str());
+    }
+
+    if (inputName == "Kill") {
+        MarkForKill();
+        return;
+    }
+    if (inputName == "KillHierarchy") {
+        world.KillHierarchy(this);
+        return;
+    }
+    if (inputName == "Enable")  { m_enabled = true;  return; }
+    if (inputName == "Disable") { m_enabled = false; return; }
+    if (inputName == "Toggle")  { m_enabled = !m_enabled; return; }
+
+    if (inputName == "FireUser1") { FireOutput(world, "OnUser1", activator, param); return; }
+    if (inputName == "FireUser2") { FireOutput(world, "OnUser2", activator, param); return; }
+    if (inputName == "FireUser3") { FireOutput(world, "OnUser3", activator, param); return; }
+    if (inputName == "FireUser4") { FireOutput(world, "OnUser4", activator, param); return; }
+
+    if (inputName == "AddOutput") {
+        world.AddOutput(*this, param);
+        return;
+    }
+    // 子类未处理；基类默认什么也不做
+
+    if (inputName == "SetParent") {
+        // param 是 parent targetname 或 "!activator"
+        Entity* parent = nullptr;
+        if (param == "!activator") parent = activator;
+        else {
+            auto v = world.FindEntitiesByName(param);
+            if (!v.empty()) parent = v[0];
+        }
+        if (parent) {
+            m_parentId = parent->GetId();
+            m_parentOffset = m_position - parent->GetPosition();
+            if (HasBody() && m_ctx && m_ctx->physics)
+                m_ctx->physics->SetBodyGravityFactor(m_bodyId, 0.0f);
+        }
+        return;
+    }
+    if (inputName == "ClearParent") {
+        m_parentId = 0;
+
+        if (HasBody() && m_ctx && m_ctx->physics)
+            m_ctx->physics->SetBodyGravityFactor(m_bodyId, 1.0f);
+
+        return;
+    }    
 }
