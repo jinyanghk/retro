@@ -1,26 +1,42 @@
 #include "trigger_multiple.h"
 #include "World.h"
 #include "EngineContext.h"
+#include "IPhysics.h"
 #include <glm/glm.hpp>
+#include <cstdio>
 
 void trigger_multiple::Spawn(World& world, const EntitySpawnData& data) {
     Entity::Spawn(world, data);
     m_waitTime = data.GetFloat("wait", 1.0f);
     int sd = data.GetInt("startdisabled", data.GetInt("StartDisabled", 0));
-    m_enabled  = (sd == 0);
+    m_enabled = (sd == 0);          // 基类成员
     m_playerInside = false;
     m_retriggerCooldown = 0.0f;
+
+    // 阶段 3：碰撞体（kinematic sensor）——用 bbox 做 trap body
+    float half[3] = {
+        (m_bboxMaxs.x - m_bboxMins.x) * 0.5f,
+        (m_bboxMaxs.y - m_bboxMins.y) * 0.5f,
+        (m_bboxMaxs.z - m_bboxMins.z) * 0.5f
+    };
+    if (half[0] > 0.1f && half[1] > 0.1f && half[2] > 0.1f) {
+        float center[3] = {
+            m_position.x + (m_bboxMaxs.x + m_bboxMins.x) * 0.5f,
+            m_position.y + (m_bboxMaxs.y + m_bboxMins.y) * 0.5f,
+            m_position.z + (m_bboxMaxs.z + m_bboxMins.z) * 0.5f
+        };
+        uint32_t body = m_ctx->physics->CreateTrapBody(center, half, this);
+        if (body != 0) world.RegisterBody(body, this);
+    }
 }
 
 void trigger_multiple::Think(World& world, float dt) {
     if (!m_enabled) return;
     if (m_retriggerCooldown > 0.0f) m_retriggerCooldown -= dt;
 
-    // bbox 是相对 origin 的偏移（MapIO 导出 bbox_mins = m_vecBBoxMins - m_vecPos）
     glm::vec3 worldMin = m_position + m_bboxMins;
     glm::vec3 worldMax = m_position + m_bboxMaxs;
 
-    // 玩家胶囊近似：半径 16，半高 36（PlayerState 默认值）
     glm::vec3 playerPos = world.GetPlayerPosition();
     const float pr = 16.0f, ph = 36.0f;
     bool inside =
@@ -29,17 +45,33 @@ void trigger_multiple::Think(World& world, float dt) {
         playerPos.z + pr >= worldMin.z && playerPos.z - pr <= worldMax.z;
 
     if (inside && !m_playerInside && m_retriggerCooldown <= 0.0f) {
+        FireOutput(world, "OnStartTouch", nullptr);
         FireOutput(world, "OnTrigger", nullptr);
         m_retriggerCooldown = m_waitTime;
+    } else if (!inside && m_playerInside) {
+        FireOutput(world, "OnEndTouch", nullptr);
     }
     m_playerInside = inside;
 }
 
 void trigger_multiple::AcceptInput(World& world, const std::string& inputName,
                                    Entity* activator, const std::string& param) {
-    if (inputName == "Enable")       m_enabled = true;
-    else if (inputName == "Disable") m_enabled = false;
-    else if (inputName == "Toggle")  m_enabled = !m_enabled;
-    else if (inputName == "Trigger") FireOutput(world, "OnTrigger", activator);
-    else Entity::AcceptInput(world, inputName, activator, param);
+    if (inputName == "Trigger") {
+        FireOutput(world, "OnTrigger", activator, param);
+        return;
+    }
+    if (inputName == "TouchTest") {
+        // 简化：如果玩家当前在 bbox 内，fire OnTouching；否则 OnNotTouching
+        glm::vec3 worldMin = m_position + m_bboxMins;
+        glm::vec3 worldMax = m_position + m_bboxMaxs;
+        glm::vec3 playerPos = world.GetPlayerPosition();
+        const float pr = 16.0f, ph = 36.0f;
+        bool inside =
+            playerPos.x + pr >= worldMin.x && playerPos.x - pr <= worldMax.x &&
+            playerPos.y + ph >= worldMin.y && playerPos.y - ph <= worldMax.y &&
+            playerPos.z + pr >= worldMin.z && playerPos.z - pr <= worldMax.z;
+        FireOutput(world, inside ? "OnTouching" : "OnNotTouching", activator);
+        return;
+    }
+    Entity::AcceptInput(world, inputName, activator, param);
 }

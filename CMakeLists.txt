@@ -560,6 +560,9 @@ add_library(hl2server SHARED
     games/hl2/item_healthkit.cpp
     games/hl2/item_item_crate.cpp
     games/hl2/item_suit.cpp
+    games/hl2/light.cpp
+    games/hl2/logic_auto.cpp
+    games/hl2/logic_relay.cpp
     games/hl2/math_counter.cpp
     games/hl2/npc_bullseye.cpp
     games/hl2/npc_crow.cpp

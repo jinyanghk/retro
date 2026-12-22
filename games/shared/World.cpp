@@ -159,6 +159,16 @@ void World::LoadFromMap(const MapData& mapData) {
     }
 
     m_filteredNavNodes = std::move(validNodes);
+
+
+    // 阶段 3: logic_auto 的 OnMapSpawn
+    for (size_t i = 0; i < m_entities.size(); ++i) {
+        Entity* e = m_entities[i].get();
+        if (e && !e->IsPendingKill() && e->GetClassname() == "logic_auto")
+            e->OnMapSpawn(*this);
+    }
+    SweepDestroyedEntities();   // m_removeOnFire 的 logic_auto 会被清掉
+        
 }
 
 // ============================================================================

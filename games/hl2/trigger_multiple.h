@@ -10,7 +10,6 @@ public:
 
 private:
     bool  m_playerInside = false;
-    bool  m_enabled = true;
     float m_waitTime = 1.0f;
     float m_retriggerCooldown = 0.0f;
 };
