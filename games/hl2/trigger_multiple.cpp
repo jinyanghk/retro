@@ -92,7 +92,7 @@ void trigger_multiple::AcceptInput(World& world, const std::string& inputName,
         FireOutput(world, "OnTrigger", activator, param);
         if (m_fireOnce) {
             m_enabled = false;
-            MarkForKill();
+            //MarkForKill();
         }
         return;
     }

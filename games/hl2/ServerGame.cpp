@@ -60,6 +60,9 @@
 #include "trigger_once.h"
 #include "env_steam.h"
 #include "scripted_sequence.h"
+#include "ambient_generic.h"
+#include "func_brush.h"
+#include "logic_timer.h"
 
 #include <iostream>
 #include <cmath>
@@ -156,6 +159,9 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("trigger_once", []() { return std::make_unique<trigger_once>(); });
     factory.Register("env_steam", []() { return std::make_unique<env_steam>(); });
     factory.Register("scripted_sequence", []() { return std::make_unique<scripted_sequence>(); });
+    factory.Register("ambient_generic", []() { return std::make_unique<ambient_generic>(); });
+    factory.Register("func_brush", []() { return std::make_unique<func_brush>(); });
+    factory.Register("logic_timer", []() { return std::make_unique<logic_timer>(); });
 
 
     factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
