@@ -172,6 +172,7 @@ struct ServerConsoleData
 class HL2ServerGame : public IServerGame
 {
 public:
+
     bool Initialize(EngineContext *ctx) override
     {
         if (!ctx || ctx->abiVersion != RETRO_ENGINE_ABI_VERSION || !ctx->mapLoader)
@@ -189,39 +190,6 @@ public:
         {
             RegisterServerEntities(*factory);
         }
-
-        if (!m_ctx->mapLoader->LoadMapBVH("maps/d1_town_01.bvh", m_mapData))
-        {
-            std::cerr << "[HL2Server] Failed to load map!\n";
-            return false;
-        }
-        m_mapVersion = 1;
-
-        m_ctx->physics->CreateStaticMesh(
-            m_mapData.collisionVerts.data(), m_mapData.cnv,
-            m_mapData.collisionIndices.data(), m_mapData.cni);
-        m_world->LoadFromMap(m_mapData);
-
-        PlayerState &player = m_world->GetPlayer();
-        player.pos = m_world->GetPlayerStartPos();
-        player.pos.y += 36.0f;
-
-        float center[3] = {player.pos.x, player.pos.y, player.pos.z};
-        float halfExtents[3] = {16.0f, 36.0f, 16.0f};
-        m_playerBody = m_ctx->physics->CreateBox(halfExtents, center, 1.0f, 1, nullptr);
-        m_world->SetPlayerBodyId(m_playerBody);
-
-
-        MapData::EntityKV playerRec;
-        playerRec.classname = "player";
-        playerRec.origin = player.pos;
-        EntitySpawnData playerSpawn;
-        playerSpawn.record = &playerRec;
-        playerSpawn.properties["targetname"] = "!player";
-        m_playerEntity = m_world->SpawnEntity<Entity>();
-        m_playerEntity->Spawn(*m_world, playerSpawn);
-        m_world->SetPlayerEntity(m_playerEntity);
-
 
         m_consoleData = {m_world, m_ctx->console, &m_navDebug};
         m_ctx->console->RegisterCommand("pos", [](const char **, int, void *userData)
@@ -285,6 +253,55 @@ public:
             World::s_ioDebug = !World::s_ioDebug;
             printf("[Console] iodebug %s\n", World::s_ioDebug ? "ON" : "OFF");
         }, nullptr);
+
+        return true;
+    }
+
+    bool LoadMap(const char* mapName) override
+    {
+        if (!m_ctx || !m_ctx->mapLoader || !m_world)
+            return false;
+
+        std::string path = (mapName && mapName[0] != '\0') ? mapName : "d1_town_01";
+        std::replace(path.begin(), path.end(), '\\', '/');
+
+        if (path.rfind("maps/", 0) != 0)
+            path = "maps/" + path;
+        if (path.size() < 4 || path.substr(path.size() - 4) != ".bvh")
+            path += ".bvh";
+
+        std::cout << "[HL2Server] Loading map: " << path << "\n";
+        m_mapData = MapData{};
+        if (!m_ctx->mapLoader->LoadMapBVH(path.c_str(), m_mapData))
+        {
+            std::cerr << "[HL2Server] Failed to load map: " << path << "\n";
+            return false;
+        }
+        m_mapVersion++;
+
+        m_ctx->physics->CreateStaticMesh(
+            m_mapData.collisionVerts.data(), m_mapData.cnv,
+            m_mapData.collisionIndices.data(), m_mapData.cni);
+        m_world->LoadFromMap(m_mapData);
+
+        PlayerState &player = m_world->GetPlayer();
+        player.pos = m_world->GetPlayerStartPos();
+        player.pos.y += 36.0f;
+
+        float center[3] = {player.pos.x, player.pos.y, player.pos.z};
+        float halfExtents[3] = {16.0f, 36.0f, 16.0f};
+        m_playerBody = m_ctx->physics->CreateBox(halfExtents, center, 1.0f, 1, nullptr);
+        m_world->SetPlayerBodyId(m_playerBody);
+
+        MapData::EntityKV playerRec;
+        playerRec.classname = "player";
+        playerRec.origin = player.pos;
+        EntitySpawnData playerSpawn;
+        playerSpawn.record = &playerRec;
+        playerSpawn.properties["targetname"] = "!player";
+        m_playerEntity = m_world->SpawnEntity<Entity>();
+        m_playerEntity->Spawn(*m_world, playerSpawn);
+        m_world->SetPlayerEntity(m_playerEntity);
 
         return true;
     }

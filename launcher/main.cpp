@@ -223,6 +223,7 @@ int main(int argc, char *argv[])
 
     // 1. 解析 -game 与渲染后端参数 (-gl / -vk)
     std::string gameName = "hl2";               // 默认游戏
+    std::string mapName = "d1_town_01";         // 默认地图
     std::string rendererModule = "renderer_gl"; // 默认 OpenGL 后端
     GraphicsAPI graphicsAPI = GraphicsAPI::OpenGL;
 
@@ -231,13 +232,15 @@ int main(int argc, char *argv[])
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-game") == 0 && i + 1 < argc) {
             gameName = argv[++i];
+        } else if (std::strcmp(argv[i], "+map") == 0 && i + 1 < argc) {
+            mapName = argv[++i];
         } else if (std::strcmp(argv[i], "-vk") == 0 || std::strcmp(argv[i], "-vulkan") == 0) {
             rendererModule = "renderer_vk";
             graphicsAPI    = GraphicsAPI::Vulkan;
         } else if (std::strcmp(argv[i], "-gl") == 0 || std::strcmp(argv[i], "-opengl") == 0) {
             rendererModule = "renderer_gl";
             graphicsAPI    = GraphicsAPI::OpenGL;
-        }else if (std::strcmp(argv[i], "-dx11") == 0 || std::strcmp(argv[i], "-directx") == 0) {
+        } else if (std::strcmp(argv[i], "-dx11") == 0 || std::strcmp(argv[i], "-directx") == 0) {
             rendererModule = "renderer_dx11";
             graphicsAPI    = GraphicsAPI::DirectX11;
         } else if (std::strcmp(argv[i], "-metal") == 0) {
@@ -253,7 +256,8 @@ int main(int argc, char *argv[])
         }
     }
     std::cout << "[Launcher] Game: " << gameName
-              << " | Renderer: " << rendererModule << "\n";
+              << " | Renderer: " << rendererModule
+              << " | Map: " << mapName << "\n";
 
     // 2. 拼出 bin/ 目录与游戏根目录
     fs::path rootDir = GetExecutableDir();
@@ -382,6 +386,15 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    bool isRemoteClient = !connectAddr.empty();
+    if (!isRemoteClient && !serverGame->LoadMap(mapName.c_str()))
+    {
+        std::cerr << "Failed to load map: " << mapName << "\n";
+        DestroyAll(ctx, serverGame, clientGame, mods);
+        return 1;
+    }
+
+
     // 8. 主循环 (Source-style loopback: Client Input -> Server Tick -> Snapshot -> Client Render)
     bool running = true;
     PlatformEvent e;
@@ -390,7 +403,6 @@ int main(int argc, char *argv[])
     std::vector<EntityStatePOD> entitySnapshot(2048);
     std::vector<DebugLine> debugLines(8192);
 
-    bool isRemoteClient = !connectAddr.empty();
     UdpSocket clientSock;
     NetAddress serverNetAddr{};
     auto recvSnapPkt = std::make_unique<NetSnapshotPacket>();

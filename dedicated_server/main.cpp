@@ -64,10 +64,12 @@ int main(int argc, char* argv[]) {
     std::signal(SIGTERM, OnSignal);
 
     std::string gameName = "hl2";
+    std::string mapName = "d1_town_01";
     int tickRate = 66;
     uint16_t port = 27015;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-game") == 0 && i + 1 < argc) gameName = argv[++i];
+        else if (std::strcmp(argv[i], "+map") == 0 && i + 1 < argc) mapName = argv[++i];
         else if (std::strcmp(argv[i], "-tickrate") == 0 && i + 1 < argc) tickRate = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "-port") == 0 && i + 1 < argc) port = static_cast<uint16_t>(std::atoi(argv[++i]));
     }
@@ -119,6 +121,10 @@ int main(int argc, char* argv[]) {
     IServerGame* server = createServer(&ctx);
     if (!server || !server->Initialize(&ctx)) {
         std::cerr << "[DedicatedServer] ServerGame init failed.\n";
+        return 1;
+    }
+    if (!server->LoadMap(mapName.c_str())) {
+        std::cerr << "[DedicatedServer] Failed to load map: " << mapName << "\n";
         return 1;
     }
 

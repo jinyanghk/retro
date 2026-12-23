@@ -9,6 +9,7 @@ public:
     virtual ~IServerGame() = default;
 
     virtual bool Initialize(EngineContext* ctx) = 0;
+    virtual bool LoadMap(const char* mapName) = 0;
     virtual void Shutdown() = 0;
 
     // Steps authoritative simulation (player physics, World::Update, Physics::Step, FireHitscan)
