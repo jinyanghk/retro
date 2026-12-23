@@ -25,10 +25,18 @@ public:
                      Entity* activator, const std::string& param) override;
     bool IsMotionEnabled() const { return m_motionEnabled; }
 
+    void GetRenderHalfExtents(float out[3]) const override {
+        out[0] = m_halfExtents.x;
+        out[1] = m_halfExtents.y;
+        out[2] = m_halfExtents.z;
+    }
+
+protected:
+    glm::vec3 m_halfExtents{16.0f};
+
 private:
     void Explode(World& world, Entity* attacker);
 
-    glm::vec3 m_halfExtents{16.0f};
     std::string m_modelName;
     bool m_canPickup = true;
 

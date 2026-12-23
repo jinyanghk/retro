@@ -1,6 +1,7 @@
 #pragma once
 #include <glm/glm.hpp>
 #include <cmath>
+#include <cstdint>
 
 struct PlayerState {
     glm::vec3 pos{0.0f};
@@ -17,6 +18,10 @@ struct PlayerState {
     float mouseSensitivity = 0.15f;
 
     float health = 100.0f;
+    float armor  = 0.0f;
+    bool  hasSuit = false;
+    uint32_t ownedWeapons = 0x7u; // Default bitmask for weapons 0, 1, 2
+    int   ammo[8] = { 60, 24, 0, 0, 0, 0, 0, 0 };
     bool  isGrounded = false;
 
     float damageTimer = 0.0f;

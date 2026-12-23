@@ -3,7 +3,23 @@
 #include "EngineContext.h"
 #include "IPhysics.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <sstream>
+#include <cctype>
+
+namespace {
+bool IEquals(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(a[i])) !=
+            std::tolower(static_cast<unsigned char>(b[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
 
 // ============================================================================
 // EntitySpawnData 访问器（不变）
@@ -103,54 +119,83 @@ void Entity::AcceptInput(World& world, const std::string& inputName,
     if (World::s_ioDebug) {
         printf("[Entity] %s (%s) AcceptInput '%s'%s%s\n",
                m_classname.c_str(), m_targetname.c_str(), inputName.c_str(),
-            param.empty() ? "" : " param=", param.c_str());
+               param.empty() ? "" : " param=", param.c_str());
     }
 
-    if (inputName == "Kill") {
+    if (IEquals(inputName, "Kill")) {
         MarkForKill();
         return;
     }
-    if (inputName == "KillHierarchy") {
+    if (IEquals(inputName, "KillHierarchy")) {
         world.KillHierarchy(this);
         return;
     }
-    if (inputName == "Enable")  { m_enabled = true;  return; }
-    if (inputName == "Disable") { m_enabled = false; return; }
-    if (inputName == "Toggle")  { m_enabled = !m_enabled; return; }
+    if (IEquals(inputName, "Enable"))  { m_enabled = true;  return; }
+    if (IEquals(inputName, "Disable")) { m_enabled = false; return; }
+    if (IEquals(inputName, "Toggle"))  { m_enabled = !m_enabled; return; }
 
-    if (inputName == "FireUser1") { FireOutput(world, "OnUser1", activator, param); return; }
-    if (inputName == "FireUser2") { FireOutput(world, "OnUser2", activator, param); return; }
-    if (inputName == "FireUser3") { FireOutput(world, "OnUser3", activator, param); return; }
-    if (inputName == "FireUser4") { FireOutput(world, "OnUser4", activator, param); return; }
+    if (IEquals(inputName, "FireUser1")) { FireOutput(world, "OnUser1", activator, param); return; }
+    if (IEquals(inputName, "FireUser2")) { FireOutput(world, "OnUser2", activator, param); return; }
+    if (IEquals(inputName, "FireUser3")) { FireOutput(world, "OnUser3", activator, param); return; }
+    if (IEquals(inputName, "FireUser4")) { FireOutput(world, "OnUser4", activator, param); return; }
 
-    if (inputName == "AddOutput") {
+    if (IEquals(inputName, "AddOutput")) {
         world.AddOutput(*this, param);
         return;
     }
-    // 子类未处理；基类默认什么也不做
 
-    if (inputName == "SetParent") {
-        // param 是 parent targetname 或 "!activator"
+    if (IEquals(inputName, "SetParent")) {
         Entity* parent = nullptr;
-        if (param == "!activator") parent = activator;
-        else {
-            auto v = world.FindEntitiesByName(param);
+        if (IEquals(param, "!activator") || IEquals(param, "!caller")) {
+            parent = activator;
+        } else if (IEquals(param, "!self")) {
+            parent = this;
+        } else {
+            auto v = world.ResolveTargets(param, activator, this);
             if (!v.empty()) parent = v[0];
         }
-        if (parent) {
-            m_parentId = parent->GetId();
-            m_parentOffset = m_position - parent->GetPosition();
-            if (HasBody() && m_ctx && m_ctx->physics)
-                m_ctx->physics->SetBodyGravityFactor(m_bodyId, 0.0f);
+
+        if (parent && parent != this) {
+            // Cycle guard: ensure 'this' is not already an ancestor of 'parent'
+            bool createsCycle = false;
+            uint32_t walkId = parent->m_parentId;
+            int guard = 0;
+            while (walkId != 0 && guard++ < 64) {
+                if (walkId == m_id) {
+                    createsCycle = true;
+                    break;
+                }
+                Entity* anc = world.GetEntityById(walkId);
+                walkId = anc ? anc->m_parentId : 0;
+            }
+
+            if (!createsCycle) {
+                m_parentId = parent->GetId();
+                glm::vec3 pAng = parent->GetAngles();
+                glm::mat4 pRot(1.0f);
+                pRot = glm::rotate(pRot, glm::radians(pAng.y), glm::vec3(0.0f, 1.0f, 0.0f));
+                pRot = glm::rotate(pRot, glm::radians(pAng.x), glm::vec3(1.0f, 0.0f, 0.0f));
+                pRot = glm::rotate(pRot, glm::radians(pAng.z), glm::vec3(0.0f, 0.0f, 1.0f));
+
+                glm::vec3 worldDelta = m_position - parent->GetPosition();
+                m_parentOffset = glm::vec3(glm::transpose(pRot) * glm::vec4(worldDelta, 0.0f));
+                m_parentAngleOffset = m_angles - pAng;
+
+                if (HasBody() && m_ctx && m_ctx->physics) {
+                    m_ctx->physics->SetBodyGravityFactor(m_bodyId, 0.0f);
+                    m_ctx->physics->SetBodyVelocity(m_bodyId, 0.0f, 0.0f, 0.0f);
+                }
+            }
+
         }
         return;
     }
-    if (inputName == "ClearParent") {
+
+    if (IEquals(inputName, "ClearParent")) {
         m_parentId = 0;
-
-        if (HasBody() && m_ctx && m_ctx->physics)
+        if (HasBody() && m_ctx && m_ctx->physics) {
             m_ctx->physics->SetBodyGravityFactor(m_bodyId, 1.0f);
-
+        }
         return;
-    }    
+    }
 }

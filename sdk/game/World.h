@@ -66,6 +66,7 @@ public:
     RETRO_API void RadiusDamage(const glm::vec3& center, float radius, float maxDamage,
                       float maxForce, Entity* attacker = nullptr);
     RETRO_API void GetRenderEntities(std::vector<EntityRenderData>& out) const;
+    RETRO_API Entity* SpawnEntityFromRecord(const MapData::EntityKV& rec);
 
     // Entity management
     template <typename T, typename... Args>
@@ -93,6 +94,9 @@ public:
     glm::vec3 GetPlayerPosition() const { return m_player.pos; }
     float     GetPlayerHealth() const { return m_playerHealth; }
     const std::vector<MapData::NodeData>& GetFilteredNavNodes() const { return m_filteredNavNodes; }
+
+    void SetPlayerState(PlayerState* ps) { m_playerState = ps; }
+    PlayerState* GetPlayerState() const  { return m_playerState; }
 
     void  DamagePlayer(float dmg) { m_pendingPlayerDamage += dmg; }
     float ConsumePlayerDamage() {
@@ -156,6 +160,9 @@ public:
     void CancelPendingEvents(Entity* source);
     void KillHierarchy(Entity* root);
 
+    Entity* GetPlayerEntity() const { return m_playerEntity; }
+    void SetPlayerEntity(Entity* ent) { m_playerEntity = ent; }
+
     static bool s_ioDebug;    
 private:
     void ProcessIOEvents(float dt);
@@ -194,6 +201,10 @@ private:
     WeaponSystem m_weaponSystem;
 
     std::vector<MapData::LogicNode> m_logicNodes;
+
+    Entity* m_playerEntity = nullptr;
+
+    PlayerState* m_playerState;
 };
 
 extern "C" RETRO_API World* CreateWorld();

@@ -1,7 +1,6 @@
+// prop_ragdoll.h
 #pragma once
+#include "prop_physics.h"
 
-#include "Entity.h"
-
-class prop_ragdoll : public Entity {
-
+class prop_ragdoll : public prop_physics {
 };

@@ -570,6 +570,139 @@ void DrawScenePanel(int* pSelEntity, int* pSelBrush, PanelResult& out)
                 ImGui::PopID();
             }
         }    
+
+        // ================= Hammer-Style Entity I/O Inspector =================
+        ImGui::Separator();
+        if (ImGui::CollapsingHeader("Outputs & Inputs", ImGuiTreeNodeFlags_DefaultOpen)) {
+            int myNodeIdx = g_logicGraph.FindNodeByEntityIndex(*pSelEntity);
+            const GdbClass* gdbCls = Property::Instance().GetClass(e.m_szName);
+
+            // --- Outgoing Wires (Outputs) ---
+            ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.35f, 1.0f), "Outputs (Outgoing):");
+            if (myNodeIdx >= 0) {
+                int delLink = -1;
+                for (int li = 0; li < static_cast<int>(g_logicGraph.mLinks.size()); ++li) {
+                    auto& lnk = g_logicGraph.mLinks[li];
+                    if (lnk.fromNodeIndex != myNodeIdx) continue;
+                    ImGui::PushID(li + 70000);
+
+                    const auto& dst = g_logicGraph.mNodes[lnk.toNodeIndex];
+                    const char* dstName = !dst.targetname.empty() ? dst.targetname.c_str() : dst.name.c_str();
+                    ImGui::BulletText("%s -> %s.%s", lnk.eventName.c_str(), dstName, lnk.inputName.c_str());
+                    if (!lnk.param.empty() || lnk.delay > 0.0f) {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("(%s, %.2fs)", lnk.param.c_str(), lnk.delay);
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("X")) delLink = li;
+                    ImGui::PopID();
+                }
+                if (delLink >= 0) g_logicGraph.RemoveLinkAt(delLink);
+            }
+
+            if (ImGui::Button("+ Add Output")) {
+                ImGui::OpenPopup("AddEntityOutputPopup");
+            }
+            if (ImGui::BeginPopup("AddEntityOutputPopup")) {
+                static int s_outIdx = 0;
+                static int s_targetEntIdx = 0;
+                static int s_inIdx = 0;
+                static char s_param[128] = "";
+                static float s_delay = 0.0f;
+
+                std::vector<std::string> outNames;
+                if (gdbCls) for (const auto& o : gdbCls->outputs) outNames.push_back(o.name);
+                if (outNames.empty()) outNames.push_back("OnTrigger");
+                if (s_outIdx >= static_cast<int>(outNames.size())) s_outIdx = 0;
+
+                if (ImGui::BeginCombo("My Output", outNames[s_outIdx].c_str())) {
+                    for (int i = 0; i < static_cast<int>(outNames.size()); ++i) {
+                        if (ImGui::Selectable(outNames[i].c_str(), i == s_outIdx)) s_outIdx = i;
+                    }
+                    ImGui::EndCombo();
+                }
+
+                // Target entity picker
+                std::vector<int> candidateEnts;
+                for (int i = 0; i < static_cast<int>(g_entities.size()); ++i) {
+                    candidateEnts.push_back(i);
+                }
+                if (s_targetEntIdx >= static_cast<int>(candidateEnts.size())) s_targetEntIdx = 0;
+
+                auto getEntLabel = [](int idx) -> std::string {
+                    const auto& ent = g_entities[idx];
+                    auto it = ent.m_properties.find("targetname");
+                    std::string tn = (it != ent.m_properties.end()) ? it->second : "";
+                    return tn.empty() ? (ent.m_szName + " #" + std::to_string(ent.m_id))
+                                      : (tn + " (" + ent.m_szName + ")");
+                };
+
+                if (!candidateEnts.empty()) {
+                    if (ImGui::BeginCombo("Target Entity", getEntLabel(candidateEnts[s_targetEntIdx]).c_str())) {
+                        for (int i = 0; i < static_cast<int>(candidateEnts.size()); ++i) {
+                            if (ImGui::Selectable(getEntLabel(candidateEnts[i]).c_str(), i == s_targetEntIdx)) {
+                                s_targetEntIdx = i;
+                                s_inIdx = 0;
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+
+                    const auto& targetEnt = g_entities[candidateEnts[s_targetEntIdx]];
+                    const GdbClass* targetCls = Property::Instance().GetClass(targetEnt.m_szName);
+                    std::vector<std::string> inNames;
+                    if (targetCls) for (const auto& inp : targetCls->inputs) inNames.push_back(inp.name);
+                    if (inNames.empty()) inNames.push_back("Trigger");
+                    if (s_inIdx >= static_cast<int>(inNames.size())) s_inIdx = 0;
+
+                    if (ImGui::BeginCombo("Via Input", inNames[s_inIdx].c_str())) {
+                        for (int i = 0; i < static_cast<int>(inNames.size()); ++i) {
+                            if (ImGui::Selectable(inNames[i].c_str(), i == s_inIdx)) s_inIdx = i;
+                        }
+                        ImGui::EndCombo();
+                    }
+
+                    ImGui::InputText("Parameter", s_param, sizeof(s_param));
+                    ImGui::DragFloat("Delay (s)", &s_delay, 0.05f, 0.0f, 3600.0f, "%.2f");
+
+                    if (ImGui::Button("Create Output")) {
+                        int fromNode = g_logicGraph.EnsureEntityNode(*pSelEntity);
+                        int toNode   = g_logicGraph.EnsureEntityNode(candidateEnts[s_targetEntIdx]);
+                        if (fromNode >= 0 && toNode >= 0) {
+                            LogicLinkData lnk;
+                            lnk.fromNodeIndex = fromNode;
+                            lnk.toNodeIndex   = toNode;
+                            lnk.eventName     = outNames[s_outIdx];
+                            lnk.inputName     = inNames[s_inIdx];
+                            lnk.param         = s_param;
+                            lnk.delay         = std::max(0.0f, s_delay);
+                            g_logicGraph.mLinks.push_back(std::move(lnk));
+                            g_bShowGraph = true;
+                        }
+                        ImGui::CloseCurrentPopup();
+                    }
+                }
+                ImGui::EndPopup();
+            }
+
+            // --- Incoming Wires (Inputs) ---
+            ImGui::Spacing();
+            ImGui::TextColored(ImVec4(0.45f, 0.78f, 1.0f, 1.0f), "Inputs (Incoming Callers):");
+            if (myNodeIdx >= 0) {
+                bool anyIn = false;
+                for (int li = 0; li < static_cast<int>(g_logicGraph.mLinks.size()); ++li) {
+                    const auto& lnk = g_logicGraph.mLinks[li];
+                    if (lnk.toNodeIndex != myNodeIdx) continue;
+                    anyIn = true;
+                    const auto& src = g_logicGraph.mNodes[lnk.fromNodeIndex];
+                    const char* srcName = !src.targetname.empty() ? src.targetname.c_str() : src.name.c_str();
+                    ImGui::BulletText("%s.%s -> %s", srcName, lnk.eventName.c_str(), lnk.inputName.c_str());
+                }
+                if (!anyIn) ImGui::TextDisabled("  (none)");
+            } else {
+                ImGui::TextDisabled("  (none)");
+            }
+        }        
     } 
     else if (*pSelBrush >= 0 && *pSelBrush < (int)g_brushes.size()) {
         CBrush& b = g_brushes[*pSelBrush];

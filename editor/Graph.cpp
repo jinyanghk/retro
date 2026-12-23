@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <queue>
 #include <unordered_map>
 
 namespace ed = ax::NodeEditor;
@@ -16,8 +17,6 @@ LogicGraphEditor g_logicGraph;
 namespace
 {
 
-    // Deterministic non-zero 64-bit ID encoding for ax::NodeEditor
-    // Tag bits [63:60]: 1 = Node, 2 = Output Pin, 3 = Input Pin, 4 = Link
     enum class IdTag : uint64_t
     {
         Node = 1ULL << 60,
@@ -89,7 +88,6 @@ namespace
         return static_cast<uint32_t>(raw & 0xFFFFFFFFULL);
     }
 
-    // Resolve entity pointer & FGD class definition for a LogicNodeData
     const GdbClass *ResolveNodeClass(const LogicNodeData &node, const CEntity **outEnt = nullptr)
     {
         const CEntity *found = nullptr;
@@ -125,63 +123,6 @@ namespace
         return Property::Instance().GetClass(clsName);
     }
 
-    // Collect full ordered list of Output pin names (FGD outputs + any extra names used by existing links)
-    std::vector<std::string> GetNodeOutputPins(const LogicGraphEditor &graph, int nodeIndex, const GdbClass *cls)
-    {
-        std::vector<std::string> pins;
-        if (cls)
-        {
-            for (const auto &o : cls->outputs)
-            {
-                pins.push_back(o.name);
-            }
-        }
-        for (const auto &link : graph.mLinks)
-        {
-            if (link.fromNodeIndex == nodeIndex && !link.eventName.empty())
-            {
-                if (std::find(pins.begin(), pins.end(), link.eventName) == pins.end())
-                {
-                    pins.push_back(link.eventName);
-                }
-            }
-        }
-        if (pins.empty())
-        {
-            pins.push_back("OnTrigger");
-        }
-        return pins;
-    }
-
-    // Collect full ordered list of Input pin names (FGD inputs + any extra names used by existing links)
-    std::vector<std::string> GetNodeInputPins(const LogicGraphEditor &graph, int nodeIndex, const GdbClass *cls)
-    {
-        std::vector<std::string> pins;
-        if (cls)
-        {
-            for (const auto &inp : cls->inputs)
-            {
-                pins.push_back(inp.name);
-            }
-        }
-        for (const auto &link : graph.mLinks)
-        {
-            if (link.toNodeIndex == nodeIndex && !link.inputName.empty())
-            {
-                if (std::find(pins.begin(), pins.end(), link.inputName) == pins.end())
-                {
-                    pins.push_back(link.inputName);
-                }
-            }
-        }
-        if (pins.empty())
-        {
-            pins.push_back("Trigger");
-        }
-        return pins;
-    }
-
-    // Draw a small Source-style pin icon (circle for input, arrow/chevron for output)
     void DrawPinIcon(bool isOutput, bool isConnected, ImU32 color)
     {
         ImVec2 size(12.0f, 12.0f);
@@ -198,24 +139,16 @@ namespace
                 ImVec2(p.x + 2.0f, p.y + 10.5f),
                 ImVec2(p.x + 4.0f, center.y)};
             if (isConnected)
-            {
                 dl->AddConvexPolyFilled(pts, 4, color);
-            }
             else
-            {
                 dl->AddPolyline(pts, 4, color, ImDrawFlags_Closed, 1.5f);
-            }
         }
         else
         {
             if (isConnected)
-            {
                 dl->AddCircleFilled(center, 4.5f, color, 12);
-            }
             else
-            {
                 dl->AddCircle(center, 4.5f, color, 12, 1.5f);
-            }
         }
     }
 
@@ -232,8 +165,8 @@ void LogicGraphEditor::EnsureContext()
         return;
 
     ed::Config config;
-    config.SettingsFile = nullptr;  // Do not write NodeEditor.json; map JSON owns positions
-    config.NavigateButtonIndex = 2; // Middle-mouse drag to pan
+    config.SettingsFile = nullptr;
+    config.NavigateButtonIndex = 2;
     m_context = ed::CreateEditor(&config);
 
     ed::SetCurrentEditor(m_context);
@@ -262,7 +195,176 @@ void LogicGraphEditor::DestroyContext()
     }
 }
 
-void LogicGraphEditor::DrawNode(int nodeIndex)
+void LogicGraphEditor::BuildFrameCache(std::vector<FrameNodeCache> &cache) const
+{
+    const size_t N = mNodes.size();
+    cache.assign(N, {});
+
+    std::unordered_map<std::string, const CEntity *> byTargetname;
+    std::unordered_map<uint64_t, const CEntity *> byId;
+    byTargetname.reserve(g_entities.size());
+    byId.reserve(g_entities.size());
+
+    for (const auto &e : g_entities)
+    {
+        byId[e.m_id] = &e;
+        auto it = e.m_properties.find("targetname");
+        if (it != e.m_properties.end() && !it->second.empty())
+        {
+            byTargetname.emplace(it->second, &e);
+        }
+    }
+
+    for (size_t i = 0; i < N; ++i)
+    {
+        const auto &node = mNodes[i];
+        const CEntity *found = nullptr;
+        if (!node.targetname.empty())
+        {
+            auto it = byTargetname.find(node.targetname);
+            if (it != byTargetname.end())
+                found = it->second;
+        }
+        if (!found && node.entityId != 0)
+        {
+            auto it = byId.find(node.entityId);
+            if (it != byId.end())
+                found = it->second;
+        }
+
+        cache[i].resolved = (found != nullptr);
+        std::string clsName = found ? found->m_szName : node.classname;
+        cache[i].cls = clsName.empty() ? nullptr : Property::Instance().GetClass(clsName);
+
+        auto &inPins = cache[i].inPins;
+        auto &outPins = cache[i].outPins;
+
+        if (m_bShowUnusedPins && cache[i].cls)
+        {
+            for (const auto &inp : cache[i].cls->inputs)
+                inPins.push_back(inp.name);
+            for (const auto &out : cache[i].cls->outputs)
+                outPins.push_back(out.name);
+        }
+        else
+        {
+            for (const auto &name : node.extraInPins)
+            {
+                if (std::find(inPins.begin(), inPins.end(), name) == inPins.end())
+                    inPins.push_back(name);
+            }
+            for (const auto &name : node.extraOutPins)
+            {
+                if (std::find(outPins.begin(), outPins.end(), name) == outPins.end())
+                    outPins.push_back(name);
+            }
+        }
+    }
+
+    for (const auto &link : mLinks)
+    {
+        if (link.fromNodeIndex >= 0 && static_cast<size_t>(link.fromNodeIndex) < N && !link.eventName.empty())
+        {
+            auto &outPins = cache[link.fromNodeIndex].outPins;
+            if (std::find(outPins.begin(), outPins.end(), link.eventName) == outPins.end())
+            {
+                outPins.push_back(link.eventName);
+            }
+        }
+        if (link.toNodeIndex >= 0 && static_cast<size_t>(link.toNodeIndex) < N && !link.inputName.empty())
+        {
+            auto &inPins = cache[link.toNodeIndex].inPins;
+            if (std::find(inPins.begin(), inPins.end(), link.inputName) == inPins.end())
+            {
+                inPins.push_back(link.inputName);
+            }
+        }
+    }
+
+    for (size_t i = 0; i < N; ++i)
+    {
+        if (cache[i].inPins.empty())
+        {
+            if (cache[i].cls && !cache[i].cls->inputs.empty())
+                cache[i].inPins.push_back(cache[i].cls->inputs[0].name);
+            else
+                cache[i].inPins.push_back("Trigger");
+        }
+        if (cache[i].outPins.empty())
+        {
+            if (cache[i].cls && !cache[i].cls->outputs.empty())
+                cache[i].outPins.push_back(cache[i].cls->outputs[0].name);
+            else
+                cache[i].outPins.push_back("OnTrigger");
+        }
+    }
+}
+
+std::vector<bool> LogicGraphEditor::ComputeVisibleNodeMask() const
+{
+    const size_t N = mNodes.size();
+    std::vector<bool> visible(N, false);
+    if (N == 0)
+        return visible;
+
+    if (m_scopeMode == GraphScopeMode::FullMap)
+    {
+        if (!m_bHideUnconnected)
+        {
+            std::fill(visible.begin(), visible.end(), true);
+            return visible;
+        }
+        for (const auto &link : mLinks)
+        {
+            if (link.fromNodeIndex >= 0 && static_cast<size_t>(link.fromNodeIndex) < N)
+                visible[link.fromNodeIndex] = true;
+            if (link.toNodeIndex >= 0 && static_cast<size_t>(link.toNodeIndex) < N)
+                visible[link.toNodeIndex] = true;
+        }
+        return visible;
+    }
+
+    int focusIdx = -1;
+    if (g_iSelectedEntity >= 0 && static_cast<size_t>(g_iSelectedEntity) < g_entities.size())
+    {
+        focusIdx = FindNodeByEntityIndex(g_iSelectedEntity);
+    }
+    if (focusIdx < 0)
+        return visible;
+
+    int maxHops = (m_scopeMode == GraphScopeMode::Selected1Hop) ? 1 : 2;
+    std::vector<int> dist(N, -1);
+    std::queue<int> q;
+    dist[focusIdx] = 0;
+    visible[focusIdx] = true;
+    q.push(focusIdx);
+
+    while (!q.empty())
+    {
+        int u = q.front();
+        q.pop();
+        if (dist[u] >= maxHops)
+            continue;
+
+        for (const auto &link : mLinks)
+        {
+            int neighbor = -1;
+            if (link.fromNodeIndex == u)
+                neighbor = link.toNodeIndex;
+            else if (link.toNodeIndex == u)
+                neighbor = link.fromNodeIndex;
+            if (neighbor >= 0 && static_cast<size_t>(neighbor) < N && dist[neighbor] == -1)
+            {
+                dist[neighbor] = dist[u] + 1;
+                visible[neighbor] = true;
+                q.push(neighbor);
+            }
+        }
+    }
+    return visible;
+}
+
+void LogicGraphEditor::DrawNode(int nodeIndex, FrameNodeCache &nodeCache)
 {
     LogicNodeData &node = mNodes[nodeIndex];
     if (node.uid == 0)
@@ -270,30 +372,30 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
 
     ed::NodeId nodeId = MakeNodeId(node.uid);
 
-    // Push position from map data when newly loaded or moved programmatically
     if (node.posDirty)
     {
         ed::SetNodePosition(nodeId, ImVec2(node.x, node.y));
         node.posDirty = false;
     }
 
-    const CEntity *ent = nullptr;
-    const GdbClass *cls = ResolveNodeClass(node, &ent);
-    if (ent && !ent->m_szName.empty())
-    {
-        node.classname = ent->m_szName;
-    }
+    const GdbClass *cls = nodeCache.cls;
+    const auto &inputPins = nodeCache.inPins;
+    const auto &outputPins = nodeCache.outPins;
 
-    std::vector<std::string> inputPins = GetNodeInputPins(*this, nodeIndex, cls);
-    std::vector<std::string> outputPins = GetNodeOutputPins(*this, nodeIndex, cls);
-
-    // Header title & accent color
     std::string title = !node.targetname.empty() ? node.targetname : node.name;
     if (title.empty())
         title = !node.classname.empty() ? node.classname : "Entity";
 
+    bool isFocused = (g_iSelectedEntity >= 0 &&
+                      static_cast<size_t>(g_iSelectedEntity) < g_entities.size() &&
+                      FindNodeByEntityIndex(g_iSelectedEntity) == nodeIndex);
+
     ImU32 headerColor = IM_COL32(55, 95, 145, 255);
-    if (node.classname.rfind("logic_", 0) == 0)
+    if (isFocused)
+    {
+        headerColor = IM_COL32(210, 150, 35, 255);
+    }
+    else if (node.classname.rfind("logic_", 0) == 0)
     {
         headerColor = IM_COL32(48, 122, 74, 255);
     }
@@ -305,9 +407,9 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
     {
         headerColor = IM_COL32(62, 108, 152, 255);
     }
-    else if (!ent)
+    else if (!nodeCache.resolved)
     {
-        headerColor = IM_COL32(120, 48, 48, 255); // Missing/unresolved targetname warning tint
+        headerColor = IM_COL32(120, 48, 48, 255);
     }
 
     ed::BeginNode(nodeId);
@@ -341,10 +443,9 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
         headerColor, 1.0f);
     ImGui::Dummy(ImVec2(headerMax.x - headerMin.x, 5.0f));
 
-    // --- Body: Two Columns (Left = Inputs, Right = Outputs) ---
-    // Column 1: Inputs
+    // --- Body: Left Inputs | Right Outputs ---
     ImGui::BeginGroup();
-    for (uint16_t i = 0; i < (uint16_t)inputPins.size(); ++i)
+    for (uint16_t i = 0; i < static_cast<uint16_t>(inputPins.size()); ++i)
     {
         const std::string &inpName = inputPins[i];
         bool connected = false;
@@ -367,7 +468,6 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
         ImGui::TextUnformatted(inpName.c_str());
         ed::EndPin();
 
-        // Tooltip with FGD parameter type & description
         if (cls && ImGui::IsItemHovered())
         {
             for (const auto &fgdInp : cls->inputs)
@@ -378,9 +478,7 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
                     ImGui::BeginTooltip();
                     ImGui::Text("%s (%s)", fgdInp.name.c_str(), fgdInp.type.c_str());
                     if (!fgdInp.description.empty())
-                    {
                         ImGui::TextWrapped("%s", fgdInp.description.c_str());
-                    }
                     ImGui::EndTooltip();
                     ed::Resume();
                     break;
@@ -388,11 +486,19 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
             }
         }
     }
+    if (!m_bShowUnusedPins && cls && !cls->inputs.empty())
+    {
+        if (ImGui::SmallButton("+ In"))
+        {
+            ed::Suspend();
+            ImGui::OpenPopup("AddInputPinPopup");
+            ed::Resume();
+        }
+    }
     ImGui::EndGroup();
 
     ImGui::SameLine(0.0f, 24.0f);
 
-    // Column 2: Outputs (right-aligned text + output icon)
     ImGui::BeginGroup();
     float maxOutWidth = 0.0f;
     for (const auto &outName : outputPins)
@@ -402,7 +508,7 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
             maxOutWidth = w;
     }
 
-    for (uint16_t i = 0; i < (uint16_t)outputPins.size(); ++i)
+    for (uint16_t i = 0; i < static_cast<uint16_t>(outputPins.size()); ++i)
     {
         const std::string &outName = outputPins[i];
         bool connected = false;
@@ -431,7 +537,6 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
         DrawPinIcon(true, connected, IM_COL32(255, 175, 85, 255));
         ed::EndPin();
 
-        // Tooltip with FGD output description
         if (cls && ImGui::IsItemHovered())
         {
             for (const auto &fgdOut : cls->outputs)
@@ -442,9 +547,7 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
                     ImGui::BeginTooltip();
                     ImGui::Text("%s (%s)", fgdOut.name.c_str(), fgdOut.type.c_str());
                     if (!fgdOut.description.empty())
-                    {
                         ImGui::TextWrapped("%s", fgdOut.description.c_str());
-                    }
                     ImGui::EndTooltip();
                     ed::Resume();
                     break;
@@ -452,96 +555,150 @@ void LogicGraphEditor::DrawNode(int nodeIndex)
             }
         }
     }
+    if (!m_bShowUnusedPins && cls && !cls->outputs.empty())
+    {
+        if (ImGui::SmallButton("+ Out"))
+        {
+            ed::Suspend();
+            ImGui::OpenPopup("AddOutputPinPopup");
+            ed::Resume();
+        }
+    }
     ImGui::EndGroup();
+
+    // Suspended FGD Pin Pickers
+    ed::Suspend();
+    if (ImGui::BeginPopup("AddInputPinPopup"))
+    {
+        if (cls)
+        {
+            for (const auto &inp : cls->inputs)
+            {
+                if (ImGui::MenuItem(inp.name.c_str()))
+                {
+                    if (std::find(node.extraInPins.begin(), node.extraInPins.end(), inp.name) == node.extraInPins.end())
+                    {
+                        node.extraInPins.push_back(inp.name);
+                    }
+                }
+            }
+        }
+        ImGui::EndPopup();
+    }
+    if (ImGui::BeginPopup("AddOutputPinPopup"))
+    {
+        if (cls)
+        {
+            for (const auto &out : cls->outputs)
+            {
+                if (ImGui::MenuItem(out.name.c_str()))
+                {
+                    if (std::find(node.extraOutPins.begin(), node.extraOutPins.end(), out.name) == node.extraOutPins.end())
+                    {
+                        node.extraOutPins.push_back(out.name);
+                    }
+                }
+            }
+        }
+        ImGui::EndPopup();
+    }
+    ed::Resume();
 
     ImGui::PopID();
     ed::EndNode();
 
-    // Sync dragged position back to LogicNodeData
     ImVec2 pos = ed::GetNodePosition(nodeId);
     node.x = pos.x;
     node.y = pos.y;
 }
 
-int LogicGraphEditor::FindNodeByUid(uint32_t uid) const {
-    for (size_t i = 0; i != mNodes.size(); ++i) {
-        if (mNodes[i].uid == uid) {
+int LogicGraphEditor::FindNodeByUid(uint32_t uid) const
+{
+    for (size_t i = 0; i != mNodes.size(); ++i)
+    {
+        if (mNodes[i].uid == uid)
             return static_cast<int>(i);
-        }
     }
     return -1;
 }
 
-int LogicGraphEditor::FindLinkByUid(uint32_t uid) const {
-    for (size_t i = 0; i != mLinks.size(); ++i) {
-        if (mLinks[i].uid == uid) {
+int LogicGraphEditor::FindLinkByUid(uint32_t uid) const
+{
+    for (size_t i = 0; i != mLinks.size(); ++i)
+    {
+        if (mLinks[i].uid == uid)
             return static_cast<int>(i);
-        }
     }
     return -1;
 }
 
-int LogicGraphEditor::FindNodeByEntityIndex(int entityIndex) const {
-    if (entityIndex < 0 || static_cast<size_t>(entityIndex) >= g_entities.size()) {
+int LogicGraphEditor::FindNodeByEntityIndex(int entityIndex) const
+{
+    if (entityIndex < 0 || static_cast<size_t>(entityIndex) >= g_entities.size())
         return -1;
-    }
-    const auto& ent = g_entities[entityIndex];
+    const auto &ent = g_entities[entityIndex];
     auto it = ent.m_properties.find("targetname");
-    if (it != ent.m_properties.end() && !it->second.empty()) {
+    if (it != ent.m_properties.end() && !it->second.empty())
+    {
         int idx = FindNodeByTargetname(it->second);
-        if (idx >= 0) {
+        if (idx >= 0)
             return idx;
-        }
     }
-    for (size_t i = 0; i != mNodes.size(); ++i) {
-        if (mNodes[i].entityId == ent.m_id) {
+    for (size_t i = 0; i != mNodes.size(); ++i)
+    {
+        if (mNodes[i].entityId == ent.m_id)
             return static_cast<int>(i);
-        }
     }
     return -1;
 }
 
-int LogicGraphEditor::FindNodeByTargetname(const std::string& tname) const {
-    if (tname.empty()) {
+int LogicGraphEditor::FindNodeByTargetname(const std::string &tname) const
+{
+    if (tname.empty())
         return -1;
-    }
-    for (size_t i = 0; i != mNodes.size(); ++i) {
-        if (mNodes[i].targetname == tname) {
+    for (size_t i = 0; i != mNodes.size(); ++i)
+    {
+        if (mNodes[i].targetname == tname)
             return static_cast<int>(i);
-        }
     }
     return -1;
 }
 
-void LogicGraphEditor::RemoveNodeAt(int nodeIndex) {
-    if (nodeIndex < 0 || static_cast<size_t>(nodeIndex) >= mNodes.size()) {
+void LogicGraphEditor::RemoveLinkAt(int linkIndex)
+{
+    if (linkIndex < 0 || static_cast<size_t>(linkIndex) >= mLinks.size())
         return;
-    }
+    if (m_selectedLink == linkIndex)
+        m_selectedLink = -1;
+    else if (m_selectedLink > linkIndex)
+        m_selectedLink--;
+    mLinks.erase(mLinks.begin() + linkIndex);
+}
 
-    for (int i = static_cast<int>(mLinks.size()) - 1; i >= 0; --i) {
-        if (mLinks[i].fromNodeIndex == nodeIndex || mLinks[i].toNodeIndex == nodeIndex) {
-            if (m_selectedLink == i) {
-                m_selectedLink = -1;
-            } else if (m_selectedLink > i) {
-                m_selectedLink--;
-            }
-            mLinks.erase(mLinks.begin() + i);
-        } else {
-            if (mLinks[i].fromNodeIndex > nodeIndex) {
+void LogicGraphEditor::RemoveNodeAt(int nodeIndex)
+{
+    if (nodeIndex < 0 || static_cast<size_t>(nodeIndex) >= mNodes.size())
+        return;
+
+    for (int i = static_cast<int>(mLinks.size()) - 1; i >= 0; --i)
+    {
+        if (mLinks[i].fromNodeIndex == nodeIndex || mLinks[i].toNodeIndex == nodeIndex)
+        {
+            RemoveLinkAt(i);
+        }
+        else
+        {
+            if (mLinks[i].fromNodeIndex > nodeIndex)
                 mLinks[i].fromNodeIndex--;
-            }
-            if (mLinks[i].toNodeIndex > nodeIndex) {
+            if (mLinks[i].toNodeIndex > nodeIndex)
                 mLinks[i].toNodeIndex--;
-            }
         }
     }
-
     mNodes.erase(mNodes.begin() + nodeIndex);
 }
 
-void LogicGraphEditor::HandleCreationAndDeletion()
+void LogicGraphEditor::HandleCreationAndDeletion(const std::vector<FrameNodeCache> &cache)
 {
-    // 1. Interactive link creation
     if (ed::BeginCreate(ImColor(255, 210, 100), 2.5f))
     {
         ed::PinId startPinId, endPinId;
@@ -556,7 +713,6 @@ void LogicGraphEditor::HandleCreationAndDeletion()
                 bool okA = DecodePinId(startPinId, startIsOut, startNodeUid, startSlot);
                 bool okB = DecodePinId(endPinId, endIsOut, endNodeUid, endSlot);
 
-                // Normalize so A is Output and B is Input
                 if (okA && okB && !startIsOut && endIsOut)
                 {
                     std::swap(startPinId, endPinId);
@@ -573,16 +729,16 @@ void LogicGraphEditor::HandleCreationAndDeletion()
                 {
                     int fromIdx = FindNodeByUid(startNodeUid);
                     int toIdx = FindNodeByUid(endNodeUid);
-                    if (fromIdx < 0 || toIdx < 0)
+                    if (fromIdx < 0 || toIdx < 0 ||
+                        static_cast<size_t>(fromIdx) >= cache.size() ||
+                        static_cast<size_t>(toIdx) >= cache.size())
                     {
                         ed::RejectNewItem(ImColor(255, 70, 70), 2.0f);
                     }
                     else if (ed::AcceptNewItem(ImColor(110, 235, 130), 3.0f))
                     {
-                        const GdbClass *fromCls = ResolveNodeClass(mNodes[fromIdx]);
-                        const GdbClass *toCls = ResolveNodeClass(mNodes[toIdx]);
-                        auto outPins = GetNodeOutputPins(*this, fromIdx, fromCls);
-                        auto inPins = GetNodeInputPins(*this, toIdx, toCls);
+                        const auto &outPins = cache[fromIdx].outPins;
+                        const auto &inPins = cache[toIdx].inPins;
 
                         LogicLinkData newLink;
                         newLink.uid = m_nextUid++;
@@ -602,7 +758,6 @@ void LogicGraphEditor::HandleCreationAndDeletion()
     }
     ed::EndCreate();
 
-    // 2. Interactive deletion (Delete key or context menu)
     if (ed::BeginDelete())
     {
         ed::LinkId deletedLinkId;
@@ -610,16 +765,9 @@ void LogicGraphEditor::HandleCreationAndDeletion()
         {
             if (ed::AcceptDeletedItem())
             {
-                uint32_t linkUid = DecodeLinkUid(deletedLinkId);
-                int idx = FindLinkByUid(linkUid);
+                int idx = FindLinkByUid(DecodeLinkUid(deletedLinkId));
                 if (idx >= 0)
-                {
-                    if (m_selectedLink == idx)
-                        m_selectedLink = -1;
-                    else if (m_selectedLink > idx)
-                        m_selectedLink--;
-                    mLinks.erase(mLinks.begin() + idx);
-                }
+                    RemoveLinkAt(idx);
             }
         }
 
@@ -628,18 +776,14 @@ void LogicGraphEditor::HandleCreationAndDeletion()
         {
             if (ed::AcceptDeletedItem())
             {
-                uint32_t nodeUid = DecodeNodeUid(deletedNodeId);
-                int idx = FindNodeByUid(nodeUid);
+                int idx = FindNodeByUid(DecodeNodeUid(deletedNodeId));
                 if (idx >= 0)
-                {
                     RemoveNodeAt(idx);
-                }
             }
         }
     }
     ed::EndDelete();
 
-    // 3. Context menus (suspend NodeEditor canvas for standard ImGui popups)
     ed::Suspend();
 
     ed::NodeId ctxNodeId;
@@ -703,11 +847,7 @@ void LogicGraphEditor::HandleCreationAndDeletion()
             }
             if (ImGui::MenuItem("Delete Link"))
             {
-                if (m_selectedLink == m_contextLinkIndex)
-                    m_selectedLink = -1;
-                else if (m_selectedLink > m_contextLinkIndex)
-                    m_selectedLink--;
-                mLinks.erase(mLinks.begin() + m_contextLinkIndex);
+                RemoveLinkAt(m_contextLinkIndex);
                 m_contextLinkIndex = -1;
             }
         }
@@ -737,7 +877,6 @@ void LogicGraphEditor::HandleCreationAndDeletion()
 
 void LogicGraphEditor::DrawLinkInspector()
 {
-    // Sync selection state from NodeEditor
     int selCount = ed::GetSelectedObjectCount();
     if (selCount > 0)
     {
@@ -787,95 +926,117 @@ void LogicGraphEditor::DrawLinkInspector()
     ImGui::SameLine();
     if (ImGui::Button("Delete Wire"))
     {
-        mLinks.erase(mLinks.begin() + m_selectedLink);
-        m_selectedLink = -1;
+        RemoveLinkAt(m_selectedLink);
     }
 }
 
 void LogicGraphEditor::AutoLayout()
 {
-    if (mNodes.empty()) return;
+    if (mNodes.empty())
+        return;
     const int N = static_cast<int>(mNodes.size());
 
-    // --- 1. 建无向邻接 + 有向边 ---
-    std::vector<std::vector<int>> undir(N), adj(N);
+    std::vector<FrameNodeCache> cache;
+    BuildFrameCache(cache);
+
+    std::vector<std::vector<int>> undir(N), adj(N), pred(N);
     std::vector<bool> connected(N, false);
     for (const auto &l : mLinks)
     {
-        if (l.fromNodeIndex < 0 || l.fromNodeIndex >= N) continue;
-        if (l.toNodeIndex   < 0 || l.toNodeIndex   >= N) continue;
-        if (l.fromNodeIndex == l.toNodeIndex) continue;
+        if (l.fromNodeIndex < 0 || l.fromNodeIndex >= N)
+            continue;
+        if (l.toNodeIndex < 0 || l.toNodeIndex >= N)
+            continue;
+        if (l.fromNodeIndex == l.toNodeIndex)
+            continue;
         undir[l.fromNodeIndex].push_back(l.toNodeIndex);
         undir[l.toNodeIndex].push_back(l.fromNodeIndex);
         adj[l.fromNodeIndex].push_back(l.toNodeIndex);
+        pred[l.toNodeIndex].push_back(l.fromNodeIndex);
         connected[l.fromNodeIndex] = true;
-        connected[l.toNodeIndex]   = true;
+        connected[l.toNodeIndex] = true;
     }
 
-    // --- 2. 找连通分量 ---
     std::vector<int> compId(N, -1);
     std::vector<std::vector<int>> comps;
     for (int i = 0; i < N; ++i)
     {
-        if (compId[i] != -1) continue;
-        if (!connected[i]) { compId[i] = -2; continue; }
+        if (compId[i] != -1)
+            continue;
+        if (!connected[i])
+        {
+            compId[i] = -2;
+            continue;
+        }
         std::vector<int> comp;
-        std::vector<int> stack = { i };
-        compId[i] = (int)comps.size();
+        std::vector<int> stack = {i};
+        compId[i] = static_cast<int>(comps.size());
         while (!stack.empty())
         {
-            int u = stack.back(); stack.pop_back();
+            int u = stack.back();
+            stack.pop_back();
             comp.push_back(u);
             for (int v : undir[u])
+            {
                 if (compId[v] == -1)
                 {
-                    compId[v] = (int)comps.size();
+                    compId[v] = static_cast<int>(comps.size());
                     stack.push_back(v);
                 }
+            }
         }
         comps.push_back(std::move(comp));
     }
 
-    // --- 3. 尺寸估算 ---
-    auto estimateWidth = [&](int nodeIndex) -> float {
+    auto estimateWidth = [&](int nodeIndex) -> float
+    {
         const auto &node = mNodes[nodeIndex];
-        const GdbClass *cls = ResolveNodeClass(node);
-        int nIn  = cls ? static_cast<int>(cls->inputs.size())  : 3;
-        int nOut = cls ? static_cast<int>(cls->outputs.size()) : 3;
-        float w = 160.0f + 8.0f * std::max(nIn, nOut);
-        float titleW = ImGui::CalcTextSize(node.targetname.c_str()).x + 32.0f;
-        return std::max(w, titleW);
+        int maxPinLen = 8;
+        for (const auto &s : cache[nodeIndex].inPins)
+            maxPinLen = std::max(maxPinLen, static_cast<int>(s.size()));
+        for (const auto &s : cache[nodeIndex].outPins)
+            maxPinLen = std::max(maxPinLen, static_cast<int>(s.size()));
+        float pinColsW = 140.0f + maxPinLen * 7.0f;
+        float titleW = static_cast<float>(node.targetname.size()) * 7.5f + 40.0f;
+        return std::max({190.0f, pinColsW, titleW});
     };
-    auto estimateHeight = [&](int nodeIndex) -> float {
-        const auto &node = mNodes[nodeIndex];
-        const GdbClass *cls = ResolveNodeClass(node);
-        int nIn  = cls ? static_cast<int>(cls->inputs.size())  : 3;
-        int nOut = cls ? static_cast<int>(cls->outputs.size()) : 3;
-        return 70.0f + 22.0f * std::max(nIn, nOut);
+    auto estimateHeight = [&](int nodeIndex) -> float
+    {
+        int rows = std::max(static_cast<int>(cache[nodeIndex].inPins.size()),
+                            static_cast<int>(cache[nodeIndex].outPins.size()));
+        return 68.0f + 22.0f * std::max(1, rows);
     };
 
-    // --- 4. 分量内部布局 ---
-    struct Placement { int idx; float rx, ry; };
-    struct CompBox {
+    struct Placement
+    {
+        int idx;
+        float rx, ry;
+    };
+    struct CompBox
+    {
         float width = 0, height = 0;
         std::vector<Placement> placements;
     };
     std::vector<CompBox> boxes;
 
-    const float kNodeGapX = 60.0f;
-    const float kNodeGapY = 24.0f;
-    const float kMaxColH  = 1400.0f;
+    const float kNodeGapX = 70.0f;
+    const float kNodeGapY = 26.0f;
+    const float kMaxColH = 1400.0f;
 
     for (const auto &comp : comps)
     {
-        std::unordered_map<int,int> localIndeg;
-        for (int u : comp) localIndeg[u] = 0;
+        std::unordered_map<int, int> localIndeg;
+        for (int u : comp)
+            localIndeg[u] = 0;
         for (int u : comp)
             for (int v : adj[u])
-                if (localIndeg.count(v)) localIndeg[v]++;
+                if (localIndeg.count(v))
+                    localIndeg[v]++;
 
         std::vector<int> q;
-        for (int u : comp) if (localIndeg[u] == 0) q.push_back(u);
+        for (int u : comp)
+            if (localIndeg[u] == 0)
+                q.push_back(u);
         std::vector<int> topo;
         topo.reserve(comp.size());
         for (size_t qi = 0; qi < q.size(); ++qi)
@@ -883,42 +1044,75 @@ void LogicGraphEditor::AutoLayout()
             int u = q[qi];
             topo.push_back(u);
             for (int v : adj[u])
-                if (localIndeg.count(v) && --localIndeg[v] == 0) q.push_back(v);
+                if (localIndeg.count(v) && --localIndeg[v] == 0)
+                    q.push_back(v);
         }
         std::vector<bool> inTopo(N, false);
-        for (int u : topo) inTopo[u] = true;
-        for (int u : comp) if (!inTopo[u]) topo.push_back(u);
+        for (int u : topo)
+            inTopo[u] = true;
+        for (int u : comp)
+            if (!inTopo[u])
+                topo.push_back(u);
 
-        std::unordered_map<int,int> layer;
-        for (int u : comp) layer[u] = 0;
+        std::unordered_map<int, int> layer;
+        for (int u : comp)
+            layer[u] = 0;
         for (int u : topo)
             for (int v : adj[u])
                 if (layer.count(v))
                     layer[v] = std::max(layer[v], layer[u] + 1);
 
         int maxL = 0;
-        for (int u : comp) maxL = std::max(maxL, layer[u]);
+        for (int u : comp)
+            maxL = std::max(maxL, layer[u]);
         std::vector<std::vector<int>> byL(maxL + 1);
-        for (int u : comp) byL[layer[u]].push_back(u);
+        for (int u : comp)
+            byL[layer[u]].push_back(u);
 
         CompBox box;
-        float xCur = 0;
+        float xCur = 0.0f;
+        std::unordered_map<int, float> placedY;
+
         for (int L = 0; L <= maxL; ++L)
         {
-            float colW = 0;
-            for (int u : byL[L]) colW = std::max(colW, estimateWidth(u));
+            if (L > 0)
+            {
+                std::unordered_map<int, float> bary;
+                for (int u : byL[L])
+                {
+                    float sumY = 0.0f;
+                    int cnt = 0;
+                    for (int p : pred[u])
+                    {
+                        auto it = placedY.find(p);
+                        if (it != placedY.end())
+                        {
+                            sumY += it->second;
+                            cnt++;
+                        }
+                    }
+                    bary[u] = (cnt > 0) ? (sumY / static_cast<float>(cnt)) : 1e9f;
+                }
+                std::stable_sort(byL[L].begin(), byL[L].end(), [&](int a, int b)
+                                 { return bary[a] < bary[b]; });
+            }
 
-            float yCur = 0;
+            float colW = 0.0f;
+            for (int u : byL[L])
+                colW = std::max(colW, estimateWidth(u));
+
+            float yCur = 0.0f;
             float subX = xCur;
             for (int u : byL[L])
             {
                 float h = estimateHeight(u);
-                if (yCur > 0 && yCur + h > kMaxColH)
+                if (yCur > 0.0f && yCur + h > kMaxColH)
                 {
                     subX += colW + kNodeGapX * 0.5f;
-                    yCur = 0;
+                    yCur = 0.0f;
                 }
-                box.placements.push_back({ u, subX, yCur });
+                box.placements.push_back({u, subX, yCur});
+                placedY[u] = yCur + h * 0.5f;
                 yCur += h + kNodeGapY;
                 box.height = std::max(box.height, yCur);
             }
@@ -929,26 +1123,24 @@ void LogicGraphEditor::AutoLayout()
         boxes.push_back(std::move(box));
     }
 
-    // --- 5. 分量网格 ---
     const float kCompPadX = 60.0f;
     const float kCompPadY = 80.0f;
-    const float kOriginX  = 80.0f;
-    const float kOriginY  = 80.0f;
+    const float kOriginX = 80.0f;
+    const float kOriginY = 80.0f;
 
-    float totalArea = 0;
+    float totalArea = 0.0f;
     for (const auto &b : boxes)
         totalArea += (b.width + kCompPadX) * (b.height + kCompPadY);
-    float targetWidth = std::sqrt(std::max(totalArea, 1.0f) * 2.2f);
-    targetWidth = std::max(targetWidth, 1400.0f);
+    float targetWidth = std::max(std::sqrt(std::max(totalArea, 1.0f) * 2.2f), 1400.0f);
 
-    float curX = kOriginX, curY = kOriginY, rowMaxH = 0;
+    float curX = kOriginX, curY = kOriginY, rowMaxH = 0.0f;
     for (auto &b : boxes)
     {
         if (curX > kOriginX && curX + b.width > kOriginX + targetWidth)
         {
             curX = kOriginX;
             curY += rowMaxH + kCompPadY;
-            rowMaxH = 0;
+            rowMaxH = 0.0f;
         }
         for (auto &p : b.placements)
         {
@@ -960,19 +1152,21 @@ void LogicGraphEditor::AutoLayout()
         rowMaxH = std::max(rowMaxH, b.height);
     }
 
-    // --- 6. 孤立节点：放远处，避免把主体缩太小 ---
     int isolatedCount = 0;
-    for (int i = 0; i < N; ++i) if (!connected[i]) isolatedCount++;
+    for (int i = 0; i < N; ++i)
+        if (!connected[i])
+            isolatedCount++;
     if (isolatedCount > 0)
     {
         float isoBaseY = curY + rowMaxH + 400.0f;
-        int isoCols = std::max(1, (int)std::ceil(std::sqrt((double)isolatedCount * 1.5f)));
+        int isoCols = std::max(1, static_cast<int>(std::ceil(std::sqrt(static_cast<double>(isolatedCount) * 1.5))));
         float isoCellW = 260.0f;
-        float isoCellH = 160.0f;
+        float isoCellH = 140.0f;
         int k = 0;
         for (int i = 0; i < N; ++i)
         {
-            if (connected[i]) continue;
+            if (connected[i])
+                continue;
             int col = k % isoCols;
             int row = k / isoCols;
             mNodes[i].x = kOriginX + col * isoCellW;
@@ -983,147 +1177,134 @@ void LogicGraphEditor::AutoLayout()
     }
 }
 
-void LogicGraphEditor::DrawPanel()
-{
+void LogicGraphEditor::DrawPanel() {
     EnsureContext();
 
-    // Top toolbar
-    if (ImGui::Button("Frame All"))
-    {
+    bool hasValidSelection = (g_iSelectedEntity >= 0) &&
+                             (g_entities.size() > static_cast< size_t >(g_iSelectedEntity));
+
+    uint64_t currentSelId = 0;
+    if (hasValidSelection) {
+        currentSelId = g_entities[g_iSelectedEntity].m_id;
+    }
+    if (m_scopeMode != GraphScopeMode::FullMap && currentSelId != m_lastScopedEntityId) {
+        m_lastScopedEntityId = currentSelId;
+        if (currentSelId != 0) m_requestNavigateAll = true;
+    }
+
+    const char* scopeLabels[3] = { "Selected (1-Hop)", "Selected (2-Hop)", "Full Map" };
+    int scopeIdx = static_cast< int >(m_scopeMode);
+    ImGui::SetNextItemWidth(145.0f);
+    if (ImGui::Combo("##GraphScope", &scopeIdx, scopeLabels, 3)) {
+        m_scopeMode = static_cast< GraphScopeMode >(scopeIdx);
         m_requestNavigateAll = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Auto Layout"))
-    {
+    if (ImGui::Button("Frame")) {
+        m_requestNavigateAll = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Auto Layout")) {
         AutoLayout();
         m_requestNavigateAll = true;
-    }    
+    }
     ImGui::SameLine();
-    if (g_iSelectedEntity >= 0 && static_cast<size_t>(g_iSelectedEntity) < g_entities.size())
-    {
-        if (ImGui::Button("+ Add Selected Entity"))
-        {
+    if (hasValidSelection) {
+        if (ImGui::Button("+ Add Selected")) {
             AddEntityNode(g_iSelectedEntity);
         }
         ImGui::SameLine();
     }
-    ImGui::Checkbox("Hide Unconnected", &m_bHideUnconnected);
+    ImGui::Checkbox("Show Unused Pins", &m_bShowUnusedPins);
+    if (m_scopeMode == GraphScopeMode::FullMap) {
+        ImGui::SameLine();
+        ImGui::Checkbox("Hide Unconnected", &m_bHideUnconnected);
+    }
     ImGui::SameLine();
     ImGui::TextDisabled("| Nodes: %zu  Links: %zu", mNodes.size(), mLinks.size());
 
-    // Reserve footer height when a wire is selected
-    float footerHeight = (m_selectedLink >= 0 && static_cast<size_t>(m_selectedLink) < mLinks.size()) ? 62.0f : 0.0f;
+    if (m_scopeMode != GraphScopeMode::FullMap &&
+        (!hasValidSelection || FindNodeByEntityIndex(g_iSelectedEntity) == -1)) {
+        ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.35f, 1.0f),
+            "Select an entity in the Scene/3D viewport (or click '+ Add Selected') to view its local I/O neighborhood.");
+    }
+
+    bool hasValidSelectedLink = (m_selectedLink >= 0) &&
+                                (mLinks.size() > static_cast< size_t >(m_selectedLink));
+    float footerHeight = hasValidSelectedLink ? 62.0f : 0.0f;
+
+    std::vector< FrameNodeCache > cache;
+    BuildFrameCache(cache);
+    std::vector< bool > isVisible = ComputeVisibleNodeMask();
 
     ed::SetCurrentEditor(m_context);
     ed::Begin("EntityLogicGraph", ImVec2(0.0f, -footerHeight));
 
-    // Track which nodes are connected if Hide Unconnected is active
-    std::vector<bool> isConnected(mNodes.size(), false);
-    for (const auto &link : mLinks)
-    {
-        if (link.fromNodeIndex >= 0 && static_cast<size_t>(link.fromNodeIndex) < mNodes.size())
-            isConnected[link.fromNodeIndex] = true;
-        if (link.toNodeIndex >= 0 && static_cast<size_t>(link.toNodeIndex) < mNodes.size())
-            isConnected[link.toNodeIndex] = true;
+    for (size_t i = 0; i != mNodes.size(); ++i) {
+        if (!isVisible[i]) continue;
+        DrawNode(static_cast< int >(i), cache[i]);
     }
 
-    // 1. Render all visible nodes
-    for (size_t i = 0; i != mNodes.size(); ++i)
-    {
-        if (m_bHideUnconnected && !isConnected[i])
-            continue;
-        DrawNode(static_cast<int>(i));
-    }
+    for (size_t i = 0; i != mLinks.size(); ++i) {
+        LogicLinkData& link = mLinks[i];
+        if (link.uid == 0) link.uid = m_nextUid++;
 
-    // 2. Render all links between visible nodes
-    for (size_t i = 0; i != mLinks.size(); ++i)
-    {
-        LogicLinkData &link = mLinks[i];
-        if (link.uid == 0)
-            link.uid = m_nextUid++;
-
-        if (link.fromNodeIndex < 0 || static_cast<size_t>(link.fromNodeIndex) >= mNodes.size() ||
-            link.toNodeIndex < 0 || static_cast<size_t>(link.toNodeIndex) >= mNodes.size())
-        {
+        if (link.fromNodeIndex < 0 || static_cast< size_t >(link.fromNodeIndex) >= mNodes.size() ||
+            link.toNodeIndex   < 0 || static_cast< size_t >(link.toNodeIndex)   >= mNodes.size()) {
             continue;
         }
-        if (m_bHideUnconnected && (!isConnected[link.fromNodeIndex] || !isConnected[link.toNodeIndex]))
-        {
+        if (!isVisible[link.fromNodeIndex] || !isVisible[link.toNodeIndex]) {
             continue;
         }
 
-        const auto &srcNode = mNodes[link.fromNodeIndex];
-        const auto &dstNode = mNodes[link.toNodeIndex];
-
-        const GdbClass *srcCls = ResolveNodeClass(srcNode);
-        const GdbClass *dstCls = ResolveNodeClass(dstNode);
-        auto outPins = GetNodeOutputPins(*this, link.fromNodeIndex, srcCls);
-        auto inPins = GetNodeInputPins(*this, link.toNodeIndex, dstCls);
+        const auto& srcNode = mNodes[link.fromNodeIndex];
+        const auto& dstNode = mNodes[link.toNodeIndex];
+        const auto& outPins = cache[link.fromNodeIndex].outPins;
+        const auto& inPins  = cache[link.toNodeIndex].inPins;
 
         uint16_t outSlot = 0;
-        for (uint16_t s = 0; static_cast<size_t>(s) != outPins.size(); ++s)
-        {
-            if (outPins[s] == link.eventName)
-            {
-                outSlot = s;
-                break;
-            }
+        for (uint16_t s = 0; static_cast< size_t >(s) != outPins.size(); ++s) {
+            if (outPins[s] == link.eventName) { outSlot = s; break; }
         }
 
         uint16_t inSlot = 0;
-        for (uint16_t s = 0; static_cast<size_t>(s) != inPins.size(); ++s)
-        {
-            if (inPins[s] == link.inputName)
-            {
-                inSlot = s;
-                break;
-            }
+        for (uint16_t s = 0; static_cast< size_t >(s) != inPins.size(); ++s) {
+            if (inPins[s] == link.inputName) { inSlot = s; break; }
         }
 
         ed::LinkId linkId = MakeLinkId(link.uid);
-        ed::PinId outPin = MakeOutputPinId(srcNode.uid, outSlot);
-        ed::PinId inPin = MakeInputPinId(dstNode.uid, inSlot);
+        ed::PinId outPin  = MakeOutputPinId(srcNode.uid, outSlot);
+        ed::PinId inPin   = MakeInputPinId(dstNode.uid, inSlot);
 
-        bool isSelected = (static_cast<int>(i) == m_selectedLink);
+        bool isSelected = (static_cast< int >(i) == m_selectedLink);
         ImVec4 wireColor = isSelected
-                               ? ImVec4(1.0f, 0.85f, 0.25f, 1.0f)
-                               : (link.delay > 0.0f ? ImVec4(0.45f, 0.85f, 1.0f, 0.95f) : ImVec4(0.85f, 0.88f, 0.92f, 0.90f));
+            ? ImVec4(1.0f, 0.85f, 0.25f, 1.0f)
+            : (link.delay > 0.0f ? ImVec4(0.45f, 0.85f, 1.0f, 0.95f) : ImVec4(0.85f, 0.88f, 0.92f, 0.90f));
 
         ed::Link(linkId, outPin, inPin, wireColor, isSelected ? 3.0f : 2.0f);
 
-        // Show tooltip if wire carries a parameter or delay
-        if (!link.param.empty() || link.delay > 0.0f)
-        {
-            if (ed::GetHoveredLink() == linkId)
-            {
+        if (!link.param.empty() || link.delay > 0.0f) {
+            if (ed::GetHoveredLink() == linkId) {
                 ed::Suspend();
                 ImGui::BeginTooltip();
                 ImGui::Text("%s -> %s", link.eventName.c_str(), link.inputName.c_str());
-                if (!link.param.empty())
-                    ImGui::Text("Param: %s", link.param.c_str());
-                if (link.delay > 0.0f)
-                    ImGui::Text("Delay: %.2fs", link.delay);
+                if (!link.param.empty()) ImGui::Text("Param: %s", link.param.c_str());
+                if (link.delay > 0.0f)   ImGui::Text("Delay: %.2fs", link.delay);
                 ImGui::EndTooltip();
                 ed::Resume();
             }
         }
     }
 
-    // 3. Handle new connections, deletions, and right-click menus
-    HandleCreationAndDeletion();
+    HandleCreationAndDeletion(cache);
 
-    // 4. Optional framing request (or 'F' shortcut when canvas is hovered)
-    if (m_requestNavigateAll || (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_F)))
-    {
+    if (m_requestNavigateAll || (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_F))) {
         ed::NavigateToContent(0.25f);
         m_requestNavigateAll = false;
     }
 
     ed::End();
-
-    // 5. Bottom wire inspector
     DrawLinkInspector();
-
     ed::SetCurrentEditor(nullptr);
 }
 
@@ -1176,7 +1357,6 @@ void LogicGraphEditor::LoadFromJson(const nlohmann::json &inJson)
     m_contextLinkIndex = -1;
     m_nextUid = 1;
 
-    // Reset editor context so stale internal NodeEditor state never leaks across map loads
     DestroyContext();
 
     if (inJson.contains("nodes") && inJson["nodes"].is_array())
@@ -1194,7 +1374,6 @@ void LogicGraphEditor::LoadFromJson(const nlohmann::json &inJson)
             n.posDirty = true;
             n.nodeType = jn.value("nodeType", static_cast<uint8_t>(0));
 
-            // Backfill classname from live map entity if missing in older JSON
             if (n.classname.empty())
             {
                 const CEntity *ent = nullptr;
@@ -1215,7 +1394,6 @@ void LogicGraphEditor::LoadFromJson(const nlohmann::json &inJson)
             l.fromNodeIndex = jl.value("fromNodeIndex", -1);
             l.toNodeIndex = jl.value("toNodeIndex", -1);
 
-            // Fallback resolution by targetname if indices shifted
             if ((l.fromNodeIndex < 0 || static_cast<size_t>(l.fromNodeIndex) >= mNodes.size()) && jl.contains("fromTarget"))
             {
                 l.fromNodeIndex = FindNodeByTargetname(jl.value("fromTarget", ""));
@@ -1242,41 +1420,22 @@ void LogicGraphEditor::LoadFromJson(const nlohmann::json &inJson)
     m_requestNavigateAll = !mNodes.empty();
 }
 
-void LogicGraphEditor::AddEntityNode(int entityIndex)
-{
-    if (entityIndex < 0 || static_cast<size_t>(entityIndex) >= g_entities.size())
-        return;
+int LogicGraphEditor::EnsureEntityNode(int entityIndex) {
+    if (entityIndex == -1 || !(g_entities.size() > static_cast< size_t >(entityIndex))) return -1;
 
     int existing = FindNodeByEntityIndex(entityIndex);
-    if (existing >= 0)
-    {
-        if (m_context)
-        {
-            ed::SetCurrentEditor(m_context);
-            ed::SelectNode(MakeNodeId(mNodes[existing].uid), false);
-            ed::NavigateToSelection(true, 0.25f);
-            ed::SetCurrentEditor(nullptr);
-        }
-        return;
-    }
+    if (existing >= 0) return existing;
 
-    CEntity &ent = g_entities[entityIndex];
+    CEntity& ent = g_entities[entityIndex];
     std::string tname;
     auto it = ent.m_properties.find("targetname");
-    if (it != ent.m_properties.end())
-    {
-        tname = it->second;
-    }
+    if (it != ent.m_properties.end()) tname = it->second;
 
-    // Auto-assign a unique targetname if the entity doesn't have one yet
-    if (tname.empty())
-    {
+    if (tname.empty()) {
         int suffix = 1;
-        while (true)
-        {
+        while (true) {
             std::string candidate = ent.m_szName + "_" + std::to_string(suffix++);
-            if (FindNodeByTargetname(candidate) < 0)
-            {
+            if (FindNodeByTargetname(candidate) == -1) {
                 tname = candidate;
                 ent.m_properties["targetname"] = tname;
                 break;
@@ -1285,23 +1444,29 @@ void LogicGraphEditor::AddEntityNode(int entityIndex)
     }
 
     LogicNodeData node;
-    node.uid = m_nextUid++;
+    node.uid        = m_nextUid++;
     node.targetname = tname;
-    node.entityId = ent.m_id;
-    node.classname = ent.m_szName;
-    node.name = tname + " (" + ent.m_szName + ")";
-    node.x          = 80.0f + (float)(mNodes.size() % 5) * 260.0f;
-    node.y          = 80.0f + (float)(mNodes.size() / 5) * 200.0f;
-    node.posDirty = true;
-    node.nodeType = 0;
+    node.entityId   = ent.m_id;
+    node.classname  = ent.m_szName;
+    node.name       = tname + " (" + ent.m_szName + ")";
+    node.x          = 80.0f + static_cast< float >(mNodes.size() % 5) * 260.0f;
+    node.y          = 80.0f + static_cast< float >(mNodes.size() / 5) * 200.0f;
+    node.posDirty   = true;
+    node.nodeType   = 0;
     mNodes.push_back(std::move(node));
-    m_bHideUnconnected = false; // Ensure newly added standalone node is immediately visible
+    return static_cast< int >(mNodes.size()) - 1;
 }
 
-void DrawGraphEditorPanel()
-{
-    if (!ImGui::Begin("Graph"))
-    {
+
+void LogicGraphEditor::AddEntityNode(int entityIndex) {
+    int idx = EnsureEntityNode(entityIndex);
+    if (idx < 0) return;
+    m_bHideUnconnected = false;
+    m_requestNavigateAll = true;
+}
+
+void DrawGraphEditorPanel() {
+    if (!ImGui::Begin("Graph")) {
         ImGui::End();
         return;
     }
