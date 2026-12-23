@@ -155,7 +155,10 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("trigger_once", []() { return std::make_unique<trigger_once>(); });
     factory.Register("env_steam", []() { return std::make_unique<env_steam>(); });
 
+
+
     factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
+    factory.Register("player", []() { return std::make_unique<Entity>(); });
 
 }
 
@@ -207,6 +210,18 @@ public:
         float halfExtents[3] = {16.0f, 36.0f, 16.0f};
         m_playerBody = m_ctx->physics->CreateBox(halfExtents, center, 1.0f, 1, nullptr);
         m_world->SetPlayerBodyId(m_playerBody);
+
+
+        MapData::EntityKV playerRec;
+        playerRec.classname = "player";
+        playerRec.origin = player.pos;
+        EntitySpawnData playerSpawn;
+        playerSpawn.record = &playerRec;
+        playerSpawn.properties["targetname"] = "!player";
+        m_playerEntity = m_world->SpawnEntity<Entity>();
+        m_playerEntity->Spawn(*m_world, playerSpawn);
+        m_world->SetPlayerEntity(m_playerEntity);
+
 
         m_consoleData = {m_world, m_ctx->console, &m_navDebug};
         m_ctx->console->RegisterCommand("pos", [](const char **, int, void *userData)
@@ -336,6 +351,10 @@ public:
         }
 
         m_world->UpdatePlayer(dt);
+        if (m_playerEntity) {
+            m_playerEntity->SetPosition(p.pos);
+        }
+
         m_world->Update(dt);
         m_ctx->physics->Step(dt);
     }
@@ -440,7 +459,7 @@ private:
         RaycastResult rr;
         if (m_ctx->physics->Raycast(o, d, 4000.0f, 0x3, m_playerBody, &rr) && rr.hit && rr.bodyId != 0) {
             Entity* hitEntity = m_world->GetEntityFromBody(rr.bodyId);
-            if (hitEntity) hitEntity->TakeDamage(*m_world, 25.0f, nullptr, dir * 500.0f);
+            if (hitEntity) hitEntity->TakeDamage(*m_world, 25.0f, m_playerEntity, dir * 500.0f);
         }
 
     }
@@ -455,6 +474,7 @@ private:
     uint32_t m_fireCount = 0;
     bool m_navDebug = false;
     ServerConsoleData m_consoleData{};
+    Entity* m_playerEntity = nullptr;
 };
 RETRO_EXTERN_C IServerGame *CreateServerGame(EngineContext *ctx) { return new HL2ServerGame(); }
 RETRO_EXTERN_C void DestroyServerGame(IServerGame *game) { delete game; }

@@ -156,6 +156,9 @@ public:
     void CancelPendingEvents(Entity* source);
     void KillHierarchy(Entity* root);
 
+    Entity* GetPlayerEntity() const { return m_playerEntity; }
+    void SetPlayerEntity(Entity* ent) { m_playerEntity = ent; }
+
     static bool s_ioDebug;    
 private:
     void ProcessIOEvents(float dt);
@@ -194,6 +197,8 @@ private:
     WeaponSystem m_weaponSystem;
 
     std::vector<MapData::LogicNode> m_logicNodes;
+
+    Entity* m_playerEntity = nullptr;
 };
 
 extern "C" RETRO_API World* CreateWorld();

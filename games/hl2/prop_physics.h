@@ -25,6 +25,12 @@ public:
                      Entity* activator, const std::string& param) override;
     bool IsMotionEnabled() const { return m_motionEnabled; }
 
+    void GetRenderHalfExtents(float out[3]) const override {
+        out[0] = m_halfExtents.x;
+        out[1] = m_halfExtents.y;
+        out[2] = m_halfExtents.z;
+    }
+
 private:
     void Explode(World& world, Entity* attacker);
 

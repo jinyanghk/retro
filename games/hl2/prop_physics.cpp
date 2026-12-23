@@ -78,7 +78,7 @@ void prop_physics::Spawn(World& world, const EntitySpawnData& data) {
 }
 
 void prop_physics::Think(World& world, float dt) {
-    if (!HasBody()) return;
+    if (!HasBody() || m_parentId != 0) return;
 
     float x = 0, y = 0, z = 0;
     if (m_ctx->physics->GetBodyPosition(m_bodyId, &x, &y, &z)) {
@@ -113,7 +113,8 @@ void prop_physics::TakeDamage(World& world, float amount, Entity* attacker, cons
         Explode(world, attacker);
     } else if (m_isBreakable) {
         float pos[3] = { m_position.x, m_position.y, m_position.z };
-        m_ctx->audio->Play3D("sound/physics/wood/wood_box_break2.wav", pos, 1.0f, false);
+        if (m_ctx && m_ctx->audio)
+            m_ctx->audio->Play3D("sound/physics/wood/wood_box_break2.wav", pos, 1.0f, false);
         MarkForKill();
     }
 }
@@ -126,7 +127,8 @@ void prop_physics::Explode(World& world, Entity* attacker) {
     FireOutput(world, "OnBreak", attacker);
 
     float pos[3] = { blastPos.x, blastPos.y, blastPos.z };
-    m_ctx->audio->Play3D("sound/weapons/explode3.wav", pos, 1.0f, false);
+    if (m_ctx && m_ctx->audio)
+        m_ctx->audio->Play3D("sound/weapons/explode3.wav", pos, 1.0f, false);
 
     world.RadiusDamage(blastPos, m_explodeRadius, m_explodeDamage, 650.0f, this);
     MarkForKill();
@@ -171,9 +173,9 @@ void prop_physics::AcceptInput(World& world, const std::string& inputName,
         // IPhysics 无 SetMass，阶段 5 加；先记下
         return;
     }
-    if (inputName == "SetParent") {
+    //if (inputName == "SetParent") {
         // 阶段 5
-        return;
-    }
+    //    return;
+    //}
     Entity::AcceptInput(world, inputName, activator, param);
 }

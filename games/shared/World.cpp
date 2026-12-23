@@ -9,9 +9,24 @@
 #include <cmath>
 #include <sstream>
 #include <cstdlib>
+#include <cctype>
+#include <unordered_set>
 #include <nlohmann/json.hpp>
 
 bool World::s_ioDebug = false;
+
+namespace {
+bool IEquals(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(a[i])) !=
+            std::tolower(static_cast<unsigned char>(b[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
 
 // ============================================================================
 // Lifecycle
@@ -39,6 +54,8 @@ void World::Clear() {
     // ---- 新 ----
     m_linkRuntime.clear();
     m_time = 0.0f;
+    m_logicNodes.clear();
+    m_playerEntity = nullptr;
 }
 
 void World::LoadFromMap(const MapData& mapData) {
@@ -181,17 +198,30 @@ void World::LoadFromMap(const MapData& mapData) {
 
 void World::Update(float dt) {
     m_time += dt;
-    // 父跟随
-    for (auto& e : m_entities) {
-        if (e->m_parentId != 0) {
-            if (Entity* p = GetEntityById(e->m_parentId)) {
-                e->m_position = p->GetPosition() + e->m_parentOffset;
-                if (e->HasBody() && m_ctx && m_ctx->physics)
-                    m_ctx->physics->SetBodyPosition(e->m_bodyId,
-                        e->m_position.x, e->m_position.y, e->m_position.z);
+
+    // Recursive parent-child transform propagation (handles multi-level chains cleanly)
+    std::unordered_set<uint32_t> updatedParents;
+    auto updateHierarchy = [&](auto& self, Entity* e, int depth) -> void {
+        if (!e || e->m_parentId == 0 || depth > 16) return;
+        if (updatedParents.count(e->GetId())) return;
+        updatedParents.insert(e->GetId());
+
+        if (Entity* p = GetEntityById(e->m_parentId)) {
+            self(self, p, depth + 1);
+            e->m_position = p->GetPosition() + e->m_parentOffset;
+            if (e->HasBody() && m_ctx && m_ctx->physics) {
+                m_ctx->physics->SetBodyPosition(e->m_bodyId,
+                    e->m_position.x, e->m_position.y, e->m_position.z);
+                m_ctx->physics->SetBodyVelocity(e->m_bodyId, 0.0f, 0.0f, 0.0f);
             }
         }
+    };
+    for (auto& e : m_entities) {
+        if (e && !e->IsPendingKill() && e->m_parentId != 0) {
+            updateHierarchy(updateHierarchy, e.get(), 0);
+        }
     }
+
     ProcessIOEvents(dt);
 
     size_t count = m_entities.size();
@@ -316,9 +346,10 @@ Entity* World::GetEntityById(uint32_t id) const {
 std::vector<Entity*> World::FindEntitiesByName(const std::string& targetname) const {
     std::vector<Entity*> out;
     if (targetname.empty()) return out;
-    for (const auto& e : m_entities)
-        if (!e->IsPendingKill() && e->GetTargetname() == targetname)
+    for (const auto& e : m_entities) {
+        if (!e->IsPendingKill() && IEquals(e->GetTargetname(), targetname))
             out.push_back(e.get());
+    }
     return out;
 }
 
@@ -327,31 +358,33 @@ std::vector<Entity*> World::ResolveTargets(const std::string& target,
     std::vector<Entity*> out;
     if (target.empty()) return out;
 
-    if (target == "!activator" || target == "!caller") {
-        if (activator) out.push_back(activator);
+    if (IEquals(target, "!activator") || IEquals(target, "!caller")) {
+        if (activator && !activator->IsPendingKill()) out.push_back(activator);
         return out;
     }
-    if (target == "!self") {
-        if (self) out.push_back(self);
+    if (IEquals(target, "!self")) {
+        if (self && !self->IsPendingKill()) out.push_back(self);
         return out;
     }
-    if (target == "!player") {
-        // 玩家目前不是 Entity（PlayerState），先返回空
+    if (IEquals(target, "!player")) {
+        if (m_playerEntity && !m_playerEntity->IsPendingKill()) out.push_back(m_playerEntity);
         return out;
     }
     if (target[0] == '*') {
-        int id = atoi(target.c_str() + 1);
+        int id = std::atoi(target.c_str() + 1);
         if (id > 0) {
-            if (Entity* e = GetEntityById((uint32_t)id)) out.push_back(e);
+            if (Entity* e = GetEntityById(static_cast<uint32_t>(id))) {
+                if (!e->IsPendingKill()) out.push_back(e);
+            }
         }
         return out;
     }
-    if (!target.empty() && target.back() == '*') {
+    if (target.back() == '*') {
         std::string prefix = target.substr(0, target.size() - 1);
         for (const auto& e : m_entities) {
             if (e->IsPendingKill()) continue;
             const std::string& tn = e->GetTargetname();
-            if (tn.size() >= prefix.size() && tn.compare(0, prefix.size(), prefix) == 0)
+            if (tn.size() >= prefix.size() && IEquals(tn.substr(0, prefix.size()), prefix))
                 out.push_back(e.get());
         }
         return out;
@@ -361,9 +394,10 @@ std::vector<Entity*> World::ResolveTargets(const std::string& target,
 
 std::vector<Entity*> World::FindEntitiesByClass(const std::string& classname) const {
     std::vector<Entity*> out;
-    for (const auto& e : m_entities)
-        if (!e->IsPendingKill() && e->GetClassname() == classname)
+    for (const auto& e : m_entities) {
+        if (!e->IsPendingKill() && IEquals(e->GetClassname(), classname))
             out.push_back(e.get());
+    }
     return out;
 }
 
@@ -450,9 +484,7 @@ void World::QueueEvent(const std::string& targetname, const std::string& inputNa
     m_ioQueue.push_back(std::move(ev));
 }
 
-// World.cpp
 void World::AddOutput(Entity& source, const std::string& param) {
-    // 格式: "<output> <target>:<input>:<param>:<delay>:<repeat>"
     std::istringstream iss(param);
     std::string outputName, rest;
     if (!(iss >> outputName >> rest)) {
@@ -460,7 +492,6 @@ void World::AddOutput(Entity& source, const std::string& param) {
         return;
     }
 
-    // rest 用 ':' 分 5 段
     std::vector<std::string> parts;
     size_t start = 0;
     for (int i = 0; i < 4; ++i) {
@@ -476,14 +507,15 @@ void World::AddOutput(Entity& source, const std::string& param) {
     }
 
     MapData::LogicNode node;
-    node.sourceName = source.GetTargetname();
-    node.eventName  = outputName;
-    node.targetName = parts[0];
-    node.inputName  = parts[1];
-    node.param      = parts[2];
-    node.delay      = (float)std::atof(parts[3].c_str());
-    node.repeatCount = std::atoi(parts[4].c_str());
-    node.nodeType   = 0;
+    node.sourceName     = source.GetTargetname();
+    node.sourceEntityId = source.GetId();
+    node.eventName      = outputName;
+    node.targetName     = parts[0];
+    node.inputName      = parts[1];
+    node.param          = parts[2];
+    node.delay          = static_cast<float>(std::atof(parts[3].c_str()));
+    node.repeatCount    = std::atoi(parts[4].c_str());
+    node.nodeType       = 0;
 
     m_logicNodes.push_back(node);
     m_linkRuntime.push_back({ node.repeatCount });
@@ -526,30 +558,36 @@ void World::SetPlayerState(const glm::vec3& pos, float hp) {
 void World::FireLogicEventImpl(const std::string& sourceName, uint32_t sourceEntityId,
                                const std::string& eventName, Entity* activator,
                                const std::string& overrideParam) {
-    if (sourceName.empty() || eventName.empty()) return;
+    if (eventName.empty()) return;
+    if (sourceName.empty() && sourceEntityId == 0) return;
 
     int fired = 0;
     for (size_t i = 0; i < m_logicNodes.size(); ++i) {
         const auto& node = m_logicNodes[i];
         if (node.nodeType != 0) continue;
-        if (node.sourceName != sourceName) continue;
-        if (node.eventName  != eventName)  continue;
 
-        // 新：repeat 计数
+        if (node.sourceEntityId != 0) {
+            if (node.sourceEntityId != sourceEntityId) continue;
+        } else {
+            if (sourceName.empty() || !IEquals(node.sourceName, sourceName)) continue;
+        }
+
+        if (!IEquals(node.eventName, eventName)) continue;
+
         if (i < m_linkRuntime.size()) {
             auto& rt = m_linkRuntime[i];
-            if (rt.remainingFires == 0) continue;          // 用完
-            if (rt.remainingFires > 0) rt.remainingFires--; // 递减
+            if (rt.remainingFires == 0) continue;
+            if (rt.remainingFires > 0) rt.remainingFires--;
         }
 
         const std::string& p = overrideParam.empty() ? node.param : overrideParam;
         QueueEvent(node.targetName, node.inputName, p, node.delay, activator,
-                   (int)i, sourceEntityId);
+                   static_cast<int>(i), sourceEntityId);
         ++fired;
     }
     if (fired > 0 && s_ioDebug) {
-        printf("[World] FireLogicEvent source='%s' event='%s' -> %d queued\n",
-               sourceName.c_str(), eventName.c_str(), fired);
+        printf("[World] FireLogicEvent source='%s' (#%u) event='%s' -> %d queued\n",
+               sourceName.c_str(), sourceEntityId, eventName.c_str(), fired);
     }
 }
 
@@ -583,15 +621,17 @@ void World::CancelPendingEvents(Entity* source) {
 
 void World::KillHierarchy(Entity* root) {
     if (!root) return;
-    uint32_t rootId = root->GetId();
-    // 收集 root 和所有 parentId==rootId 的实体（递归）
     std::vector<uint32_t> killList;
-    killList.push_back(rootId);
+    std::unordered_set<uint32_t> visited;
+    killList.push_back(root->GetId());
+    visited.insert(root->GetId());
+
     for (size_t i = 0; i < killList.size(); ++i) {
         uint32_t pid = killList[i];
         for (auto& e : m_entities) {
-            if (!e->IsPendingKill() && e->m_parentId == pid)
+            if (!e->IsPendingKill() && e->m_parentId == pid && visited.insert(e->GetId()).second) {
                 killList.push_back(e->GetId());
+            }
         }
     }
     for (uint32_t id : killList) {

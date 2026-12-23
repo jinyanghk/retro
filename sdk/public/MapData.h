@@ -84,6 +84,7 @@ struct MapData {
         float       delay = 0.0f;
         int         repeatCount = -1;
         uint8_t     nodeType = 0; // 👈 新增
+        uint32_t    sourceEntityId = 0; // Runtime instance binding (0 = match by sourceName)
     };
     std::vector<LogicNode> logicNodes;
 };
