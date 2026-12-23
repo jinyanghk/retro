@@ -174,13 +174,17 @@ public:
     void SubmitMap(const float* verts, uint32_t nv,
                    const uint32_t* indices, uint32_t ni,
                    const MapMaterialGroupPOD* groups, uint32_t groupCount) override {
+        // 1. Clean up previous map GPU resources and material batches
+        m_mapVB.Reset();
+        m_mapIB.Reset();
+        m_materialGroups.clear();
+        m_mapVertexCount = 0;
+        m_mapIndexCount  = 0;
+        m_hasMap         = false;
+
         if (!verts || nv == 0 || !indices || ni == 0) return;
-        if (m_hasMap) return;
 
-        m_mapVertexCount = nv;
-        m_mapIndexCount  = ni;
-
-        // VB：stride 11 float
+        // 2. Create new Vertex Buffer (stride 11 floats)
         D3D11_BUFFER_DESC bd{};
         bd.Usage = D3D11_USAGE_IMMUTABLE;
         bd.ByteWidth = nv * 11 * sizeof(float);
@@ -189,25 +193,31 @@ public:
         sd.pSysMem = verts;
         if (FAILED(m_device->CreateBuffer(&bd, &sd, &m_mapVB))) return;
 
-        // IB
+        // 3. Create new Index Buffer
         D3D11_BUFFER_DESC ibd{};
         ibd.Usage = D3D11_USAGE_IMMUTABLE;
         ibd.ByteWidth = ni * sizeof(uint32_t);
         ibd.BindFlags = D3D11_BIND_INDEX_BUFFER;
         D3D11_SUBRESOURCE_DATA isd{};
         isd.pSysMem = indices;
-        if (FAILED(m_device->CreateBuffer(&ibd, &isd, &m_mapIB))) return;
+        if (FAILED(m_device->CreateBuffer(&ibd, &isd, &m_mapIB))) {
+            m_mapVB.Reset();
+            return;
+        }
 
-        // 材质组：P1 先用白 SRV（DX11TextureCache 在 P2 补）
+        // 4. Rebuild material groups
+        m_materialGroups.reserve(groupCount);
         for (uint32_t i = 0; i < groupCount; ++i) {
             MapGroup g;
             g.indexOffset = groups[i].indexOffset;
             g.indexCount  = groups[i].indexCount;
-            g.srv         = Dx11TextureCache::GetTexture(groups[i].name);   // ← 替换 m_whiteSRV.Get()
+            g.srv         = Dx11TextureCache::GetTexture(groups[i].name);
             m_materialGroups.push_back(g);
         }
 
-        m_hasMap = true;
+        m_mapVertexCount = nv;
+        m_mapIndexCount  = ni;
+        m_hasMap         = true;
         std::cout << "[Dx11Renderer] Uploaded map: " << nv << " verts, "
                   << ni << " indices, " << groupCount << " material groups.\n";
     }

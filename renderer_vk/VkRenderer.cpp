@@ -266,15 +266,16 @@ public:
                    const uint32_t *indices, uint32_t ni,
                    const MapMaterialGroupPOD *groups, uint32_t ng) override
     {
-        if (!verts || nv == 0 || !indices || ni == 0)
-            return;
-        if (m_mapUploaded && m_mapVertexCount == nv && m_mapIndexCount == ni)
-            return;
-
         vkDeviceWaitIdle(m_device);
         DestroyBuffer(m_mapVB, m_mapVBMem);
         DestroyBuffer(m_mapIB, m_mapIBMem);
         m_drawGroups.clear();
+        m_mapVertexCount = 0;
+        m_mapIndexCount = 0;
+        m_mapUploaded = false;
+
+        if (!verts || nv == 0 || !indices || ni == 0)
+            return;
 
         VkDeviceSize vbSize = static_cast<VkDeviceSize>(nv) * 11 * sizeof(float);
         VkDeviceSize ibSize = static_cast<VkDeviceSize>(ni) * sizeof(uint32_t);
@@ -291,7 +292,10 @@ public:
         if (!CreateBuffer(ibSize, VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
                           VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                           m_mapIB, m_mapIBMem))
+        {
+            DestroyBuffer(m_mapVB, m_mapVBMem);
             return;
+        }
         vkMapMemory(m_device, m_mapIBMem, 0, ibSize, 0, &mapped);
         std::memcpy(mapped, indices, ibSize);
         vkUnmapMemory(m_device, m_mapIBMem);
@@ -335,6 +339,8 @@ public:
         m_mapVertexCount = nv;
         m_mapIndexCount = ni;
         m_mapUploaded = true;
+        std::cout << "[VkRenderer] Uploaded map: " << nv << " verts, "
+                  << ni << " indices, " << ng << " material groups.\n";
     }
 
     void SubmitEntities(const GameRenderBoxPOD *boxes, uint32_t count) override

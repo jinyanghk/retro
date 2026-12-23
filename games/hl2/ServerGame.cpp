@@ -162,16 +162,19 @@ static void RegisterServerEntities(EntityFactory &factory)
 
 }
 
-struct ServerConsoleData
-{
-    World *world = nullptr;
-    IConsole *console = nullptr;
-    bool *navDebug = nullptr;
+class HL2ServerGame;
+
+struct ServerConsoleData {
+    World* world = nullptr;
+    IConsole* console = nullptr;
+    bool* navDebug = nullptr;
+    HL2ServerGame* server = nullptr;
 };
 
 class HL2ServerGame : public IServerGame
 {
 public:
+
     bool Initialize(EngineContext *ctx) override
     {
         if (!ctx || ctx->abiVersion != RETRO_ENGINE_ABI_VERSION || !ctx->mapLoader)
@@ -190,40 +193,8 @@ public:
             RegisterServerEntities(*factory);
         }
 
-        if (!m_ctx->mapLoader->LoadMapBVH("maps/d1_town_01.bvh", m_mapData))
-        {
-            std::cerr << "[HL2Server] Failed to load map!\n";
-            return false;
-        }
-        m_mapVersion = 1;
+        m_consoleData = {m_world, m_ctx->console, &m_navDebug, this};
 
-        m_ctx->physics->CreateStaticMesh(
-            m_mapData.collisionVerts.data(), m_mapData.cnv,
-            m_mapData.collisionIndices.data(), m_mapData.cni);
-        m_world->LoadFromMap(m_mapData);
-
-        PlayerState &player = m_world->GetPlayer();
-        player.pos = m_world->GetPlayerStartPos();
-        player.pos.y += 36.0f;
-
-        float center[3] = {player.pos.x, player.pos.y, player.pos.z};
-        float halfExtents[3] = {16.0f, 36.0f, 16.0f};
-        m_playerBody = m_ctx->physics->CreateBox(halfExtents, center, 1.0f, 1, nullptr);
-        m_world->SetPlayerBodyId(m_playerBody);
-
-
-        MapData::EntityKV playerRec;
-        playerRec.classname = "player";
-        playerRec.origin = player.pos;
-        EntitySpawnData playerSpawn;
-        playerSpawn.record = &playerRec;
-        playerSpawn.properties["targetname"] = "!player";
-        m_playerEntity = m_world->SpawnEntity<Entity>();
-        m_playerEntity->Spawn(*m_world, playerSpawn);
-        m_world->SetPlayerEntity(m_playerEntity);
-
-
-        m_consoleData = {m_world, m_ctx->console, &m_navDebug};
         m_ctx->console->RegisterCommand("pos", [](const char **, int, void *userData)
                                         {
             auto* d = static_cast<ServerConsoleData*>(userData);
@@ -285,6 +256,92 @@ public:
             World::s_ioDebug = !World::s_ioDebug;
             printf("[Console] iodebug %s\n", World::s_ioDebug ? "ON" : "OFF");
         }, nullptr);
+
+        m_ctx->console->RegisterCommand("map", [](const char** args, int argc, void* userData) {
+            auto* d = static_cast<ServerConsoleData*>(userData);
+            if (argc < 1 || !args[0] || args[0][0] == '\0') {
+                d->console->Print("usage: map <mapname>");
+                return;
+            }
+            if (!d->server->LoadMap(args[0])) {
+                std::string err = "map: failed to load '" + std::string(args[0]) + "'";
+                d->console->Print(err.c_str());
+                return;
+            }
+            std::string msg = "map: loaded '" + std::string(args[0]) + "'";
+            d->console->Print(msg.c_str());
+        }, &m_consoleData);
+
+        return true;
+    }
+
+    bool LoadMap(const char* mapName) override
+    {
+        if (!m_ctx || !m_ctx->mapLoader || !m_world)
+            return false;
+
+        std::string path = (mapName && mapName[0] != '\0') ? mapName : "d1_town_01";
+        std::replace(path.begin(), path.end(), '\\', '/');
+
+        if (path.rfind("maps/", 0) != 0)
+            path = "maps/" + path;
+        if (path.size() < 4 || path.substr(path.size() - 4) != ".bvh")
+            path += ".bvh";
+
+        // Load into a temporary MapData first so a bad map name doesn't destroy the active level
+        MapData newMapData;
+        std::cout << "[HL2Server] Loading map: " << path << "\n";
+        if (!m_ctx->mapLoader->LoadMapBVH(path.c_str(), newMapData))
+        {
+            std::cerr << "[HL2Server] Failed to load map: " << path << "\n";
+            return false;
+        }
+
+        // Tear down existing entities and physics bodies
+        m_world->Clear();
+        m_playerEntity = nullptr;
+
+        if (m_ctx->physics)
+        {
+            if (m_playerBody != 0)
+            {
+                m_ctx->physics->DestroyBody(m_playerBody);
+                m_playerBody = 0;
+            }
+            // Re-init physics to remove the previous map's static mesh
+            m_ctx->physics->Shutdown();
+            m_ctx->physics->Init();
+        }
+
+        // Commit new map data and bump version for ClientGame::Render()
+        m_mapData = std::move(newMapData);
+        m_mapVersion++;
+
+        m_ctx->physics->CreateStaticMesh(
+            m_mapData.collisionVerts.data(), m_mapData.cnv,
+            m_mapData.collisionIndices.data(), m_mapData.cni);
+        m_world->LoadFromMap(m_mapData);
+
+        // Reset player state and spawn at new info_player_start
+        PlayerState &player = m_world->GetPlayer();
+        player = PlayerState{};
+        player.pos = m_world->GetPlayerStartPos();
+        player.pos.y += 36.0f;
+
+        float center[3] = {player.pos.x, player.pos.y, player.pos.z};
+        float halfExtents[3] = {16.0f, 36.0f, 16.0f};
+        m_playerBody = m_ctx->physics->CreateBox(halfExtents, center, 1.0f, 1, nullptr);
+        m_world->SetPlayerBodyId(m_playerBody);
+
+        MapData::EntityKV playerRec;
+        playerRec.classname = "player";
+        playerRec.origin = player.pos;
+        EntitySpawnData playerSpawn;
+        playerSpawn.record = &playerRec;
+        playerSpawn.properties["targetname"] = "!player";
+        m_playerEntity = m_world->SpawnEntity<Entity>();
+        m_playerEntity->Spawn(*m_world, playerSpawn);
+        m_world->SetPlayerEntity(m_playerEntity);
 
         return true;
     }
@@ -357,6 +414,15 @@ public:
 
         m_world->Update(dt);
         m_ctx->physics->Step(dt);
+
+
+        if (m_world->HasPendingLevelChange())
+        {
+            std::string nextMap = m_world->ConsumePendingLevelChange();
+            LoadMap(nextMap.c_str());
+        }
+
+
     }
 
     const MapData *GetLoadedMapData(uint32_t *outMapVersion) const override
