@@ -604,7 +604,7 @@ private:
         glShaderSource(fs, 1, &Shaders::entity_solid_frag, NULL);
         glCompileShader(fs);
 
-        //m_cubeShader = glCreateProgram(); //this leaks
+        m_cubeShader = glCreateProgram();
         glAttachShader(m_cubeShader, vs);
         glAttachShader(m_cubeShader, fs);
         glLinkProgram(m_cubeShader);
