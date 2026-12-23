@@ -95,6 +95,9 @@ public:
     float     GetPlayerHealth() const { return m_playerHealth; }
     const std::vector<MapData::NodeData>& GetFilteredNavNodes() const { return m_filteredNavNodes; }
 
+    void SetPlayerState(PlayerState* ps) { m_playerState = ps; }
+    PlayerState* GetPlayerState() const  { return m_playerState; }
+
     void  DamagePlayer(float dmg) { m_pendingPlayerDamage += dmg; }
     float ConsumePlayerDamage() {
         float d = m_pendingPlayerDamage;
@@ -200,6 +203,8 @@ private:
     std::vector<MapData::LogicNode> m_logicNodes;
 
     Entity* m_playerEntity = nullptr;
+
+    PlayerState* m_playerState;
 };
 
 extern "C" RETRO_API World* CreateWorld();

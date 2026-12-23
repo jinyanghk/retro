@@ -450,6 +450,7 @@ add_library(retro_base STATIC
     games/shared/Entity.cpp
     games/shared/WeaponSystem.cpp
     games/shared/AStar.cpp
+    games/shared/BasePickup.cpp
 )
 target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
