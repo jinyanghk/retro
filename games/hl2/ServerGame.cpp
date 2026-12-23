@@ -162,11 +162,13 @@ static void RegisterServerEntities(EntityFactory &factory)
 
 }
 
-struct ServerConsoleData
-{
-    World *world = nullptr;
-    IConsole *console = nullptr;
-    bool *navDebug = nullptr;
+class HL2ServerGame;
+
+struct ServerConsoleData {
+    World* world = nullptr;
+    IConsole* console = nullptr;
+    bool* navDebug = nullptr;
+    HL2ServerGame* server = nullptr;
 };
 
 class HL2ServerGame : public IServerGame
@@ -191,7 +193,8 @@ public:
             RegisterServerEntities(*factory);
         }
 
-        m_consoleData = {m_world, m_ctx->console, &m_navDebug};
+        m_consoleData = {m_world, m_ctx->console, &m_navDebug, this};
+
         m_ctx->console->RegisterCommand("pos", [](const char **, int, void *userData)
                                         {
             auto* d = static_cast<ServerConsoleData*>(userData);
@@ -254,6 +257,21 @@ public:
             printf("[Console] iodebug %s\n", World::s_ioDebug ? "ON" : "OFF");
         }, nullptr);
 
+        m_ctx->console->RegisterCommand("map", [](const char** args, int argc, void* userData) {
+            auto* d = static_cast<ServerConsoleData*>(userData);
+            if (argc < 1 || !args[0] || args[0][0] == '\0') {
+                d->console->Print("usage: map <mapname>");
+                return;
+            }
+            if (!d->server->LoadMap(args[0])) {
+                std::string err = "map: failed to load '" + std::string(args[0]) + "'";
+                d->console->Print(err.c_str());
+                return;
+            }
+            std::string msg = "map: loaded '" + std::string(args[0]) + "'";
+            d->console->Print(msg.c_str());
+        }, &m_consoleData);
+
         return true;
     }
 
@@ -270,13 +288,33 @@ public:
         if (path.size() < 4 || path.substr(path.size() - 4) != ".bvh")
             path += ".bvh";
 
+        // Load into a temporary MapData first so a bad map name doesn't destroy the active level
+        MapData newMapData;
         std::cout << "[HL2Server] Loading map: " << path << "\n";
-        m_mapData = MapData{};
-        if (!m_ctx->mapLoader->LoadMapBVH(path.c_str(), m_mapData))
+        if (!m_ctx->mapLoader->LoadMapBVH(path.c_str(), newMapData))
         {
             std::cerr << "[HL2Server] Failed to load map: " << path << "\n";
             return false;
         }
+
+        // Tear down existing entities and physics bodies
+        m_world->Clear();
+        m_playerEntity = nullptr;
+
+        if (m_ctx->physics)
+        {
+            if (m_playerBody != 0)
+            {
+                m_ctx->physics->DestroyBody(m_playerBody);
+                m_playerBody = 0;
+            }
+            // Re-init physics to remove the previous map's static mesh
+            m_ctx->physics->Shutdown();
+            m_ctx->physics->Init();
+        }
+
+        // Commit new map data and bump version for ClientGame::Render()
+        m_mapData = std::move(newMapData);
         m_mapVersion++;
 
         m_ctx->physics->CreateStaticMesh(
@@ -284,7 +322,9 @@ public:
             m_mapData.collisionIndices.data(), m_mapData.cni);
         m_world->LoadFromMap(m_mapData);
 
+        // Reset player state and spawn at new info_player_start
         PlayerState &player = m_world->GetPlayer();
+        player = PlayerState{};
         player.pos = m_world->GetPlayerStartPos();
         player.pos.y += 36.0f;
 
@@ -374,6 +414,15 @@ public:
 
         m_world->Update(dt);
         m_ctx->physics->Step(dt);
+
+
+        if (m_world->HasPendingLevelChange())
+        {
+            std::string nextMap = m_world->ConsumePendingLevelChange();
+            LoadMap(nextMap.c_str());
+        }
+
+
     }
 
     const MapData *GetLoadedMapData(uint32_t *outMapVersion) const override

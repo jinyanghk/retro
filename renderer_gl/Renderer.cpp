@@ -175,7 +175,18 @@ public:
     void SubmitMap(const float* verts, uint32_t nv, 
                    const uint32_t* indices, uint32_t ni,
                    const MapMaterialGroupPOD* groups, uint32_t groupCount) override {
-        if (m_hasMap) return;
+        // 1. Clean up previous map GPU resources and material batches
+        if (m_mapVAO) { glDeleteVertexArrays(1, &m_mapVAO); m_mapVAO = 0; }
+        if (m_mapVBO) { glDeleteBuffers(1, &m_mapVBO); m_mapVBO = 0; }
+        if (m_mapEBO) { glDeleteBuffers(1, &m_mapEBO); m_mapEBO = 0; }
+        m_materialGroups.clear();
+        m_mapIndexCount = 0;
+        m_hasMap = false;
+
+        if (!verts || nv == 0 || !indices || ni == 0) {
+            return;
+        }
+
         m_mapIndexCount = ni;
 
         glGenVertexArrays(1, &m_mapVAO);
@@ -202,12 +213,12 @@ public:
 
         glBindVertexArray(0);
 
-        // 保存材质组
+        // 2. Rebuild material groups for the new map
+        m_materialGroups.reserve(groupCount);
         for (uint32_t i = 0; i < groupCount; ++i) {
             MaterialGroup g;
             g.indexOffset = groups[i].indexOffset;
             g.indexCount = groups[i].indexCount;
-            // 👇 直接从真实缓存里拿贴图
             g.textureId = TextureCache::GetTexture(groups[i].name); 
             m_materialGroups.push_back(g);
         }
@@ -593,7 +604,7 @@ private:
         glShaderSource(fs, 1, &Shaders::entity_solid_frag, NULL);
         glCompileShader(fs);
 
-        m_cubeShader = glCreateProgram();
+        //m_cubeShader = glCreateProgram(); //this leaks
         glAttachShader(m_cubeShader, vs);
         glAttachShader(m_cubeShader, fs);
         glLinkProgram(m_cubeShader);
