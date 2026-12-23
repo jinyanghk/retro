@@ -327,9 +327,20 @@ void World::ProcessIOEvents(float dt) {
             Entity* activator = GetEntityById(ev.activatorId);
             Entity* source    = GetEntityById(ev.sourceEntityId);
             auto targets = ResolveTargets(ev.targetname, activator, source);
+            if (s_ioDebug) {
+                printf("[World] IO fire: target='%s' input='%s' param='%s' targets=%zu\n",
+                       ev.targetname.c_str(), ev.inputName.c_str(),
+                       ev.param.c_str(), targets.size());
+            }
             for (Entity* target : targets) {
-                if (target && !target->IsPendingKill())
+                if (target && !target->IsPendingKill()) {
+                    if (s_ioDebug)
+                        printf("[World] IO -> %s(%s) AcceptInput '%s'\n",
+                               target->GetClassname().c_str(),
+                               target->GetTargetname().c_str(),
+                               ev.inputName.c_str());
                     target->AcceptInput(*this, ev.inputName, activator, ev.param);
+                }
             }
         } else ++i;
     }

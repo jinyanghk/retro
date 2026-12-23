@@ -18,7 +18,10 @@ void env_steam::Think(World& world, float dt) {
 
 void env_steam::AcceptInput(World& world, const std::string& inputName,
                             Entity* activator, const std::string& param) {
-    if (inputName == "TurnOn")  { m_on = true;  return; }
+    if (inputName == "TurnOn")  { 
+        printf("[env_steam] TurnOn\n");
+        m_on = true;  return; 
+    }
     if (inputName == "TurnOff") { m_on = false; return; }
     if (inputName == "Toggle")  { m_on = !m_on; return; }
     if (inputName == "SetSteamSize") {

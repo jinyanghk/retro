@@ -59,6 +59,7 @@
 #include "env_spark.h"
 #include "trigger_once.h"
 #include "env_steam.h"
+#include "scripted_sequence.h"
 
 #include <iostream>
 #include <cmath>
@@ -154,7 +155,7 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("env_spark", []() { return std::make_unique<env_spark>(); });
     factory.Register("trigger_once", []() { return std::make_unique<trigger_once>(); });
     factory.Register("env_steam", []() { return std::make_unique<env_steam>(); });
-
+    factory.Register("scripted_sequence", []() { return std::make_unique<scripted_sequence>(); });
 
 
     factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
@@ -349,14 +350,10 @@ public:
     void ServerTick(float dt, const PlayerInputCmd &cmd) override
     {
         if (cmd.consoleOpen) {
-            
-            // 只不更新玩家，世界继续
-            //m_world->Update(dt);
-            //m_ctx->physics->Step(dt);      
-            
-            // 暂停：不更新玩家/物理/世界（或只渲染）
+            // 暂停玩家/物理，但 I/O 队列要继续跑（否则 ent_fire 的 delay=0 事件永远不触发）
+            m_world->Update(dt);
             return;
-        }        
+        }       
         PlayerState &p = m_world->GetPlayer();
         p.camYaw = cmd.yaw;
         p.camPitch = std::clamp(cmd.pitch, -89.0f, 89.0f);
