@@ -99,7 +99,8 @@ public:
     virtual void OnMapSpawn(World& world) {}
 
     uint32_t m_parentId = 0;
-    glm::vec3 m_parentOffset{0.0f};
+    glm::vec3 m_parentOffset{0.0f};      // Parent-local position offset
+    glm::vec3 m_parentAngleOffset{0.0f}; // Parent-local angle delta (degrees)
     uint32_t GetParentId() const { return m_parentId; }
 
 protected:

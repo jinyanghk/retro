@@ -3,6 +3,8 @@
 #include "EngineContext.h"
 #include "IPhysics.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <sstream>
 #include <cctype>
 
@@ -169,12 +171,22 @@ void Entity::AcceptInput(World& world, const std::string& inputName,
 
             if (!createsCycle) {
                 m_parentId = parent->GetId();
-                m_parentOffset = m_position - parent->GetPosition();
+                glm::vec3 pAng = parent->GetAngles();
+                glm::mat4 pRot(1.0f);
+                pRot = glm::rotate(pRot, glm::radians(pAng.y), glm::vec3(0.0f, 1.0f, 0.0f));
+                pRot = glm::rotate(pRot, glm::radians(pAng.x), glm::vec3(1.0f, 0.0f, 0.0f));
+                pRot = glm::rotate(pRot, glm::radians(pAng.z), glm::vec3(0.0f, 0.0f, 1.0f));
+
+                glm::vec3 worldDelta = m_position - parent->GetPosition();
+                m_parentOffset = glm::vec3(glm::transpose(pRot) * glm::vec4(worldDelta, 0.0f));
+                m_parentAngleOffset = m_angles - pAng;
+
                 if (HasBody() && m_ctx && m_ctx->physics) {
                     m_ctx->physics->SetBodyGravityFactor(m_bodyId, 0.0f);
                     m_ctx->physics->SetBodyVelocity(m_bodyId, 0.0f, 0.0f, 0.0f);
                 }
             }
+
         }
         return;
     }

@@ -4,6 +4,8 @@
 #include "IPhysics.h"              // sdk/public/
 #include "IRenderer.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <iostream>
 #include <algorithm>
 #include <cmath>
@@ -200,7 +202,7 @@ void World::Update(float dt) {
     m_time += dt;
 
     // Recursive parent-child transform propagation (handles multi-level chains cleanly)
-    std::unordered_set<uint32_t> updatedParents;
+    std::unordered_set< uint32_t > updatedParents;
     auto updateHierarchy = [&](auto& self, Entity* e, int depth) -> void {
         if (!e || e->m_parentId == 0 || depth > 16) return;
         if (updatedParents.count(e->GetId())) return;
@@ -208,7 +210,16 @@ void World::Update(float dt) {
 
         if (Entity* p = GetEntityById(e->m_parentId)) {
             self(self, p, depth + 1);
-            e->m_position = p->GetPosition() + e->m_parentOffset;
+            glm::vec3 pAng = p->GetAngles();
+            glm::mat4 pRot(1.0f);
+            pRot = glm::rotate(pRot, glm::radians(pAng.y), glm::vec3(0.0f, 1.0f, 0.0f));
+            pRot = glm::rotate(pRot, glm::radians(pAng.x), glm::vec3(1.0f, 0.0f, 0.0f));
+            pRot = glm::rotate(pRot, glm::radians(pAng.z), glm::vec3(0.0f, 0.0f, 1.0f));
+
+            glm::vec3 rotatedOffset = glm::vec3(pRot * glm::vec4(e->m_parentOffset, 0.0f));
+            e->m_position = p->GetPosition() + rotatedOffset;
+            e->m_angles   = pAng + e->m_parentAngleOffset;
+
             if (e->HasBody() && m_ctx && m_ctx->physics) {
                 m_ctx->physics->SetBodyPosition(e->m_bodyId,
                     e->m_position.x, e->m_position.y, e->m_position.z);
@@ -216,6 +227,7 @@ void World::Update(float dt) {
             }
         }
     };
+
     for (auto& e : m_entities) {
         if (e && !e->IsPendingKill() && e->m_parentId != 0) {
             updateHierarchy(updateHierarchy, e.get(), 0);
@@ -637,4 +649,29 @@ void World::KillHierarchy(Entity* root) {
     for (uint32_t id : killList) {
         if (Entity* e = GetEntityById(id)) e->MarkForKill();
     }
+}
+
+Entity* World::SpawnEntityFromRecord(const MapData::EntityKV& rec) {
+    if (!m_ctx || !m_ctx->entityFactory) return nullptr;
+
+    auto ent = static_cast< EntityFactory* >(m_ctx->entityFactory)->Create(rec.classname);
+    if (!ent) return nullptr;
+
+    EntitySpawnData spawnData;
+    spawnData.record = &rec;
+    if (rec.kv.is_object()) {
+        if (rec.kv.contains("properties") && rec.kv["properties"].is_object())
+            spawnData.properties = rec.kv["properties"];
+        else
+            spawnData.properties = rec.kv;
+    }
+
+    Entity* rawPtr = ent.get();
+    rawPtr->m_id   = m_nextEntityId++;
+    rawPtr->m_ctx  = m_ctx;
+    m_idLookup[rawPtr->m_id] = rawPtr;
+    m_entities.push_back(std::move(ent));
+
+    rawPtr->Spawn(*this, spawnData);
+    return rawPtr;
 }

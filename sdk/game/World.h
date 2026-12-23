@@ -66,6 +66,7 @@ public:
     RETRO_API void RadiusDamage(const glm::vec3& center, float radius, float maxDamage,
                       float maxForce, Entity* attacker = nullptr);
     RETRO_API void GetRenderEntities(std::vector<EntityRenderData>& out) const;
+    RETRO_API Entity* SpawnEntityFromRecord(const MapData::EntityKV& rec);
 
     // Entity management
     template <typename T, typename... Args>

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Entity.h"
+#include "prop_physics.h"
 
-class prop_physics_override : public Entity {
-
+class prop_physics_override : public prop_physics {
 };
