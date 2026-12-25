@@ -1,9 +1,15 @@
 #include "IAudio.h"
 #include "RetroAPI.h"
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
 #ifdef __APPLE__
 #include <OpenAL/al.h>
 #include <OpenAL/alc.h>
@@ -35,6 +41,7 @@ public:
             if (m_rootDir.back() != '/' && m_rootDir.back() != '\\') {
                 m_rootDir += "/";
             }
+            LoadSoundScripts();
         }
         return Init();
     }
@@ -103,12 +110,30 @@ public:
     }
 
 private:
+    // 改 GetOrLoadBuffer：先查 soundscript 表
     uint32_t GetOrLoadBuffer(const char* path) {
-        std::string fullPath = m_rootDir + path; // 👈 拼接根目录
+        std::string fullPath = m_rootDir + path;
         auto it = m_soundCache.find(fullPath);
         if (it != m_soundCache.end()) return it->second;
 
-        ALuint buffer = LoadWavToBuffer(fullPath);
+        ALuint buffer = 0;
+
+        // 1) 先按 soundscript 键查表
+        std::string key(path);
+        std::string kl = key;
+        std::transform(kl.begin(), kl.end(), kl.begin(), ::tolower);
+        auto sit = m_soundScript.find(kl);
+        if (sit != m_soundScript.end()) {
+            std::string wavePath = m_rootDir + "sound/" + sit->second;
+            buffer = LoadWavToBuffer(wavePath);
+            if (buffer != 0) {
+                m_soundCache[fullPath] = buffer;
+                return buffer;
+            }
+        }
+
+        // 2) 未命中或加载失败，退回原始路径（兼容直接传 WAV 路径的用法）
+        buffer = LoadWavToBuffer(fullPath);
         if (buffer != 0) {
             m_soundCache[fullPath] = buffer;
         }
@@ -151,6 +176,102 @@ private:
         return buffer;
     }
 
+    void LoadSoundScripts() {
+        namespace fs = std::filesystem;
+        std::string scriptDir = m_rootDir + "scripts/";
+        if (!fs::exists(scriptDir)) {
+            printf("[Audio] No scripts dir: %s\n", scriptDir.c_str());
+            return;
+        }
+
+        for (auto& entry : fs::directory_iterator(scriptDir)) {
+            if (!entry.is_regular_file()) continue;
+            auto ext = entry.path().extension().string();
+            if (ext != ".txt") continue;
+            ParseSoundScriptFile(entry.path().string());
+        }
+        printf("[Audio] Loaded %zu soundscript entries\n", m_soundScript.size());
+    }
+
+    // 极简 VDF 解析：只关心 "key" { ... "wave" "path" ... } 和 "key" { "rndwave" { ... } }
+    void ParseSoundScriptFile(const std::string& path) {
+        std::ifstream f(path);
+        if (!f) return;
+        std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+
+        // 简单 tokenizer：跳过 // 注释和空白，识别 "..." 和 { }
+        std::vector<std::string> tokens;
+        size_t i = 0, n = content.size();
+        while (i < n) {
+            char c = content[i];
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') { ++i; continue; }
+            if (c == '/' && i + 1 < n && content[i+1] == '/') {
+                while (i < n && content[i] != '\n') ++i;
+                continue;
+            }
+            if (c == '{' || c == '}') { tokens.emplace_back(1, c); ++i; continue; }
+            if (c == '"') {
+                ++i;
+                std::string s;
+                while (i < n && content[i] != '"') {
+                    if (content[i] == '\\' && i + 1 < n) { s += content[i+1]; i += 2; }
+                    else { s += content[i]; ++i; }
+                }
+                ++i; // 跳过结束引号
+                tokens.push_back(std::move(s));
+                continue;
+            }
+            ++i; // 未识别字符，跳过
+        }
+
+        // 递归解析：顶层每个 "key" { ... } 是一个 soundscript 条目
+        size_t p = 0;
+        auto parseBlock = [&](auto& self, std::string* outWave, bool inRndWave) -> void {
+            // 该 block 的 tokens 直到对应 '}'，收集 "wave" 的值
+            std::string pendingKey;
+            while (p < tokens.size()) {
+                const std::string& t = tokens[p];
+                if (t == "}") { ++p; return; }
+                if (t == "{") {
+                    // 嵌套块（rndwave / soundlevel 等），递归
+                    ++p;
+                    bool isRnd = (pendingKey == "rndwave");
+                    self(self, outWave, isRnd || inRndWave);
+                    pendingKey.clear();
+                    continue;
+                }
+                // 普通 token：key 或 value
+                if (pendingKey.empty()) {
+                    pendingKey = t;
+                    ++p;
+                } else {
+                    // pendingKey 是 key，t 是 value
+                    if (pendingKey == "wave" && outWave && outWave->empty()) {
+                        *outWave = t;
+                    }
+                    pendingKey.clear();
+                    ++p;
+                }
+            }
+        };
+
+        while (p < tokens.size()) {
+            if (tokens[p] == "}" || tokens[p] == "{") { ++p; continue; }
+            std::string key = tokens[p++];
+            if (p >= tokens.size() || tokens[p] != "{") continue;
+            ++p; // 跳过 '{'
+            std::string wave;
+            parseBlock(parseBlock, &wave, false);
+            if (!wave.empty()) {
+                // 统一成小写 key，去掉可能的前导 /
+                std::string k = key;
+                std::transform(k.begin(), k.end(), k.begin(), ::tolower);
+                if (!wave.empty() && wave[0] == '/') wave.erase(0, 1);
+                m_soundScript[k] = wave;
+            }
+        }
+    }
+
     ALCdevice*  g_device  = nullptr;
     ALCcontext* g_context = nullptr;
     
@@ -160,6 +281,8 @@ private:
     
     std::unordered_map<std::string, ALuint> m_soundCache;
     std::string m_rootDir;
+
+    std::unordered_map<std::string, std::string> m_soundScript;  // key -> wave (相对 sound/)
 };
 
 extern "C" RETRO_API IAudio* CreateAudio() { return new AudioSystem(); }
