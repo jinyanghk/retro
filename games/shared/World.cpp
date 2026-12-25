@@ -305,11 +305,32 @@ void World::UpdatePlayer(float dt) {
 
 float World::RaycastDist(const glm::vec3& origin, const glm::vec3& dir, float maxDist) const {
     if (!m_ctx || !m_ctx->physics) return maxDist;
-    float o[3] = { origin.x, origin.y, origin.z };
-    float d[3] = { dir.x, dir.y, dir.z };
-    RaycastResult rr;
-    if (m_ctx->physics->Raycast(o, d, maxDist, 0x3, m_playerBodyId, &rr) && rr.hit)
-        return rr.distance;
+
+    float curDist = 0.0f;
+    glm::vec3 curOrigin = origin;
+    float remaining = maxDist;
+
+    for (int iter = 0; iter < 8; ++iter) {
+        float o[3] = { curOrigin.x, curOrigin.y, curOrigin.z };
+        float d[3] = { dir.x, dir.y, dir.z };
+        RaycastResult rr;
+        if (!m_ctx->physics->Raycast(o, d, remaining, 0x3, m_playerBodyId, &rr) || !rr.hit)
+            return maxDist;
+
+        Entity* e = static_cast<Entity*>(rr.userData);
+        if (!e) e = GetEntityFromBody(rr.bodyId);
+        const std::string& cn = e ? e->GetClassname() : "";
+
+        // 跳过 trigger_* 类 sensor（不该挡玩家移动）
+        if (cn.rfind("trigger_", 0) == 0) {
+            curDist += rr.distance + 0.1f;
+            curOrigin += dir * (rr.distance + 0.1f);
+            remaining -= (rr.distance + 0.1f);
+            if (remaining <= 0.0f) return maxDist;
+            continue;
+        }
+        return curDist + rr.distance;
+    }
     return maxDist;
 }
 
@@ -468,8 +489,9 @@ WorldRaycastHit World::RaycastWithIgnore(const glm::vec3& origin, const glm::vec
         out.fraction  = (maxDist > 0.0f) ? (rr.distance / maxDist) : 0.0f;
         out.hitPos    = glm::vec3(rr.point[0], rr.point[1], rr.point[2]);
         out.hitNormal = glm::vec3(rr.normal[0], rr.normal[1], rr.normal[2]);
-        out.bodyId    = rr.bodyId;
-        out.entity    = GetEntityFromBody(rr.bodyId);
+        out.bodyId = rr.bodyId;
+        out.entity = static_cast<Entity*>(rr.userData);
+        if (!out.entity) out.entity = GetEntityFromBody(rr.bodyId);
     }
     return out;
 }
@@ -553,17 +575,18 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
     for (const auto& ent : m_entities) {
         if (ent->IsPendingKill()) continue;
 
+        std::string rm = ent->GetRenderModel();
+        if (!rm.empty() && rm[0] == '*') continue;  // *N 是 BSP brush model
+
         EntityRenderData data{};
         glm::vec3 pos = ent->GetPosition();
-        
         data.center[0] = pos.x;
         data.center[1] = pos.y;
         data.center[2] = pos.z;
         ent->GetRenderHalfExtents(data.halfExtents);
         data.entityType = ent->GetRenderEntityType();
         data.animState = ent->GetAnimState();
-        strncpy(data.modelName, ent->GetRenderModel().c_str(), 255);
-        
+        strncpy(data.modelName, rm.c_str(), 255);
         out.push_back(data);
     }
 }

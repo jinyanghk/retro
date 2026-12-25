@@ -49,4 +49,13 @@ public:
     virtual void  SetBodyPosition(uint32_t bodyId, float x, float y, float z) = 0; 
     
     virtual uint32_t CreateTrapBody(const float center[3], const float halfExtents[3], void* userData) = 0;                                 
+
+    // 新增：切换 body 是否参与碰撞（不销毁 body，保位置/形状）
+    // active=true  → 加入 broadphase，参与碰撞与射线
+    // active=false → 移出 broadphase，穿透/不阻挡
+    virtual void SetBodySolid(uint32_t bodyId, bool active) = 0;
+
+    virtual uint32_t CreateStaticBox(const float halfExtents[3],
+                                    const float center[3],
+                                    void* userData) = 0;    
 };

@@ -171,7 +171,7 @@ unsigned int TextureCache::GetTextureByPath(const std::string& fullPath) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
         stbi_image_free(pixels);
-        std::cout << "[TextureCache] Loaded model texture: " << realPath << std::endl;
+        //std::cout << "[TextureCache] Loaded model texture: " << realPath << std::endl;
     } else {
         std::cerr << "[TextureCache] Failed to load model texture: " << realPath << std::endl;
         tex = MakeCheckerTexture(fullPath);

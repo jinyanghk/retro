@@ -464,10 +464,17 @@ def export_to_json(bsp, out_path, outputs_by_class):
                 if 0 < m_idx < len(bsp['models']):
                     m = bsp['models'][m_idx]
                     mn, mx = m['mins'], m['maxs']
+                    # mn/mx 是相对实体 origin 的局部坐标（Source Z-up）
+                    # 转 Y-up 并重新取 min/max（conv_pt 的 -y 会翻转）
+                    p1 = conv_pt(*mn)
+                    p2 = conv_pt(*mx)
+                    bbox_mins = [min(p1[i], p2[i]) for i in range(3)]
+                    bbox_maxs = [max(p1[i], p2[i]) for i in range(3)]
+
                     if origin == [0.0, 0.0, 0.0]:
-                        origin = [(mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5]
-                    bbox_mins = [mn[0] - origin[0], mn[2] - origin[2], -(mx[1] - origin[1])]
-                    bbox_maxs = [mx[0] - origin[0], mx[2] - origin[2], -(mn[1] - origin[1])]
+                        origin = [(mn[0] + mx[0]) * 0.5,
+                                (mn[1] + mx[1]) * 0.5,
+                                (mn[2] + mx[2]) * 0.5]
             except ValueError:
                 pass
 

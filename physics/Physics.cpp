@@ -346,6 +346,34 @@ public:
         return id.GetIndexAndSequenceNumber();
     }
 
+    void SetBodySolid(uint32_t bodyId, bool active) override {
+        if (!m_physics || bodyId == 0) return;
+        JPH::BodyID id(bodyId);
+        auto& bi = m_physics->GetBodyInterface();
+        bool inBroadphase = bi.IsAdded(id);
+
+        if (active && !inBroadphase) {
+            bi.AddBody(id, JPH::EActivation::DontActivate);  // static body 不需要 Activate
+        } else if (!active && inBroadphase) {
+            bi.RemoveBody(id);
+        }
+    }
+
+    uint32_t CreateStaticBox(const float halfExtents[3], const float center[3], void* userData) override {
+        JPH::BoxShapeSettings shape(JPH::Vec3(
+            std::max(halfExtents[0], 0.5f), std::max(halfExtents[1], 0.5f), std::max(halfExtents[2], 0.5f)));
+        auto res = shape.Create();
+        if (!res.IsValid()) return 0;
+
+        JPH::BodyCreationSettings settings(res.Get(), JPH::RVec3(center[0], center[1], center[2]),
+            JPH::Quat::sIdentity(), JPH::EMotionType::Static, Layers::NON_MOVING);
+        settings.mFriction = 1.0f;
+        settings.mUserData = (uintptr_t)userData;
+
+        JPH::BodyID id = m_physics->GetBodyInterface().CreateAndAddBody(settings, JPH::EActivation::DontActivate);
+        return id.GetIndexAndSequenceNumber();
+    }
+
 private:
     JPH::PhysicsSystem* m_physics = nullptr;
     JPH::TempAllocatorImpl* m_temp_allocator = nullptr;
