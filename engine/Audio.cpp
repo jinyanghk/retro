@@ -21,6 +21,9 @@
 #define DR_WAV_IMPLEMENTATION
 #include "dr_wav.h"
 
+#define DR_MP3_IMPLEMENTATION
+#include "dr_mp3.h"
+
 class AudioSystem : public IAudio {
 public:
     bool Init() override {
@@ -110,7 +113,7 @@ public:
     }
 
 private:
-    // 改 GetOrLoadBuffer：先查 soundscript 表
+
     uint32_t GetOrLoadBuffer(const char* path) {
         std::string fullPath = m_rootDir + path;
         auto it = m_soundCache.find(fullPath);
@@ -118,25 +121,100 @@ private:
 
         ALuint buffer = 0;
 
-        // 1) 先按 soundscript 键查表
-        std::string key(path);
-        std::string kl = key;
+        // 1) soundscript 键查表
+        std::string kl(path);
         std::transform(kl.begin(), kl.end(), kl.begin(), ::tolower);
         auto sit = m_soundScript.find(kl);
         if (sit != m_soundScript.end()) {
-            std::string wavePath = m_rootDir + "sound/" + sit->second;
-            buffer = LoadWavToBuffer(wavePath);
+            buffer = LoadAudioToBuffer(sit->second);  // 内部剥 *# + 分派 WAV/MP3
             if (buffer != 0) {
                 m_soundCache[fullPath] = buffer;
                 return buffer;
             }
         }
 
-        // 2) 未命中或加载失败，退回原始路径（兼容直接传 WAV 路径的用法）
-        buffer = LoadWavToBuffer(fullPath);
+        // 2) 回退：直接当路径（可能是 sound/ 相对或 gameRoot 相对）
+        buffer = LoadAudioToBuffer(path);
         if (buffer != 0) {
             m_soundCache[fullPath] = buffer;
         }
+        return buffer;
+    }
+
+    ALuint LoadAudioToBuffer(const std::string& rawPath) {
+        std::string p = rawPath;
+
+        // 剥 *# 前缀（Source 直接文件标记）
+        if (p.size() >= 2 && p[0] == '*' && p[1] == '#') {
+            p = p.substr(2);
+        }
+
+        // 拼 sound/ 前缀（如果还不是绝对路径）
+        std::string full = p;
+        if (full.find(':') == std::string::npos && full[0] != '/') {
+            // 相对路径：先试 sound/ 下
+            std::string withSound = m_rootDir + "sound/" + full;
+            FILE* f = fopen(withSound.c_str(), "rb");
+            if (f) { fclose(f); full = withSound; }
+            else    { full = m_rootDir + full; }  // 回退 gameRoot 相对
+        }
+
+        // 按后缀分派
+        std::string ext;
+        size_t dot = full.find_last_of('.');
+        if (dot != std::string::npos) {
+            ext = full.substr(dot);
+            std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+        }
+
+        if (ext == ".wav") {
+            return LoadWavToBuffer(full);
+        }
+        if (ext == ".mp3") {
+            return LoadMp3ToBuffer(full);  // 需要 dr_mp3
+        }
+
+        // 无后缀：先试 .wav
+        ALuint buf = LoadWavToBuffer(full);
+        if (buf != 0) return buf;
+        return LoadMp3ToBuffer(full);
+    }
+
+    ALuint LoadMp3ToBuffer(const std::string& path) {
+        drmp3 mp3;
+        if (!drmp3_init_file(&mp3, path.c_str(), nullptr)) {
+            printf("[Audio] Failed to load MP3: %s\n", path.c_str());
+            return 0;
+        }
+
+        drmp3_uint64 totalFrames = drmp3_get_pcm_frame_count(&mp3);
+        if (totalFrames == 0) {
+            drmp3_uninit(&mp3);
+            return 0;
+        }
+
+        // dr_mp3 解码到 float，再转 int16（OpenAL AL_FORMAT_STEREO16）
+        std::vector<float> f32(totalFrames * mp3.channels);
+        drmp3_uint64 read = drmp3_read_pcm_frames_f32(&mp3, totalFrames, f32.data());
+        unsigned channels = mp3.channels;
+        unsigned sampleRate = mp3.sampleRate;
+        drmp3_uninit(&mp3);
+
+        if (read == 0) return 0;
+
+        std::vector<int16_t> s16(totalFrames * channels);
+        for (size_t i = 0; i < s16.size(); ++i) {
+            float v = f32[i];
+            if (v >  1.0f) v =  1.0f;
+            if (v < -1.0f) v = -1.0f;
+            s16[i] = (int16_t)(v * 32767.0f);
+        }
+
+        ALenum format = (channels == 1) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
+        ALuint buffer;
+        alGenBuffers(1, &buffer);
+        alBufferData(buffer, format, s16.data(),
+                    (ALsizei)(s16.size() * sizeof(int16_t)), sampleRate);
         return buffer;
     }
 
