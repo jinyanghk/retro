@@ -229,11 +229,11 @@ void ParticleSystem::SpawnFire(const glm::vec3& pos, const glm::vec3& dir, float
               + glm::vec3((rnd01() - 0.5f) * 30.0f * scale,
                           0.0f,
                           (rnd01() - 0.5f) * 30.0f * scale);
-        p.life = 0.4f + rnd01() * 0.4f;
+        p.life = 0.35f + rnd01() * 0.35f;
         p.maxLife = p.life;
-        p.sizeStart = 6.0f * scale;
-        p.sizeEnd = 16.0f * scale;
-        p.colorStart[0] = 1.0f; p.colorStart[1] = 0.6f; p.colorStart[2] = 0.15f; p.colorStart[3] = 0.6f;
+        p.sizeStart = 4.0f * scale;
+        p.sizeEnd = 12.0f * scale;
+        p.colorStart[0] = 1.0f; p.colorStart[1] = 0.7f; p.colorStart[2] = 0.2f; p.colorStart[3] = 0.7f;
         p.colorEnd[0]   = 0.3f; p.colorEnd[1]   = 0.05f; p.colorEnd[2]   = 0.0f; p.colorEnd[3]   = 0.0f;
         p.drag = 0.6f;
         p.gravity = 25.0f;

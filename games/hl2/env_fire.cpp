@@ -20,7 +20,7 @@ void env_fire::Think(World& world, float dt) {
     if (!m_ctx || !m_ctx->renderer) return;
 
     m_spawnAccum += dt;
-    if (m_spawnAccum < 0.05f) return;   // 约 20 粒子/秒
+    if (m_spawnAccum < 0.033f) return;  // ~30/秒
     m_spawnAccum = 0.0f;
 
     float pos[3] = { m_position.x, m_position.y + 8.0f, m_position.z };
