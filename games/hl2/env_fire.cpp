@@ -1,6 +1,9 @@
 // games/hl2/env_fire.cpp
 #include "env_fire.h"
 #include "World.h"
+#include "EngineContext.h"
+#include "IRenderer.h"
+
 #include <cstdlib>
 
 void env_fire::Spawn(World& world, const EntitySpawnData& data) {
@@ -12,7 +15,20 @@ void env_fire::Spawn(World& world, const EntitySpawnData& data) {
 }
 
 void env_fire::Think(World& world, float dt) {
-    // 阶段 3：无每帧动作；渲染侧读 IsBurning()
+    Entity::Think(world, dt);
+    if (!m_enabled || !m_burning) return;
+    if (!m_ctx || !m_ctx->renderer) return;
+
+    m_spawnAccum += dt;
+    if (m_spawnAccum < 0.05f) return;   // 约 20 粒子/秒
+    m_spawnAccum = 0.0f;
+
+    float pos[3] = { m_position.x, m_position.y + 8.0f, m_position.z };
+    float dir[3] = { 0.0f, 1.0f, 0.0f };
+    float scale = m_fireSize / 32.0f;
+    if (scale < 0.3f) scale = 0.3f;
+    if (scale > 3.0f) scale = 3.0f;
+    m_ctx->renderer->SpawnParticleEffect(ParticleEffect::Fire, pos, dir, scale, 1);
 }
 
 void env_fire::AcceptInput(World& world, const std::string& inputName,

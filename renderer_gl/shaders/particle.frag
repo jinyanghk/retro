@@ -1,8 +1,9 @@
 #version 330 core
-in vec3 vColor;
+in vec2 vUV;
+in vec4 vColor;
+uniform sampler2D uTex;
 out vec4 FragColor;
 void main() {
-    vec2 coord = gl_PointCoord - vec2(0.5);
-    if(length(coord) > 0.5) discard;
-    FragColor = vec4(vColor, 1.0);
+    vec4 t = texture(uTex, vUV);
+    FragColor = vec4(vColor.rgb, vColor.a * t.a);
 }

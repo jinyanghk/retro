@@ -409,6 +409,9 @@ public:
         (void)count;
     }
     void UpdateParticles(float dt) override { (void)dt; }
+    void SpawnParticleEffect(ParticleEffect type, const float pos[3],
+                            const float dir[3], float scale, int count) override {}
+
 
     void BeginFrame(int width, int height) override
     {

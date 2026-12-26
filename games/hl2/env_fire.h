@@ -13,4 +13,5 @@ private:
     bool m_burning = false;
     float m_fireSize = 32.0f;
     float m_health = 30.0f;
+    float m_spawnAccum = 0.0f;   // 新增
 };

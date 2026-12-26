@@ -241,6 +241,8 @@ public:
     void SubmitImGui(void*) override {}
     void SpawnSpark(const float[3], int) override {}
     void UpdateParticles(float) override {}
+    void SpawnParticleEffect(ParticleEffect type, const float pos[3],
+                            const float dir[3], float scale, int count) override {}
 
     void BeginFrame(int width, int height) override {
         if (width <= 0 || height <= 0 || !m_context) return;
