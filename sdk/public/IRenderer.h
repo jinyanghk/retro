@@ -64,6 +64,12 @@ struct DebugLine {
     float color[3] = { 0.0f, 1.0f, 0.0f }; // 默认绿色
 };
 
+enum class ParticleEffect {
+    Spark,      // 火花（向下/四散，短命）
+    Fire,       // 火焰（上浮，橙→红→黑）
+    Steam,      // 蒸汽（上浮，白色半透明）
+};
+
 class IConsole;
 
 class IRenderer {
@@ -101,4 +107,7 @@ public:
     virtual void SetConsole(IConsole* console) = 0;
 
     virtual void SubmitDebugLines(const DebugLine* lines, uint32_t count) = 0;
+
+    virtual void SpawnParticleEffect(ParticleEffect type, const float pos[3],
+                                    const float dir[3], float scale, int count) = 0;    
 };

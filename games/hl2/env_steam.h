@@ -8,10 +8,8 @@ public:
     void Think(World& world, float dt) override;
     void AcceptInput(World& world, const std::string& inputName,
                      Entity* activator, const std::string& param) override;
-    bool IsOn() const { return m_on; }
 private:
-    bool  m_on = false;
-    float m_steamSize = 32.0f;
-    float m_steamLength = 64.0f;
-    float m_steamSpeed = 100.0f;
+    bool m_on = true;
+    float m_spawnAccum = 0.0f;
+    float m_steamScale = 1.0f;
 };

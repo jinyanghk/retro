@@ -156,6 +156,11 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
                 m_weaponAnimState = 0;
             }
         }
+
+        // 粒子更新（每帧）
+        if (m_ctx && m_ctx->renderer) {
+            m_ctx->renderer->UpdateParticles(dt);
+        }
     }
 
     void Render(const MapData* mapData, uint32_t mapVersion) override {

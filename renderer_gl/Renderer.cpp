@@ -5,6 +5,7 @@
 #include "AnimationHelper.h"
 #include "ImGuiBackend.h"
 #include "IConsole.h"
+#include "ParticleSystem.h"
 
 #include <iostream>
 #include <vector>
@@ -112,6 +113,9 @@ public:
 
         m_weaponProgram = link_program(Shaders::entity_skinned_vert, Shaders::game_weapon_skinned_frag);
 
+        // particle system
+        m_particles.Init();
+
         std::cout << "[Renderer] Initialized OpenGL " << glGetString(GL_VERSION) << "\n";
         return true;
     }
@@ -123,6 +127,9 @@ public:
         if (m_shaderProgram) glDeleteProgram(m_shaderProgram);
 
         ShutdownImGuiBackend();
+
+        m_particles.Shutdown();
+
         SDL_GL_DeleteContext(m_glContext);
     }
 
@@ -445,6 +452,9 @@ public:
             }
         }
 
+        // 粒子
+        m_particles.Render(m_view, m_proj, m_camPos);
+
         if (!m_debugLines.empty()) {
             ImDrawList* fg = ImGui::GetForegroundDrawList();
             for (const auto& l : m_debugLines) {
@@ -462,8 +472,22 @@ public:
         EndImGuiFrame();
     }
 
-    void SpawnSpark(const float pos[3], int count) override {}
-    void UpdateParticles(float dt) override {}
+    void SpawnSpark(const float pos[3], int count) override {
+        m_particles.SpawnSpark(glm::vec3(pos[0], pos[1], pos[2]), count);
+    }
+    void UpdateParticles(float dt) override {
+        m_particles.Update(dt);
+    }
+    void SpawnParticleEffect(ParticleEffect type, const float pos[3],
+                            const float dir[3], float scale, int count) override {
+        glm::vec3 p(pos[0], pos[1], pos[2]);
+        glm::vec3 d = dir ? glm::vec3(dir[0], dir[1], dir[2]) : glm::vec3(0, 1, 0);
+        switch (type) {
+            case ParticleEffect::Spark: m_particles.SpawnSpark(p, count); break;
+            case ParticleEffect::Fire:  m_particles.SpawnFire(p, d, scale, count); break;
+            case ParticleEffect::Steam: m_particles.SpawnSteam(p, d, scale, count); break;
+        }
+    }
 
     void ProcessImGuiEvent(void* nativeEvent) override {
         ::ProcessImGuiEvent(nativeEvent);
@@ -672,6 +696,8 @@ private:
     IConsole* m_console = nullptr;
 
     std::vector<DebugLine> m_debugLines;
+
+    ParticleSystem m_particles;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

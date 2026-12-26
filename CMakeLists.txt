@@ -601,6 +601,7 @@ add_library(hl2server SHARED
     games/hl2/ambient_generic.cpp
     games/hl2/func_brush.cpp
     games/hl2/logic_timer.cpp
+    games/hl2/env_firesource.cpp
 )
 target_compile_definitions(hl2server PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2server PRIVATE retro_sdk_public retro_sdk_game retro_base)

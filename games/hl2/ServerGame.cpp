@@ -63,6 +63,7 @@
 #include "ambient_generic.h"
 #include "func_brush.h"
 #include "logic_timer.h"
+#include "env_firesource.h"
 
 #include <iostream>
 #include <cmath>
@@ -162,6 +163,7 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("ambient_generic", []() { return std::make_unique<ambient_generic>(); });
     factory.Register("func_brush", []() { return std::make_unique<func_brush>(); });
     factory.Register("logic_timer", []() { return std::make_unique<logic_timer>(); });
+    factory.Register("env_firesource", []() { return std::make_unique<env_firesource>(); });
 
 
     factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
