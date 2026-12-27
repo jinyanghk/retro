@@ -277,6 +277,7 @@ set(VK_SLANG_MODULES
     "world"
     "entity"
     "model"
+    "particle"
 )
 
 set(VK_SPV_OUTPUTS)
@@ -327,6 +328,8 @@ embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/entity.vert.spv" "kE
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/entity.frag.spv" "kEntityFragSpv" "${GENERATED_SHADER_DIR}/entity_frag_spv.h")
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/model.vert.spv"  "kModelVertSpv"  "${GENERATED_SHADER_DIR}/model_vert_spv.h")
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/model.frag.spv"  "kModelFragSpv"  "${GENERATED_SHADER_DIR}/model_frag_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/particle.vert.spv" "kParticleVertSpv" "${GENERATED_SHADER_DIR}/particle_vert_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/particle.frag.spv" "kParticleFragSpv" "${GENERATED_SHADER_DIR}/particle_frag_spv.h")
 
 add_dependencies(retro_renderer_vk retro_vk_shaders)
 target_compile_definitions(retro_renderer_vk PRIVATE RETRO_EXPORT_DLL)
