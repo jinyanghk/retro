@@ -117,6 +117,27 @@ public:
         // particle system
         m_particles.Init();
 
+        // skybox
+        m_skyboxProgram = link_program(Shaders::skybox_vert, Shaders::skybox_frag);
+        {
+            float skyVerts[] = {
+                -1,-1,-1,  1,-1,-1,  1, 1,-1,  1, 1,-1, -1, 1,-1, -1,-1,-1,
+                -1,-1, 1,  1,-1, 1,  1, 1, 1,  1, 1, 1, -1, 1, 1, -1,-1, 1,
+                -1, 1, 1, -1, 1,-1, -1,-1,-1, -1,-1,-1, -1,-1, 1, -1, 1, 1,
+                 1, 1, 1,  1, 1,-1,  1,-1,-1,  1,-1,-1,  1,-1, 1,  1, 1, 1,
+                -1,-1,-1,  1,-1,-1,  1,-1, 1,  1,-1, 1, -1,-1, 1, -1,-1,-1,
+                -1, 1,-1,  1, 1,-1,  1, 1, 1,  1, 1, 1, -1, 1, 1, -1, 1,-1
+            };
+            glGenVertexArrays(1, &m_skyboxVAO);
+            glGenBuffers(1, &m_skyboxVBO);
+            glBindVertexArray(m_skyboxVAO);
+            glBindBuffer(GL_ARRAY_BUFFER, m_skyboxVBO);
+            glBufferData(GL_ARRAY_BUFFER, sizeof(skyVerts), skyVerts, GL_STATIC_DRAW);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+            glBindVertexArray(0);
+        }
+
         std::cout << "[Renderer] Initialized OpenGL " << glGetString(GL_VERSION) << "\n";
         return true;
     }
@@ -130,6 +151,10 @@ public:
         ShutdownImGuiBackend();
 
         m_particles.Shutdown();
+
+        if (m_skyboxVBO) glDeleteBuffers(1, &m_skyboxVBO);
+        if (m_skyboxVAO) glDeleteVertexArrays(1, &m_skyboxVAO);
+        if (m_skyboxProgram) glDeleteProgram(m_skyboxProgram);
 
         SDL_GL_DeleteContext(m_glContext);
     }
@@ -252,6 +277,24 @@ public:
     }
 
     void EndFrame() override {
+        if (m_skyboxTex && m_skyboxProgram) {
+            glDepthMask(GL_FALSE);
+            glDepthFunc(GL_LEQUAL);
+            glDisable(GL_CULL_FACE);
+            glUseProgram(m_skyboxProgram);
+            glUniformMatrix4fv(glGetUniformLocation(m_skyboxProgram, "uView"), 1, GL_FALSE, glm::value_ptr(m_view));
+            glUniformMatrix4fv(glGetUniformLocation(m_skyboxProgram, "uProjection"), 1, GL_FALSE, glm::value_ptr(m_proj));
+            glUniform1i(glGetUniformLocation(m_skyboxProgram, "uSkybox"), 0);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_CUBE_MAP, m_skyboxTex);
+            glBindVertexArray(m_skyboxVAO);
+            glDrawArrays(GL_TRIANGLES, 0, 36);
+            glBindVertexArray(0);
+            glUseProgram(0);
+            glDepthFunc(GL_LESS);
+            glDepthMask(GL_TRUE);
+        }
+
         if (m_hasMap) {
             glUseProgram(m_shaderProgram);
 
@@ -579,6 +622,21 @@ public:
 
     void SetConsole(IConsole* console) override { m_console = console; }
 
+    void SetSkybox(const char* skyName) override {
+        if (!skyName || !skyName[0]) return;
+        if (m_skyName == skyName) return;
+        m_skyName = skyName;
+
+        const char* faces[6] = { "rt", "lf", "ft", "bk", "up", "dn" };
+        std::vector<std::string> paths;
+        paths.reserve(6);
+        for (int i = 0; i < 6; ++i) {
+            paths.push_back(std::string("skybox/") + m_skyName + faces[i] + ".png");
+        }
+        m_skyboxTex = TextureCache::GetCubemap(paths);
+        printf("[Skybox] '%s' -> tex=%u\n", m_skyName.c_str(), m_skyboxTex);
+    }
+
     void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
         if (lights && count > 0) {
             m_dynamicLights.assign(lights, lights + count);
@@ -766,6 +824,11 @@ private:
     ParticleSystem m_particles;
 
     std::vector<DynamicLightPOD> m_dynamicLights;
+
+    GLuint m_skyboxTex = 0;
+    GLuint m_skyboxVAO = 0, m_skyboxVBO = 0;
+    GLuint m_skyboxProgram = 0;
+    std::string m_skyName;    
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

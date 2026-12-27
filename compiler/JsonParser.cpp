@@ -103,7 +103,7 @@ bool ParseJson(const char* path, MapData& out) {
         for (const auto& je : data["entities"]) {
             Entity e;
             e.classname = je.value("classname", "");
-            
+/*            
             // 👈 新增：拦截 worldspawn 抓取 skyname
             if (e.classname == "worldspawn") {
                 if (je.contains("properties") && je["properties"].is_object()) {
@@ -114,7 +114,7 @@ bool ParseJson(const char* path, MapData& out) {
                 }
                 continue; // 抓完就跳过，不把它当普通实体加入 out.entities
             }
-
+*/
             e.origin    = GetVec3(je, "origin",    {0,0,0});
             e.angles    = GetVec3(je, "angles",    {0,0,0});
             e.bboxMins  = GetVec3(je, "bbox_mins", {-32,-32,-32});

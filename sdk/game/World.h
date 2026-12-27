@@ -165,6 +165,9 @@ public:
 
     void CollectAndSubmitLights();
 
+    void SetSkyName(const std::string& name) { m_skyName = name; }
+    const std::string& GetSkyName() const { return m_skyName; }
+
     static bool s_ioDebug;    
 private:
     void ProcessIOEvents(float dt);
@@ -207,6 +210,8 @@ private:
     Entity* m_playerEntity = nullptr;
 
     PlayerState* m_playerState;
+
+    std::string m_skyName;
 };
 
 extern "C" RETRO_API World* CreateWorld();

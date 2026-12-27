@@ -58,6 +58,7 @@ void World::Clear() {
     m_time = 0.0f;
     m_logicNodes.clear();
     m_playerEntity = nullptr;
+    m_skyName.clear();
 }
 
 void World::LoadFromMap(const MapData& mapData) {
@@ -99,6 +100,24 @@ void World::LoadFromMap(const MapData& mapData) {
                 printf("[World] Player start at (%.1f, %.1f, %.1f), primary=%d\n",
                        m_playerStartPos.x, m_playerStartPos.y, m_playerStartPos.z,
                        isPrimary ? 1 : 0);
+            }
+            continue;
+        }
+
+        // worldspawn：取 skyname，不生成实体
+        if (cls == "worldspawn") {
+            std::string sky;
+            if (rec.kv.contains("properties") && rec.kv["properties"].is_object()
+                && rec.kv["properties"].contains("skyname")) {
+                const auto& v = rec.kv["properties"]["skyname"];
+                if (v.is_string()) sky = v.get<std::string>();
+            } else if (rec.kv.contains("skyname")) {
+                const auto& v = rec.kv["skyname"];
+                if (v.is_string()) sky = v.get<std::string>();
+            }
+            if (!sky.empty()) {
+                m_skyName = sky;
+                printf("[World] worldspawn skyname='%s'\n", sky.c_str());
             }
             continue;
         }
@@ -191,6 +210,11 @@ void World::LoadFromMap(const MapData& mapData) {
             e->OnMapSpawn(*this);
     }
     SweepDestroyedEntities();   // m_removeOnFire 的 logic_auto 会被清掉
+
+    // 提交 skybox 给渲染器
+    if (!m_skyName.empty() && m_ctx && m_ctx->renderer) {
+        m_ctx->renderer->SetSkybox(m_skyName.c_str());
+    }
 
 }
 

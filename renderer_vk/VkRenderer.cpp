@@ -248,7 +248,7 @@ public:
     {
         m_console = console;
     }
-
+    void SetSkybox(const char* skyName) override {}
     void SetCamera(const float view[16], const float proj[16], const float pos[3]) override
     {
         if (view)

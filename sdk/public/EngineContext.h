@@ -11,7 +11,7 @@ class IFileSystem;
 class IConsole;
 class IMapLoader;
 
-static constexpr uint32_t RETRO_ENGINE_ABI_VERSION = 3;
+static constexpr uint32_t RETRO_ENGINE_ABI_VERSION = 4;
 
 struct EngineContext {
     uint32_t     abiVersion    = RETRO_ENGINE_ABI_VERSION;

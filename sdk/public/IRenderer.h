@@ -119,4 +119,6 @@ public:
                                     const float dir[3], float scale, int count) = 0;    
 
     virtual void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) = 0;
+
+    virtual void SetSkybox(const char* skyName) = 0;
 };
