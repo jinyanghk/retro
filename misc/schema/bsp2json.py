@@ -188,12 +188,58 @@ def parse_bsp(bsp_path):
     # 9. Entities
     ent_text = read_lump(data, lumps, LUMP_ENTITIES).decode('latin1', errors='ignore')
 
+    # 10. Static props (LUMP_GAME_LUMP -> prps)
+    static_props = []
+    glump_off, glump_len, _, _ = lumps[35]
+    if glump_len > 0:
+        glump_count = struct.unpack_from('<I', data, glump_off)[0]
+        for gi in range(glump_count):
+            g_off = glump_off + 4 + gi * 16
+            gid = data[g_off:g_off+4]
+            gver = struct.unpack_from('<H', data, g_off + 6)[0]
+            g_offset = struct.unpack_from('<I', data, g_off + 8)[0]
+            g_len = struct.unpack_from('<I', data, g_off + 12)[0]
+            if gid == b'prps':
+                p = g_offset  # 绝对偏移
+                dict_entries = struct.unpack_from('<I', data, p)[0]
+                p += 4
+                dict = []
+                for di in range(dict_entries):
+                    s = data[p + di*128 : p + di*128 + 128].split(b'\x00')[0]
+                    dict.append(s.decode('ascii', errors='ignore'))
+                p += dict_entries * 128
+                leaf_count = struct.unpack_from('<I', data, p)[0]
+                p += 4 + leaf_count * 2
+                prop_count = struct.unpack_from('<I', data, p)[0]
+                p += 4
+
+                stride = 60
+                if gver >= 10: stride += 4
+                if gver >= 11: stride += 4
+
+                # prps v6: StaticProp = 64 字节（实测 19094-9046 = 10048 = 157*64）
+                stride = 64
+
+                for pi in range(prop_count):
+                    q = p + pi * stride
+                    ox, oy, oz = struct.unpack_from('<fff', data, q)
+                    ax, ay, az = struct.unpack_from('<fff', data, q + 12)
+                    prop_type = struct.unpack_from('<H', data, q + 24)[0]
+                    model = dict[prop_type] if prop_type < len(dict) else ""
+                    static_props.append({
+                        'origin': conv_pt(ox, oy, oz),
+                        'angles': [float(ax), float(az), -float(ay)],
+                        'model': model,
+                    })
+                print(f"[prps] dict={dict_entries} leaves={leaf_count} props={prop_count} ver={gver}")
+                break
+
     return {
         'verts': verts, 'edges': edges, 'surfedges': surfedges,
         'planes': planes, 'texinfos': texinfos, 'texdatas': texdatas,
         'get_tex_name': get_tex_name, 'dispinfos': dispinfos,
         'dispverts': dispverts, 'faces': faces, 'models': models,
-        'ent_text': ent_text
+        'ent_text': ent_text, 'static_props': static_props
     }
 
 
@@ -347,6 +393,8 @@ def parse_io_target_str(val):
 
 def export_to_json(bsp, out_path, outputs_by_class):
     out = {'version': 1, 'brushes': [], 'entities': [], 'nav_nodes': [], 'nav_links': []}
+
+    out['static_props'] = bsp.get('static_props', [])
 
     world_model = bsp['models'][0]
     first_face = world_model['firstface']

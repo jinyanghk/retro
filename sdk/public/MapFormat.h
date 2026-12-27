@@ -5,7 +5,7 @@
 #include <string>
 
 static constexpr uint32_t MAP_MAGIC   = 0x48564252; // "RBVH" (little-endian: 52 42 56 48)
-static constexpr uint32_t MAP_VERSION = 12; // v12: logic link & param
+static constexpr uint32_t MAP_VERSION = 13; // v13: add static props
 
 enum LumpType : uint32_t {
     LUMP_GEOMETRY   = 1,
@@ -15,6 +15,7 @@ enum LumpType : uint32_t {
     LUMP_NAVGRID    = 5,
     LUMP_NODEGRAPH  = 6, 
     LUMP_LOGIC      = 7,
+    LUMP_STATIC_PROPS = 8,
 };
 
 #pragma pack(push, 1)
@@ -66,6 +67,13 @@ struct NodeRecord {
     uint32_t firstLink;
     uint32_t numLinks;
 };
+
+struct StaticPropRecord {
+    float origin[3];   // 12
+    float angles[3];   // 12
+    char  model[128];  // 128
+};                     // total 152
+static_assert(sizeof(StaticPropRecord) == 152, "StaticPropRecord size mismatch");
 
 // v6: 材质分组记录
 // 布局: u32 groupCount, [MaterialGroupRecord] × groupCount

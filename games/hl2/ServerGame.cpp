@@ -64,6 +64,7 @@
 #include "func_brush.h"
 #include "logic_timer.h"
 #include "env_firesource.h"
+#include "../shared/prop_static.h"
 
 #include <iostream>
 #include <cmath>
@@ -166,6 +167,7 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("env_firesource", []() { return std::make_unique<env_firesource>(); });
 
 
+    factory.Register("prop_static", []() { return std::make_unique<prop_static>(); });
     factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
     factory.Register("player", []() { return std::make_unique<Entity>(); });
 

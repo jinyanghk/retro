@@ -87,4 +87,12 @@ struct MapData {
         uint32_t    sourceEntityId = 0; // Runtime instance binding (0 = match by sourceName)
     };
     std::vector<LogicNode> logicNodes;
+
+    // ---- 静态道具（prop_static）----
+    struct StaticProp {
+        glm::vec3   origin{0.0f};
+        glm::vec3   angles{0.0f};
+        std::string model;
+    };
+    std::vector<StaticProp> staticProps;    
 };

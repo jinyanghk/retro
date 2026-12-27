@@ -157,6 +157,26 @@ bool PackLumps(const MapData& map,
         AppendLumpRaw(outBuffer, dirs, LUMP_LOGIC, buf);
     }
 
+    // ---- LUMP_STATIC_PROPS ----
+    if (!map.staticProps.empty()) {
+        std::vector<char> buf;
+        uint32_t count = (uint32_t)map.staticProps.size();
+        buf.insert(buf.end(), (char*)&count, (char*)&count + 4);
+        for (const auto& sp : map.staticProps) {
+            StaticPropRecord r{};
+            r.origin[0] = sp.origin.x;
+            r.origin[1] = sp.origin.y;
+            r.origin[2] = sp.origin.z;
+            r.angles[0] = sp.angles.x;
+            r.angles[1] = sp.angles.y;
+            r.angles[2] = sp.angles.z;
+            strncpy(r.model, sp.model.c_str(), 127);
+            buf.insert(buf.end(), (char*)&r, (char*)&r + sizeof(StaticPropRecord));
+        }
+        AppendLumpRaw(outBuffer, dirs, LUMP_STATIC_PROPS, buf);
+    }
+
+
     // ---- 回填头部 ----
     uint32_t lumpCount = (uint32_t)dirs.size();
     memcpy(&outBuffer[headerStart + 0], "RBVH", 4);   // 👈 改 "MBVH" → "RBVH"

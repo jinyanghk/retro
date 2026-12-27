@@ -136,6 +136,28 @@ bool ParseJson(const char* path, MapData& out) {
         }
     }
 
+    // ================= 2.5 Static Props =================
+    if (data.contains("static_props") && data["static_props"].is_array()) {
+        for (const auto& jp : data["static_props"]) {
+            MapData::StaticProp sp;
+            sp.origin = Vec3{
+                jp["origin"][0].get<float>(),
+                jp["origin"][1].get<float>(),
+                jp["origin"][2].get<float>()
+            };
+            if (jp.contains("angles") && jp["angles"].size() >= 3) {
+                sp.angles = Vec3{
+                    jp["angles"][0].get<float>(),
+                    jp["angles"][1].get<float>(),
+                    jp["angles"][2].get<float>()
+                };
+            }
+            sp.model = jp.value("model", "");
+            out.staticProps.push_back(std::move(sp));
+        }
+        printf("[JsonParser] Loaded %zu static props.\n", out.staticProps.size());
+    }
+
     // ================= 3. 解析 Logic =================
     auto pushLogic = [&](const json& jl) {
         LogicNodeRecord node{};
