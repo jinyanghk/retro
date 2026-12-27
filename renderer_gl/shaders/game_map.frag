@@ -28,7 +28,7 @@ void main() {
         float d = length(vWorldPos - uDynLightPos[i]);
         float att = clamp(1.0 - d / max(uDynLightRadius[i], 1.0), 0.0, 1.0);
         att = att * att;
-        lit += texColor.rgb * uDynLightColor[i] * att * uDynLightIntensity[i];
+        lit += texColor.rgb * uDynLightColor[i] * att * uDynLightIntensity[i] * 0.5;
     }
 
     FragColor = vec4(lit, 1.0);

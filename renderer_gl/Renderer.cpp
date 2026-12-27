@@ -380,6 +380,35 @@ public:
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uAmbient"),  1, &ambient[0]);
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uCameraPos"),1, &m_camPos[0]);
 
+
+            // 👇 这里加动态光 uniform（每模型都要设，因为换了 program）
+            int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+            glUniform1i(glGetUniformLocation(m_modelProgram, "uDynLightCount"), dynCount);
+            if (dynCount > 0) {
+                float posArr[24] = {};
+                float colArr[24] = {};
+                float radArr[8]  = {};
+                float intenArr[8] = {};
+                for (int i = 0; i < dynCount; ++i) {
+                    posArr[i*3+0] = m_dynamicLights[i].pos[0];
+                    posArr[i*3+1] = m_dynamicLights[i].pos[1];
+                    posArr[i*3+2] = m_dynamicLights[i].pos[2];
+                    colArr[i*3+0] = m_dynamicLights[i].color[0];
+                    colArr[i*3+1] = m_dynamicLights[i].color[1];
+                    colArr[i*3+2] = m_dynamicLights[i].color[2];
+                    radArr[i]   = m_dynamicLights[i].radius;
+                    intenArr[i] = m_dynamicLights[i].intensity;
+                }
+                GLint locPos = glGetUniformLocation(m_modelProgram, "uDynLightPos[0]");
+                GLint locCol = glGetUniformLocation(m_modelProgram, "uDynLightColor[0]");
+                GLint locRad = glGetUniformLocation(m_modelProgram, "uDynLightRadius[0]");
+                GLint locInt = glGetUniformLocation(m_modelProgram, "uDynLightIntensity[0]");
+                glUniform3fv(locPos, 8, posArr);
+                glUniform3fv(locCol, 8, colArr);
+                glUniform1fv(locRad, 8, radArr);
+                glUniform1fv(locInt, 8, intenArr);
+            }
+
             // 5. 画模型
             for (const auto& mesh : model.meshes) {
                 glActiveTexture(GL_TEXTURE0);

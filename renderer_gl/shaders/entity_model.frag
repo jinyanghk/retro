@@ -9,15 +9,20 @@ out vec4 FragColor;
 
 uniform sampler2D uTex;
 uniform sampler2D uNormalMap;
-uniform vec3 uSunDir;      // 指向"光源来的方向"的反向（即光的方向）
+uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uAmbient;
 uniform vec3 uCameraPos;
 
+uniform int   uDynLightCount;
+uniform vec3  uDynLightPos[8];
+uniform vec3  uDynLightColor[8];
+uniform float uDynLightRadius[8];
+uniform float uDynLightIntensity[8];
+
 void main() {
     vec3 albedo = texture(uTex, vUV).rgb;
 
-    // 法线贴图 → TBN
     vec3 normalTex = texture(uNormalMap, vUV).xyz;
     vec3 tangentNormal = normalTex * 2.0 - 1.0;
 
@@ -27,16 +32,27 @@ void main() {
     mat3 TBN = mat3(T, B, N);
     vec3 worldNormal = normalize(TBN * tangentNormal);
 
-    // 方向光（Lambert）
     vec3 L = normalize(-uSunDir);
     float NdotL = max(dot(worldNormal, L), 0.0);
 
-    // 高光（Blinn-Phong）
     vec3 V = normalize(uCameraPos - vWorldPos);
     vec3 H = normalize(L + V);
     float spec = pow(max(dot(worldNormal, H), 0.0), 32.0) * 0.2;
 
-    // 环境光 + 方向光 + 高光
     vec3 color = albedo * (uAmbient + uSunColor * NdotL) + vec3(spec);
+
+    // 动态点光（含 Lambert 朝向）
+    for (int i = 0; i < uDynLightCount; ++i) {
+        vec3 toLight = uDynLightPos[i] - vWorldPos;
+        float d = length(toLight);
+        float att = clamp(1.0 - d / max(uDynLightRadius[i], 1.0), 0.0, 1.0);
+        att = att * att;
+        vec3 Ld = normalize(toLight);
+        float ndl = max(dot(worldNormal, Ld), 0.0);
+        // 加一点环境侧（背光也有微弱照亮），避免背面全黑
+        float wrap = ndl * 0.85 + 0.15;
+        color += albedo * uDynLightColor[i] * att * uDynLightIntensity[i] * wrap * 0.5;
+    }
+
     FragColor = vec4(color, 1.0);
 }
