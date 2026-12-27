@@ -10,6 +10,7 @@
 #include <iostream>
 #include <vector>
 #include <unordered_map>
+#include <algorithm>
 #include <GL/glew.h>
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -253,22 +254,50 @@ public:
     void EndFrame() override {
         if (m_hasMap) {
             glUseProgram(m_shaderProgram);
+
             GLint mvpLoc = glGetUniformLocation(m_shaderProgram, "uMVP");
             glUniformMatrix4fv(mvpLoc, 1, GL_FALSE, glm::value_ptr(m_mvp));
             glm::mat4 model = glm::mat4(1.0f);
             glUniformMatrix4fv(glGetUniformLocation(m_shaderProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(model));
-
-            // 设置贴图槽位
             glUniform1i(glGetUniformLocation(m_shaderProgram, "uTex"), 0);
             glActiveTexture(GL_TEXTURE0);
 
+            // ===== 动态光（数组 uniform，统一用 [0] 查首地址，一次性传 8 个） =====
+            int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+            glUniform1i(glGetUniformLocation(m_shaderProgram, "uDynLightCount"), dynCount);
+
+            float posArr[8 * 3] = {};
+            float colArr[8 * 3] = {};
+            float radArr[8]     = {};
+            float intenArr[8]   = {};
+            for (int i = 0; i < dynCount; ++i) {
+                posArr[i * 3 + 0] = m_dynamicLights[i].pos[0];
+                posArr[i * 3 + 1] = m_dynamicLights[i].pos[1];
+                posArr[i * 3 + 2] = m_dynamicLights[i].pos[2];
+                colArr[i * 3 + 0] = m_dynamicLights[i].color[0];
+                colArr[i * 3 + 1] = m_dynamicLights[i].color[1];
+                colArr[i * 3 + 2] = m_dynamicLights[i].color[2];
+                radArr[i]   = m_dynamicLights[i].radius;
+                intenArr[i] = m_dynamicLights[i].intensity;
+            }
+
+            GLint locPos = glGetUniformLocation(m_shaderProgram, "uDynLightPos[0]");
+            GLint locCol = glGetUniformLocation(m_shaderProgram, "uDynLightColor[0]");
+            GLint locRad = glGetUniformLocation(m_shaderProgram, "uDynLightRadius[0]");
+            GLint locInt = glGetUniformLocation(m_shaderProgram, "uDynLightIntensity[0]");
+
+            glUniform3fv(locPos, 8, posArr);
+            glUniform3fv(locCol, 8, colArr);
+            glUniform1fv(locRad, 8, radArr);
+            glUniform1fv(locInt, 8, intenArr);
+            // ===== 动态光结束 =====
+
             glBindVertexArray(m_mapVAO);
-            
-            // 👇 按材质组分批绘制
+
             for (const auto& g : m_materialGroups) {
                 glBindTexture(GL_TEXTURE_2D, g.textureId);
-                // 使用 offset 绘制部分索引
-                glDrawElements(GL_TRIANGLES, g.indexCount, GL_UNSIGNED_INT, (void*)(g.indexOffset * sizeof(uint32_t)));
+                glDrawElements(GL_TRIANGLES, g.indexCount, GL_UNSIGNED_INT,
+                               (void*)(g.indexOffset * sizeof(uint32_t)));
             }
 
             glBindVertexArray(0);
@@ -521,6 +550,14 @@ public:
 
     void SetConsole(IConsole* console) override { m_console = console; }
 
+    void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
+        if (lights && count > 0) {
+            m_dynamicLights.assign(lights, lights + count);
+        } else {
+            m_dynamicLights.clear();
+        }
+    }
+
 private:
     void CompileShaders() {
         GLuint vs = glCreateShader(GL_VERTEX_SHADER);
@@ -698,6 +735,8 @@ private:
     std::vector<DebugLine> m_debugLines;
 
     ParticleSystem m_particles;
+
+    std::vector<DynamicLightPOD> m_dynamicLights;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

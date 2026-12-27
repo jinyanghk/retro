@@ -103,6 +103,9 @@ public:
     glm::vec3 m_parentAngleOffset{0.0f}; // Parent-local angle delta (degrees)
     uint32_t GetParentId() const { return m_parentId; }
 
+    virtual bool IsDynamicLight(float outPos[3], float outColor[3],
+                                float& outRadius, float& outIntensity) const { return false; }
+
 protected:
     friend class World;
 

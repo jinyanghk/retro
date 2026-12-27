@@ -58,3 +58,17 @@ void env_fire::AcceptInput(World& world, const std::string& inputName,
     }
     Entity::AcceptInput(world, inputName, activator, param);
 }
+
+bool env_fire::IsDynamicLight(float outPos[3], float outColor[3],
+                              float& outRadius, float& outIntensity) const {
+    if (!m_burning) return false;
+    outPos[0] = m_position.x;
+    outPos[1] = m_position.y + 16.0f;
+    outPos[2] = m_position.z;
+    outColor[0] = 1.0f;
+    outColor[1] = 0.55f;
+    outColor[2] = 0.2f;
+    outRadius = 200.0f;
+    outIntensity = 1.2f;
+    return true;
+}

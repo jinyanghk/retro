@@ -735,6 +735,10 @@ public:
         m_currentFrame = (m_currentFrame + 1) % kMaxFramesInFlight;
     }
 
+    void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
+
+    }
+
 private:
     static constexpr size_t kMaxFramesInFlight = 2;
 

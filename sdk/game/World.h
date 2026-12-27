@@ -163,6 +163,8 @@ public:
     Entity* GetPlayerEntity() const { return m_playerEntity; }
     void SetPlayerEntity(Entity* ent) { m_playerEntity = ent; }
 
+    void CollectAndSubmitLights();
+
     static bool s_ioDebug;    
 private:
     void ProcessIOEvents(float dt);

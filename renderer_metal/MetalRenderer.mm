@@ -104,6 +104,10 @@ public:
         }
     }
 
+    void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
+
+    }
+
 private:
     SDL_Window*         m_window          = nullptr;
     SDL_MetalView       m_metalView       = nullptr;

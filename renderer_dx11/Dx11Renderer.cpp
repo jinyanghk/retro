@@ -542,6 +542,10 @@ public:
 
     }
 
+    void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
+
+    }
+
 private:
     bool CreateBackbufferRTV() {
         ComPtr<ID3D11Texture2D> backBuffer;

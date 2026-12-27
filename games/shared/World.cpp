@@ -243,6 +243,7 @@ void World::Update(float dt) {
             ent->Think(*this, dt);
     }
     SweepDestroyedEntities();
+    CollectAndSubmitLights();   // 新增
 }
 
 void World::UpdatePlayer(float dt) {
@@ -708,4 +709,29 @@ Entity* World::SpawnEntityFromRecord(const MapData::EntityKV& rec) {
 
     rawPtr->Spawn(*this, spawnData);
     return rawPtr;
+}
+
+void World::CollectAndSubmitLights() { 
+    if (!m_ctx || !m_ctx->renderer) return;
+
+    std::vector<DynamicLightPOD> lights;
+    lights.reserve(8);
+
+    for (const auto& up : m_entities) {
+        Entity* e = up.get();
+        if (!e || e->IsPendingKill()) continue;
+
+        float pos[3], col[3];
+        float rad = 0.0f, inten = 0.0f;
+        if (e->IsDynamicLight(pos, col, rad, inten)) {
+            DynamicLightPOD dl{};
+            dl.pos[0] = pos[0]; dl.pos[1] = pos[1]; dl.pos[2] = pos[2];
+            dl.color[0] = col[0]; dl.color[1] = col[1]; dl.color[2] = col[2];
+            dl.radius = rad;
+            dl.intensity = inten;
+            lights.push_back(dl);
+            if (lights.size() >= 8) break;
+        }
+    }
+    m_ctx->renderer->SubmitDynamicLights(lights.data(), (uint32_t)lights.size());
 }
