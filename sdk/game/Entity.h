@@ -74,6 +74,7 @@ public:
 
     virtual int GetRenderEntityType() const { return 0; }
     virtual int GetAnimState() const { return 0; }    
+    virtual const char* GetAnimName() const { return ""; }   // 新增
 
     // 实体的半尺寸，默认 16
     virtual void GetRenderHalfExtents(float out[3]) const {

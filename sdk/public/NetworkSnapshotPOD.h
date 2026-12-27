@@ -45,5 +45,6 @@ struct EntityStatePOD {
     float   color[3]       = {1.0f, 1.0f, 1.0f};
     int32_t entityType     = 0;
     int32_t animState      = 0;
+    char animName[64]      = {0};
     char    modelName[256] = {0};
 };

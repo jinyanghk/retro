@@ -628,6 +628,8 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
         ent->GetRenderHalfExtents(data.halfExtents);
         data.entityType = ent->GetRenderEntityType();
         data.animState = ent->GetAnimState();
+        strncpy(data.animName, ent->GetAnimName(), sizeof(data.animName) - 1);
+        data.animName[sizeof(data.animName) - 1] = '\0';
         strncpy(data.modelName, rm.c_str(), 255);
         out.push_back(data);
     }

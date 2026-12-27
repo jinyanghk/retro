@@ -47,6 +47,7 @@ struct EntityRenderData {
     float yaw;
     int entityType;
     int animState;     // 👈 确保有
+    char animName[64];    // 新增
     char modelName[256]; // 👈 加上这个
 };
 

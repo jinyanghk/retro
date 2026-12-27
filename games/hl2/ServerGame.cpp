@@ -481,7 +481,8 @@ public:
             dst.color[2] = 1.0f;
             dst.entityType = e.entityType;
             dst.animState = e.animState;
-
+            std::strncpy(dst.animName, e.animName, sizeof(dst.animName) - 1);
+            dst.animName[sizeof(dst.animName) - 1] = '\0';
             std::strncpy(dst.modelName, e.modelName, sizeof(dst.modelName) - 1);
             dst.modelName[sizeof(dst.modelName) - 1] = '\0';
             for (char* p = dst.modelName; *p != '\0'; ++p) {

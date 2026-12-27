@@ -26,6 +26,7 @@ struct GameRenderBoxPOD {
     
     int   entityType     = 0;
     int   animState     = 0;
+    char  animName[64] = {};   // 新增：当前动画名（空 = 用 animState 默认）
     char  modelName[256] = {}; // 预留：以后用来加载 3D 模型
 };
 

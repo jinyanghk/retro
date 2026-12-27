@@ -388,29 +388,53 @@ public:
 
             // 3. 计算骨骼动画矩阵
             std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
-            
+
             if (model.scene && !model.anims.empty() && box.entityType == 3) {
-                std::string targetAnim = "Idle01"; 
-                if (box.animState == 1) targetAnim = "a_walk2";
-                if (box.animState == 2) targetAnim = "attackD";
-                
-                int animIdx = -1;
-                for (size_t a = 0; a < model.anims.size(); ++a) {
-                    if (model.anims[a].name.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
+                // 1) 优先用实体指定的动画名
+                std::string targetAnim = box.animName;
+                std::transform(targetAnim.begin(), targetAnim.end(), targetAnim.begin(), ::tolower);
+
+                // 2) 没指定则按 animState 给语义名
+                if (targetAnim.empty()) {
+                    switch (box.animState) {
+                        case 1: targetAnim = "walk";   break;
+                        case 2: targetAnim = "attack"; break;
+                        default: targetAnim = "idle";  break;
+                    }
                 }
 
-                if (animIdx >= 0) {
-                    const auto& anim = model.anims[animIdx];
-                    float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
-                    
-                    // 👇 调用你旧代码里的动画计算
-                    AnimHelper::BuildSkinningMatrices(
-                        model.scene->mRootNode,
-                        anim, animTime,
-                        model.boneMap, 
-                        boneMatrices
-                    );
+                // 3) 按名字匹配（不区分大小写，子串匹配）
+                int animIdx = -1;
+                for (size_t a = 0; a < model.anims.size(); ++a) {
+                    std::string an = model.anims[a].name;
+                    std::transform(an.begin(), an.end(), an.begin(), ::tolower);
+                    if (an.find(targetAnim) != std::string::npos) {
+                        animIdx = (int)a;
+                        break;
+                    }
                 }
+
+                // 4) 找不到则回退：找 idle / Idle01，再不行用第一个
+                if (animIdx < 0) {
+                    for (size_t a = 0; a < model.anims.size(); ++a) {
+                        std::string an = model.anims[a].name;
+                        std::transform(an.begin(), an.end(), an.begin(), ::tolower);
+                        if (an.find("idle") != std::string::npos) {
+                            animIdx = (int)a;
+                            break;
+                        }
+                    }
+                }
+                if (animIdx < 0) animIdx = 0;
+
+                const auto& anim = model.anims[animIdx];
+                float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                AnimHelper::BuildSkinningMatrices(
+                    model.scene->mRootNode,
+                    anim, animTime,
+                    model.boneMap,
+                    boneMatrices
+                );
             }
             glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(boneMatrices[0]));
 
