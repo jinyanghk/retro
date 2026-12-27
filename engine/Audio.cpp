@@ -146,9 +146,11 @@ private:
     ALuint LoadAudioToBuffer(const std::string& rawPath) {
         std::string p = rawPath;
 
-        // 剥 *# 前缀（Source 直接文件标记）
+        // 剥 *# 或 * 前缀（Source 直接文件标记）
         if (p.size() >= 2 && p[0] == '*' && p[1] == '#') {
             p = p.substr(2);
+        } else if (!p.empty() && p[0] == '*') {
+            p = p.substr(1);
         }
 
         // 拼 sound/ 前缀（如果还不是绝对路径）
