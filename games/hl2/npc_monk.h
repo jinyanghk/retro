@@ -37,4 +37,6 @@ private:
     float m_repathTimer = 0.0f;
 
     std::string m_animName;
+
+    float m_gestureTimer = 0.0f;
 };

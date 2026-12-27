@@ -399,6 +399,7 @@ public:
                     switch (box.animState) {
                         case 1: targetAnim = "walk";   break;
                         case 2: targetAnim = "attack"; break;
+                        case 4: targetAnim = "ragdoll"; break;
                         default: targetAnim = "idle";  break;
                     }
                 }
