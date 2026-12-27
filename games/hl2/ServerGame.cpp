@@ -64,6 +64,9 @@
 #include "func_brush.h"
 #include "logic_timer.h"
 #include "env_firesource.h"
+#include "logic_choreographed_scene.h"
+
+#include "../shared/prop_static.h"
 
 #include <iostream>
 #include <cmath>
@@ -164,8 +167,10 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("func_brush", []() { return std::make_unique<func_brush>(); });
     factory.Register("logic_timer", []() { return std::make_unique<logic_timer>(); });
     factory.Register("env_firesource", []() { return std::make_unique<env_firesource>(); });
+    factory.Register("logic_choreographed_scene", []() { return std::make_unique<logic_choreographed_scene>(); });
 
 
+    factory.Register("prop_static", []() { return std::make_unique<prop_static>(); });
     factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
     factory.Register("player", []() { return std::make_unique<Entity>(); });
 
@@ -476,7 +481,8 @@ public:
             dst.color[2] = 1.0f;
             dst.entityType = e.entityType;
             dst.animState = e.animState;
-
+            std::strncpy(dst.animName, e.animName, sizeof(dst.animName) - 1);
+            dst.animName[sizeof(dst.animName) - 1] = '\0';
             std::strncpy(dst.modelName, e.modelName, sizeof(dst.modelName) - 1);
             dst.modelName[sizeof(dst.modelName) - 1] = '\0';
             for (char* p = dst.modelName; *p != '\0'; ++p) {

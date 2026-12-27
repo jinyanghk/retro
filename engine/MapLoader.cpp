@@ -201,6 +201,24 @@ public:
             printf("[MapLoader] Loaded %u logic nodes.\n", count);
         }
 
+        // 8) LUMP_STATIC_PROPS
+        if (auto d = FindLump(LUMP_STATIC_PROPS)) {
+            f.seekg(d->offset);
+            uint32_t count = 0;
+            f.read((char*)&count, 4);
+            outData.staticProps.reserve(count);
+            for (uint32_t i = 0; i < count; ++i) {
+                StaticPropRecord r{};
+                f.read((char*)&r, sizeof(StaticPropRecord));
+                MapData::StaticProp sp;
+                sp.origin = glm::vec3(r.origin[0], r.origin[1], r.origin[2]);
+                sp.angles = glm::vec3(r.angles[0], r.angles[1], r.angles[2]);
+                sp.model = LumpString(r.model, 128);
+                outData.staticProps.push_back(std::move(sp));
+            }
+            printf("[MapLoader] Loaded %u static props.\n", count);
+        }
+
         printf("Loaded map: Version=%u, Lumps=%u, Entities=%zu\n",
                version, lumpCount, outData.entities.size());
         return true;

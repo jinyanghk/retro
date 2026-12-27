@@ -49,6 +49,13 @@ struct MapData {
     float spawnAngles[3] = {0.f, 0.f, 0.f};
     std::vector<LogicNodeRecord> logicNodes;
     std::string skyName = "sky_wasteland02";
+
+    struct StaticProp {
+        Vec3        origin;
+        Vec3        angles;
+        std::string model;
+    };
+    std::vector<StaticProp> staticProps;
 };
 
 struct MeshBuffers {

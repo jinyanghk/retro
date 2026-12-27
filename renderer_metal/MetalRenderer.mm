@@ -56,6 +56,7 @@ public:
 
     void SetGameRoot(const char* gameRoot) override { m_gameRoot = gameRoot ? gameRoot : ""; }
     void SetConsole(IConsole* console) override { m_console = console; }
+    void SetSkybox(const char* skyName) override {}
     void SetCamera(const float[16], const float[16], const float[3]) override {}
     void SubmitMap(const float*, uint32_t, const uint32_t*, uint32_t, const MapMaterialGroupPOD*, uint32_t) override {}
     void SubmitEntities(const GameRenderBoxPOD*, uint32_t) override {}
@@ -102,6 +103,10 @@ public:
             m_currentDrawable = nil;
             m_currentCmdBuf = nil;
         }
+    }
+
+    void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
+
     }
 
 private:

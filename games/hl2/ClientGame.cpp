@@ -214,6 +214,7 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
             std::memcpy(box.color, e.color, sizeof(box.color));
             box.entityType = e.entityType;
             box.animState = e.animState;
+            std::strncpy(box.animName, e.animName, sizeof(box.animName) - 1);
             std::strncpy(box.modelName, e.modelName, sizeof(box.modelName) - 1);
             for (char* p = box.modelName; *p != '\0'; ++p) {
                 if (*p == '\\') *p = '/';

@@ -10,6 +10,7 @@
 #include <iostream>
 #include <vector>
 #include <unordered_map>
+#include <algorithm>
 #include <GL/glew.h>
 #ifdef _MSC_VER
 #include "SDL.h"
@@ -116,6 +117,27 @@ public:
         // particle system
         m_particles.Init();
 
+        // skybox
+        m_skyboxProgram = link_program(Shaders::skybox_vert, Shaders::skybox_frag);
+        {
+            float skyVerts[] = {
+                -1,-1,-1,  1,-1,-1,  1, 1,-1,  1, 1,-1, -1, 1,-1, -1,-1,-1,
+                -1,-1, 1,  1,-1, 1,  1, 1, 1,  1, 1, 1, -1, 1, 1, -1,-1, 1,
+                -1, 1, 1, -1, 1,-1, -1,-1,-1, -1,-1,-1, -1,-1, 1, -1, 1, 1,
+                 1, 1, 1,  1, 1,-1,  1,-1,-1,  1,-1,-1,  1,-1, 1,  1, 1, 1,
+                -1,-1,-1,  1,-1,-1,  1,-1, 1,  1,-1, 1, -1,-1, 1, -1,-1,-1,
+                -1, 1,-1,  1, 1,-1,  1, 1, 1,  1, 1, 1, -1, 1, 1, -1, 1,-1
+            };
+            glGenVertexArrays(1, &m_skyboxVAO);
+            glGenBuffers(1, &m_skyboxVBO);
+            glBindVertexArray(m_skyboxVAO);
+            glBindBuffer(GL_ARRAY_BUFFER, m_skyboxVBO);
+            glBufferData(GL_ARRAY_BUFFER, sizeof(skyVerts), skyVerts, GL_STATIC_DRAW);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 3 * sizeof(float), (void*)0);
+            glBindVertexArray(0);
+        }
+
         std::cout << "[Renderer] Initialized OpenGL " << glGetString(GL_VERSION) << "\n";
         return true;
     }
@@ -129,6 +151,10 @@ public:
         ShutdownImGuiBackend();
 
         m_particles.Shutdown();
+
+        if (m_skyboxVBO) glDeleteBuffers(1, &m_skyboxVBO);
+        if (m_skyboxVAO) glDeleteVertexArrays(1, &m_skyboxVAO);
+        if (m_skyboxProgram) glDeleteProgram(m_skyboxProgram);
 
         SDL_GL_DeleteContext(m_glContext);
     }
@@ -251,24 +277,70 @@ public:
     }
 
     void EndFrame() override {
+        if (m_skyboxTex && m_skyboxProgram) {
+            glDepthMask(GL_FALSE);
+            glDepthFunc(GL_LEQUAL);
+            glDisable(GL_CULL_FACE);
+            glUseProgram(m_skyboxProgram);
+            glUniformMatrix4fv(glGetUniformLocation(m_skyboxProgram, "uView"), 1, GL_FALSE, glm::value_ptr(m_view));
+            glUniformMatrix4fv(glGetUniformLocation(m_skyboxProgram, "uProjection"), 1, GL_FALSE, glm::value_ptr(m_proj));
+            glUniform1i(glGetUniformLocation(m_skyboxProgram, "uSkybox"), 0);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_CUBE_MAP, m_skyboxTex);
+            glBindVertexArray(m_skyboxVAO);
+            glDrawArrays(GL_TRIANGLES, 0, 36);
+            glBindVertexArray(0);
+            glUseProgram(0);
+            glDepthFunc(GL_LESS);
+            glDepthMask(GL_TRUE);
+        }
+
         if (m_hasMap) {
             glUseProgram(m_shaderProgram);
+
             GLint mvpLoc = glGetUniformLocation(m_shaderProgram, "uMVP");
             glUniformMatrix4fv(mvpLoc, 1, GL_FALSE, glm::value_ptr(m_mvp));
             glm::mat4 model = glm::mat4(1.0f);
             glUniformMatrix4fv(glGetUniformLocation(m_shaderProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(model));
-
-            // 设置贴图槽位
             glUniform1i(glGetUniformLocation(m_shaderProgram, "uTex"), 0);
             glActiveTexture(GL_TEXTURE0);
 
+            // ===== 动态光（数组 uniform，统一用 [0] 查首地址，一次性传 8 个） =====
+            int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+            glUniform1i(glGetUniformLocation(m_shaderProgram, "uDynLightCount"), dynCount);
+
+            float posArr[8 * 3] = {};
+            float colArr[8 * 3] = {};
+            float radArr[8]     = {};
+            float intenArr[8]   = {};
+            for (int i = 0; i < dynCount; ++i) {
+                posArr[i * 3 + 0] = m_dynamicLights[i].pos[0];
+                posArr[i * 3 + 1] = m_dynamicLights[i].pos[1];
+                posArr[i * 3 + 2] = m_dynamicLights[i].pos[2];
+                colArr[i * 3 + 0] = m_dynamicLights[i].color[0];
+                colArr[i * 3 + 1] = m_dynamicLights[i].color[1];
+                colArr[i * 3 + 2] = m_dynamicLights[i].color[2];
+                radArr[i]   = m_dynamicLights[i].radius;
+                intenArr[i] = m_dynamicLights[i].intensity;
+            }
+
+            GLint locPos = glGetUniformLocation(m_shaderProgram, "uDynLightPos[0]");
+            GLint locCol = glGetUniformLocation(m_shaderProgram, "uDynLightColor[0]");
+            GLint locRad = glGetUniformLocation(m_shaderProgram, "uDynLightRadius[0]");
+            GLint locInt = glGetUniformLocation(m_shaderProgram, "uDynLightIntensity[0]");
+
+            glUniform3fv(locPos, 8, posArr);
+            glUniform3fv(locCol, 8, colArr);
+            glUniform1fv(locRad, 8, radArr);
+            glUniform1fv(locInt, 8, intenArr);
+            // ===== 动态光结束 =====
+
             glBindVertexArray(m_mapVAO);
-            
-            // 👇 按材质组分批绘制
+
             for (const auto& g : m_materialGroups) {
                 glBindTexture(GL_TEXTURE_2D, g.textureId);
-                // 使用 offset 绘制部分索引
-                glDrawElements(GL_TRIANGLES, g.indexCount, GL_UNSIGNED_INT, (void*)(g.indexOffset * sizeof(uint32_t)));
+                glDrawElements(GL_TRIANGLES, g.indexCount, GL_UNSIGNED_INT,
+                               (void*)(g.indexOffset * sizeof(uint32_t)));
             }
 
             glBindVertexArray(0);
@@ -316,29 +388,54 @@ public:
 
             // 3. 计算骨骼动画矩阵
             std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
-            
+
             if (model.scene && !model.anims.empty() && box.entityType == 3) {
-                std::string targetAnim = "Idle01"; 
-                if (box.animState == 1) targetAnim = "a_walk2";
-                if (box.animState == 2) targetAnim = "attackD";
-                
-                int animIdx = -1;
-                for (size_t a = 0; a < model.anims.size(); ++a) {
-                    if (model.anims[a].name.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
+                // 1) 优先用实体指定的动画名
+                std::string targetAnim = box.animName;
+                std::transform(targetAnim.begin(), targetAnim.end(), targetAnim.begin(), ::tolower);
+
+                // 2) 没指定则按 animState 给语义名
+                if (targetAnim.empty()) {
+                    switch (box.animState) {
+                        case 1: targetAnim = "walk";   break;
+                        case 2: targetAnim = "attack"; break;
+                        case 4: targetAnim = "ragdoll"; break;
+                        default: targetAnim = "idle";  break;
+                    }
                 }
 
-                if (animIdx >= 0) {
-                    const auto& anim = model.anims[animIdx];
-                    float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
-                    
-                    // 👇 调用你旧代码里的动画计算
-                    AnimHelper::BuildSkinningMatrices(
-                        model.scene->mRootNode,
-                        anim, animTime,
-                        model.boneMap, 
-                        boneMatrices
-                    );
+                // 3) 按名字匹配（不区分大小写，子串匹配）
+                int animIdx = -1;
+                for (size_t a = 0; a < model.anims.size(); ++a) {
+                    std::string an = model.anims[a].name;
+                    std::transform(an.begin(), an.end(), an.begin(), ::tolower);
+                    if (an.find(targetAnim) != std::string::npos) {
+                        animIdx = (int)a;
+                        break;
+                    }
                 }
+
+                // 4) 找不到则回退：找 idle / Idle01，再不行用第一个
+                if (animIdx < 0) {
+                    for (size_t a = 0; a < model.anims.size(); ++a) {
+                        std::string an = model.anims[a].name;
+                        std::transform(an.begin(), an.end(), an.begin(), ::tolower);
+                        if (an.find("idle") != std::string::npos) {
+                            animIdx = (int)a;
+                            break;
+                        }
+                    }
+                }
+                if (animIdx < 0) animIdx = 0;
+
+                const auto& anim = model.anims[animIdx];
+                float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                AnimHelper::BuildSkinningMatrices(
+                    model.scene->mRootNode,
+                    anim, animTime,
+                    model.boneMap,
+                    boneMatrices
+                );
             }
             glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(boneMatrices[0]));
 
@@ -350,6 +447,35 @@ public:
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uSunColor"), 1, &sunColor[0]);
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uAmbient"),  1, &ambient[0]);
             glUniform3fv(glGetUniformLocation(m_modelProgram, "uCameraPos"),1, &m_camPos[0]);
+
+
+            // 👇 这里加动态光 uniform（每模型都要设，因为换了 program）
+            int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+            glUniform1i(glGetUniformLocation(m_modelProgram, "uDynLightCount"), dynCount);
+            if (dynCount > 0) {
+                float posArr[24] = {};
+                float colArr[24] = {};
+                float radArr[8]  = {};
+                float intenArr[8] = {};
+                for (int i = 0; i < dynCount; ++i) {
+                    posArr[i*3+0] = m_dynamicLights[i].pos[0];
+                    posArr[i*3+1] = m_dynamicLights[i].pos[1];
+                    posArr[i*3+2] = m_dynamicLights[i].pos[2];
+                    colArr[i*3+0] = m_dynamicLights[i].color[0];
+                    colArr[i*3+1] = m_dynamicLights[i].color[1];
+                    colArr[i*3+2] = m_dynamicLights[i].color[2];
+                    radArr[i]   = m_dynamicLights[i].radius;
+                    intenArr[i] = m_dynamicLights[i].intensity;
+                }
+                GLint locPos = glGetUniformLocation(m_modelProgram, "uDynLightPos[0]");
+                GLint locCol = glGetUniformLocation(m_modelProgram, "uDynLightColor[0]");
+                GLint locRad = glGetUniformLocation(m_modelProgram, "uDynLightRadius[0]");
+                GLint locInt = glGetUniformLocation(m_modelProgram, "uDynLightIntensity[0]");
+                glUniform3fv(locPos, 8, posArr);
+                glUniform3fv(locCol, 8, colArr);
+                glUniform1fv(locRad, 8, radArr);
+                glUniform1fv(locInt, 8, intenArr);
+            }
 
             // 5. 画模型
             for (const auto& mesh : model.meshes) {
@@ -520,6 +646,29 @@ public:
     void SetPlayerHealth(float health) override { m_playerHealth = health; }
 
     void SetConsole(IConsole* console) override { m_console = console; }
+
+    void SetSkybox(const char* skyName) override {
+        if (!skyName || !skyName[0]) return;
+        if (m_skyName == skyName) return;
+        m_skyName = skyName;
+
+        const char* faces[6] = { "rt", "lf", "ft", "bk", "up", "dn" };
+        std::vector<std::string> paths;
+        paths.reserve(6);
+        for (int i = 0; i < 6; ++i) {
+            paths.push_back(std::string("skybox/") + m_skyName + faces[i] + ".png");
+        }
+        m_skyboxTex = TextureCache::GetCubemap(paths);
+        printf("[Skybox] '%s' -> tex=%u\n", m_skyName.c_str(), m_skyboxTex);
+    }
+
+    void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
+        if (lights && count > 0) {
+            m_dynamicLights.assign(lights, lights + count);
+        } else {
+            m_dynamicLights.clear();
+        }
+    }
 
 private:
     void CompileShaders() {
@@ -698,6 +847,13 @@ private:
     std::vector<DebugLine> m_debugLines;
 
     ParticleSystem m_particles;
+
+    std::vector<DynamicLightPOD> m_dynamicLights;
+
+    GLuint m_skyboxTex = 0;
+    GLuint m_skyboxVAO = 0, m_skyboxVBO = 0;
+    GLuint m_skyboxProgram = 0;
+    std::string m_skyName;    
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

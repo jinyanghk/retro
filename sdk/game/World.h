@@ -47,6 +47,7 @@ struct EntityRenderData {
     float yaw;
     int entityType;
     int animState;     // 👈 确保有
+    char animName[64];    // 新增
     char modelName[256]; // 👈 加上这个
 };
 
@@ -163,6 +164,11 @@ public:
     Entity* GetPlayerEntity() const { return m_playerEntity; }
     void SetPlayerEntity(Entity* ent) { m_playerEntity = ent; }
 
+    void CollectAndSubmitLights();
+
+    void SetSkyName(const std::string& name) { m_skyName = name; }
+    const std::string& GetSkyName() const { return m_skyName; }
+
     static bool s_ioDebug;    
 private:
     void ProcessIOEvents(float dt);
@@ -205,6 +211,8 @@ private:
     Entity* m_playerEntity = nullptr;
 
     PlayerState* m_playerState;
+
+    std::string m_skyName;
 };
 
 extern "C" RETRO_API World* CreateWorld();

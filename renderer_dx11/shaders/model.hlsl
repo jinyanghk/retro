@@ -7,6 +7,12 @@ cbuffer ModelCB : register(b0) {
     float4   uSunColor;
     float4   uAmbient;
     float4   uCameraPos;
+
+    int    uDynLightCount;
+    int    _pad[3];
+    float4 uDynLightPos[8];
+    float4 uDynLightColor[8];
+    float4 uDynLightRadius[8];
 };
 
 Texture2D    uTex       : register(t0);
@@ -83,5 +89,17 @@ float4 PS(VSOutput input) : SV_Target {
     float spec = pow(max(dot(worldNormal, H), 0.0), 32.0) * 0.2;
 
     float3 color = albedo * (uAmbient.rgb + uSunColor.rgb * NdotL) + float3(spec, spec, spec);
+
+    for (int i = 0; i < uDynLightCount; ++i) {
+        float3 toLight = uDynLightPos[i].xyz - input.worldPos;
+        float d = length(toLight);
+        float att = saturate(1.0 - d / max(uDynLightRadius[i].x, 1.0));
+        att = att * att;
+        float3 Ld = normalize(toLight);
+        float ndl = max(dot(worldNormal, Ld), 0.0);
+        float wrap = ndl * 0.85 + 0.15;
+        color += albedo * uDynLightColor[i].rgb * att * uDynLightColor[i].a * wrap * 0.5;
+    }
+
     return float4(color, 1.0);
 }

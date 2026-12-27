@@ -39,6 +39,14 @@ void npc_monk::ClearScriptedGoal() {
 void npc_monk::Think(World& world, float dt) {
     if (IsPendingKill() || !m_ctx || !m_ctx->physics) return;
 
+    if (m_gestureTimer > 0.0f) {
+        m_gestureTimer -= dt;
+        // gesture 期间不覆盖 animName
+    } else {
+        if (m_hasGoal) m_animName = "walk";
+        else m_animName = "idle";
+    }
+
     glm::vec3 moveVel(0.0f);
 
     if (m_hasGoal) {

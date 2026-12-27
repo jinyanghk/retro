@@ -5,6 +5,7 @@
 #include "Dx11TextureCache.h"
 #include "dx11_shaders.h"
 #include "Dx11ModelLoader.h"
+#include "Dx11ParticleSystem.h"
 #include "AnimationHelper.h"   // AnimHelper::BuildSkinningMatrices
 #include "assimp/scene.h"      // aiScene（ModelLoader.h 已 include，但显式一下）
 
@@ -46,7 +47,13 @@ struct alignas(16) WorldCB {
     glm::mat4 uModel;
     int uAlphaTest;
     int _pad[3];
+    int uDynLightCount;
+    int _pad2[3];
+    glm::vec4 uDynLightPos[8];
+    glm::vec4 uDynLightColor[8];
+    glm::vec4 uDynLightRadius[8];
 };
+static_assert(sizeof(WorldCB) == 544, "WorldCB size mismatch");
 
 struct alignas(16) ModelCB {
     glm::mat4 uMVP;
@@ -56,6 +63,11 @@ struct alignas(16) ModelCB {
     glm::vec4 uSunColor;
     glm::vec4 uAmbient;
     glm::vec4 uCameraPos;
+    int uDynLightCount;
+    int _pad[3];
+    glm::vec4 uDynLightPos[8];
+    glm::vec4 uDynLightColor[8];
+    glm::vec4 uDynLightRadius[8];
 };
 
 struct alignas(16) WeaponCB {
@@ -118,6 +130,11 @@ public:
         if (!CreateCBSlots()) return false;
         if (!InitImGui()) return false;
 
+        if (!m_particles.Init(m_device.Get(), m_context.Get())) {
+            std::cerr << "[Dx11Renderer] ParticleSystem init failed.\n";
+            return false;
+        }
+
         Dx11TextureCache::Init(m_device.Get(), m_context.Get());
         Dx11TextureCache::SetRoot(m_gameRoot.c_str());
 
@@ -149,6 +166,8 @@ public:
         m_cbModel.Reset();        
         m_vsWeapon.Reset(); m_psWeapon.Reset();
         m_cbWeapon.Reset();        
+
+        m_particles.Shutdown();
     }
 
     void SetGameRoot(const char* gameRoot) override {
@@ -157,7 +176,7 @@ public:
     }
 
     void SetConsole(IConsole* console) override { m_console = console; }
-
+    void SetSkybox(const char* skyName) override {}
     void SetCamera(const float view[16], const float proj[16], const float pos[3]) override {
         if (view) {
             memcpy(&m_view, view, sizeof(float) * 16);
@@ -239,10 +258,25 @@ public:
     }
     void SetPlayerHealth(float health) override { m_playerHealth = health; }
     void SubmitImGui(void*) override {}
-    void SpawnSpark(const float[3], int) override {}
-    void UpdateParticles(float) override {}
+
+    void SpawnSpark(const float pos[3], int count) override {
+        m_particles.SpawnSpark(glm::vec3(pos[0], pos[1], pos[2]), count);
+    }
+
+    void UpdateParticles(float dt) override {
+        m_particles.Update(dt);
+    }
+
     void SpawnParticleEffect(ParticleEffect type, const float pos[3],
-                            const float dir[3], float scale, int count) override {}
+                            const float dir[3], float scale, int count) override {
+        glm::vec3 p(pos[0], pos[1], pos[2]);
+        glm::vec3 d = dir ? glm::vec3(dir[0], dir[1], dir[2]) : glm::vec3(0, 1, 0);
+        switch (type) {
+            case ParticleEffect::Spark: m_particles.SpawnSpark(p, count); break;
+            case ParticleEffect::Fire:  m_particles.SpawnFire(p, d, scale, count); break;
+            case ParticleEffect::Steam: m_particles.SpawnSteam(p, d, scale, count); break;
+        }
+    }
 
     void BeginFrame(int width, int height) override {
         if (width <= 0 || height <= 0 || !m_context) return;
@@ -312,6 +346,16 @@ public:
             cb.uMVP = m_mvp;
             cb.uModel = glm::mat4(1.0f);
             cb.uAlphaTest = 0;
+
+            int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+            cb.uDynLightCount = dynCount;
+            for (int i = 0; i < dynCount; ++i) {
+                const auto& dl = m_dynamicLights[i];
+                cb.uDynLightPos[i]    = glm::vec4(dl.pos[0], dl.pos[1], dl.pos[2], 0.0f);
+                cb.uDynLightColor[i]  = glm::vec4(dl.color[0], dl.color[1], dl.color[2], dl.intensity);
+                cb.uDynLightRadius[i] = glm::vec4(dl.radius, 0.0f, 0.0f, 0.0f);
+            }
+
             D3D11_MAPPED_SUBRESOURCE ms{};
             if (SUCCEEDED(m_context->Map(m_cbWorld.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
                 memcpy(ms.pData, &cb, sizeof(cb));
@@ -376,18 +420,37 @@ public:
                 // 骨骼动画
                 std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
                 if (model.scene && !model.anims.empty() && box.entityType == 3) {
-                    std::string targetAnim = "Idle01";
-                    if (box.animState == 1) targetAnim = "a_walk2";
-                    if (box.animState == 2) targetAnim = "attackD";
-                    int animIdx = -1;
-                    for (size_t a = 0; a < model.anims.size(); ++a)
-                        if (model.anims[a].name.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
-                    if (animIdx >= 0) {
-                        const auto& anim = model.anims[animIdx];
-                        float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
-                        AnimHelper::BuildSkinningMatrices(model.scene->mRootNode, anim, animTime,
-                                                          model.boneMap, boneMatrices);
+                    std::string targetAnim = box.animName;
+                    std::transform(targetAnim.begin(), targetAnim.end(), targetAnim.begin(), ::tolower);
+
+                    if (targetAnim.empty()) {
+                        switch (box.animState) {
+                            case 1: targetAnim = "walk";   break;
+                            case 2: targetAnim = "attack"; break;
+                            case 4: targetAnim = "ragdoll"; break;
+                            default: targetAnim = "idle";  break;
+                        }
                     }
+
+                    int animIdx = -1;
+                    for (size_t a = 0; a < model.anims.size(); ++a) {
+                        std::string an = model.anims[a].name;
+                        std::transform(an.begin(), an.end(), an.begin(), ::tolower);
+                        if (an.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
+                    }
+                    if (animIdx < 0) {
+                        for (size_t a = 0; a < model.anims.size(); ++a) {
+                            std::string an = model.anims[a].name;
+                            std::transform(an.begin(), an.end(), an.begin(), ::tolower);
+                            if (an.find("idle") != std::string::npos) { animIdx = (int)a; break; }
+                        }
+                    }
+                    if (animIdx < 0) animIdx = 0;
+
+                    const auto& anim = model.anims[animIdx];
+                    float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                    AnimHelper::BuildSkinningMatrices(model.scene->mRootNode, anim, animTime,
+                                                      model.boneMap, boneMatrices);
                 }
 
                 // cbuffer
@@ -399,6 +462,15 @@ public:
                 cb.uSunColor  = glm::vec4(sunColor, 1.0f);
                 cb.uAmbient   = glm::vec4(ambient, 1.0f);
                 cb.uCameraPos = glm::vec4(m_camPos, 1.0f);
+
+                int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+                cb.uDynLightCount = dynCount;
+                for (int i = 0; i < dynCount; ++i) {
+                    const auto& dl = m_dynamicLights[i];
+                    cb.uDynLightPos[i]    = glm::vec4(dl.pos[0], dl.pos[1], dl.pos[2], 0.0f);
+                    cb.uDynLightColor[i]  = glm::vec4(dl.color[0], dl.color[1], dl.color[2], dl.intensity);
+                    cb.uDynLightRadius[i] = glm::vec4(dl.radius, 0.0f, 0.0f, 0.0f);
+                }
 
                 D3D11_MAPPED_SUBRESOURCE ms{};
                 if (SUCCEEDED(m_context->Map(m_cbModel.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
@@ -515,6 +587,9 @@ public:
             }
         }
 
+        // 3.5 粒子
+        m_particles.Render(m_device.Get(), m_context.Get(), m_view, m_proj);
+
         // 4. 调试线（ImGui 屏幕空间，和 GL 版一致）
         if (!m_debugLines.empty()) {
             ImDrawList* fg = ImGui::GetForegroundDrawList();
@@ -540,6 +615,11 @@ public:
         // 4. Present
         if (m_swapChain) m_swapChain->Present(1, 0);
 
+    }
+
+    void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
+        if (lights && count > 0) m_dynamicLights.assign(lights, lights + count);
+        else m_dynamicLights.clear();
     }
 
 private:
@@ -795,6 +875,9 @@ private:
     ComPtr<ID3D11VertexShader> m_vsWeapon;
     ComPtr<ID3D11PixelShader>  m_psWeapon;
     ComPtr<ID3D11Buffer>       m_cbWeapon;    
+
+    std::vector<DynamicLightPOD> m_dynamicLights;
+    Dx11ParticleSystem m_particles;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new Dx11RendererImpl(); }

@@ -26,6 +26,7 @@ struct GameRenderBoxPOD {
     
     int   entityType     = 0;
     int   animState     = 0;
+    char  animName[64] = {};   // 新增：当前动画名（空 = 用 animState 默认）
     char  modelName[256] = {}; // 预留：以后用来加载 3D 模型
 };
 
@@ -70,6 +71,13 @@ enum class ParticleEffect {
     Steam,      // 蒸汽（上浮，白色半透明）
 };
 
+struct DynamicLightPOD {
+    float pos[3]   = {};
+    float color[3] = {1.0f, 1.0f, 1.0f};
+    float radius   = 200.0f;
+    float intensity = 1.0f;
+};
+
 class IConsole;
 
 class IRenderer {
@@ -110,4 +118,8 @@ public:
 
     virtual void SpawnParticleEffect(ParticleEffect type, const float pos[3],
                                     const float dir[3], float scale, int count) = 0;    
+
+    virtual void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) = 0;
+
+    virtual void SetSkybox(const char* skyName) = 0;
 };

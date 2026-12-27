@@ -4,6 +4,8 @@
 #include "RetroAPI.h"
 #include "VkTextureCache.h"
 #include "VkModelCache.h"
+#include "particle_vert_spv.h"
+#include "particle_frag_spv.h"
 #include "AnimationHelper.h"
 
 #ifdef _MSC_VER
@@ -32,6 +34,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <cstdlib>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -168,6 +171,11 @@ public:
             return false;
         if (!CreateModelPipeline())
             return false;
+
+        if (!CreateParticlePipeline()) return false;
+        if (!CreateParticleTexture()) return false;
+        if (!CreateParticleDescriptorSet()) return false;
+
         if (!CreateSyncObjects())
             return false;
         if (!InitImGui())
@@ -188,6 +196,16 @@ public:
 
         m_modelCache.Shutdown();
         m_texCache.Shutdown();
+        // 粒子
+        DestroyBuffer(m_particleVB, m_particleVBMem);
+        if (m_particlePipeline) vkDestroyPipeline(m_device, m_particlePipeline, nullptr);
+        if (m_particleLayout) vkDestroyPipelineLayout(m_device, m_particleLayout, nullptr);
+        if (m_particleTexView) vkDestroyImageView(m_device, m_particleTexView, nullptr);
+        if (m_particleTex) vkDestroyImage(m_device, m_particleTex, nullptr);
+        if (m_particleTexMem) vkFreeMemory(m_device, m_particleTexMem, nullptr);
+        if (m_particleSampler) vkDestroySampler(m_device, m_particleSampler, nullptr);
+        if (m_particlePool) vkDestroyDescriptorPool(m_device, m_particlePool, nullptr);
+        
         m_drawGroups.clear();
 
         DestroyBuffer(m_mapVB, m_mapVBMem);
@@ -234,7 +252,7 @@ public:
 
         m_device = VK_NULL_HANDLE;
         m_surface = VK_NULL_HANDLE;
-        m_instance = VK_NULL_HANDLE;
+        m_instance = VK_NULL_HANDLE;       
     }
 
     void SetGameRoot(const char *gameRoot) override
@@ -248,7 +266,7 @@ public:
     {
         m_console = console;
     }
-
+    void SetSkybox(const char* skyName) override {}
     void SetCamera(const float view[16], const float proj[16], const float pos[3]) override
     {
         if (view)
@@ -408,9 +426,29 @@ public:
         (void)pos;
         (void)count;
     }
-    void UpdateParticles(float dt) override { (void)dt; }
+
+    void UpdateParticles(float dt) override {
+        for (size_t i = 0; i < m_particles.size(); ) {
+            VkParticle& p = m_particles[i];
+            p.life -= dt;
+            if (p.life <= 0.0f) { m_particles[i] = m_particles.back(); m_particles.pop_back(); continue; }
+            p.vel *= (1.0f - p.drag * dt);
+            p.vel.y += p.gravity * dt;
+            p.pos += p.vel * dt;
+            ++i;
+        }
+    }
+
     void SpawnParticleEffect(ParticleEffect type, const float pos[3],
-                            const float dir[3], float scale, int count) override {}
+                            const float dir[3], float scale, int count) override {
+        glm::vec3 p(pos[0], pos[1], pos[2]);
+        glm::vec3 d = dir ? glm::vec3(dir[0], dir[1], dir[2]) : glm::vec3(0, 1, 0);
+        switch (type) {
+            case ParticleEffect::Spark: SpawnSparkP(p, count); break;
+            case ParticleEffect::Fire:  SpawnFireP(p, d, scale, count); break;
+            case ParticleEffect::Steam: SpawnSteamP(p, d, scale, count); break;
+        }
+    }
 
 
     void BeginFrame(int width, int height) override
@@ -540,22 +578,38 @@ public:
             std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
             if (entMdl->scene && !entMdl->anims.empty() && box.entityType == 3)
             {
-                std::string targetAnim = "Idle01";
-                if (box.animState == 1) targetAnim = "a_walk2";
-                if (box.animState == 2) targetAnim = "attackD";
+                std::string targetAnim = box.animName;
+                std::transform(targetAnim.begin(), targetAnim.end(), targetAnim.begin(), ::tolower);
+
+                if (targetAnim.empty()) {
+                    switch (box.animState) {
+                        case 1: targetAnim = "walk";   break;
+                        case 2: targetAnim = "attack"; break;
+                        case 4: targetAnim = "ragdoll"; break;
+                        default: targetAnim = "idle";  break;
+                    }
+                }
 
                 int animIdx = -1;
-                for (size_t a = 0; a < entMdl->anims.size(); ++a)
-                    if (entMdl->anims[a].name.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
-
-                if (animIdx >= 0)
-                {
-                    const auto &anim = entMdl->anims[animIdx];
-                    float globalTime = (float)SDL_GetTicks() / 1000.0f;
-                    float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
-                    AnimHelper::BuildSkinningMatrices(entMdl->scene->mRootNode, anim, animTime,
-                                                      entMdl->boneMap, boneMatrices);
+                for (size_t a = 0; a < entMdl->anims.size(); ++a) {
+                    std::string an = entMdl->anims[a].name;
+                    std::transform(an.begin(), an.end(), an.begin(), ::tolower);
+                    if (an.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
                 }
+                if (animIdx < 0) {
+                    for (size_t a = 0; a < entMdl->anims.size(); ++a) {
+                        std::string an = entMdl->anims[a].name;
+                        std::transform(an.begin(), an.end(), an.begin(), ::tolower);
+                        if (an.find("idle") != std::string::npos) { animIdx = (int)a; break; }
+                    }
+                }
+                if (animIdx < 0) animIdx = 0;
+
+                const auto& anim = entMdl->anims[animIdx];
+                float globalTime = (float)SDL_GetTicks() / 1000.0f;
+                float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                AnimHelper::BuildSkinningMatrices(entMdl->scene->mRootNode, anim, animTime,
+                                                  entMdl->boneMap, boneMatrices);
             }
 
             // 更新 uBones buffer
@@ -632,6 +686,9 @@ public:
                 }
             }
         }
+
+        // 3.5 粒子
+        RenderParticles(cmd);
 
         // 4. First-Person Weapon Viewmodel (View-Space with 0.05f scale, matching renderer_gl)
         if (m_hasSnapshot && m_snapshot.weaponModelPath[0] != '\0')
@@ -733,6 +790,10 @@ public:
         }
 
         m_currentFrame = (m_currentFrame + 1) % kMaxFramesInFlight;
+    }
+
+    void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
+
     }
 
 private:
@@ -1580,6 +1641,385 @@ private:
     bool m_minimized = false;
 
     std::vector<DebugLine> m_debugLines;
+
+    struct VkParticle {
+        glm::vec3 pos{0.0f};
+        glm::vec3 vel{0.0f};
+        float life = 0.0f;
+        float maxLife = 1.0f;
+        float sizeStart = 10.0f;
+        float sizeEnd = 20.0f;
+        float colorStart[4] = {1,1,1,1};
+        float colorEnd[4]   = {1,1,1,0};
+        float drag = 0.0f;
+        float gravity = 0.0f;
+    };
+    std::vector<VkParticle> m_particles;
+
+    VkPipeline       m_particlePipeline = VK_NULL_HANDLE;
+    VkPipelineLayout m_particleLayout   = VK_NULL_HANDLE;
+    VkBuffer         m_particleVB       = VK_NULL_HANDLE;
+    VkDeviceMemory   m_particleVBMem    = VK_NULL_HANDLE;
+    uint32_t         m_particleVBCap    = 0;
+    VkImage          m_particleTex      = VK_NULL_HANDLE;
+    VkDeviceMemory   m_particleTexMem   = VK_NULL_HANDLE;
+    VkImageView      m_particleTexView  = VK_NULL_HANDLE;
+    VkSampler        m_particleSampler  = VK_NULL_HANDLE;
+    VkDescriptorSet  m_particleDescSet  = VK_NULL_HANDLE;
+
+    bool CreateParticlePipeline() {
+        // VS/FS 从 kParticleVertSpv/kParticleFragSpv 创建 module
+        VkShaderModule vs = CreateShaderModuleFromMemory(kParticleVertSpv, kParticleVertSpv_size);
+        VkShaderModule fs = CreateShaderModuleFromMemory(kParticleFragSpv, kParticleFragSpv_size);
+        if (!vs || !fs) return false;
+
+        VkVertexInputBindingDescription binding{0, 12 * sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX};
+        VkVertexInputAttributeDescription attrs[5]{
+            {0, 0, VK_FORMAT_R32G32B32_SFLOAT,    0},   // pos
+            {1, 0, VK_FORMAT_R32G32_SFLOAT,       12},  // corner
+            {2, 0, VK_FORMAT_R32G32_SFLOAT,       20},  // uv
+            {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 28},  // color
+            {4, 0, VK_FORMAT_R32_SFLOAT,          44},  // size
+        };
+
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vs, "main", nullptr};
+        stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fs, "main", nullptr};
+
+        VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        vi.vertexBindingDescriptionCount = 1;
+        vi.pVertexBindingDescriptions = &binding;
+        vi.vertexAttributeDescriptionCount = 5;
+        vi.pVertexAttributeDescriptions = attrs;
+
+        VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+        VkPipelineViewportStateCreateInfo vps{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        vps.viewportCount = 1; vps.scissorCount = 1;
+
+        VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dynState{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dynState.dynamicStateCount = 2; dynState.pDynamicStates = dyn;
+
+        VkPipelineRasterizationStateCreateInfo rast{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rast.polygonMode = VK_POLYGON_MODE_FILL;
+        rast.cullMode = VK_CULL_MODE_NONE;   // 粒子双面
+        rast.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        rast.lineWidth = 1.0f;
+
+        VkPipelineMultisampleStateCreateInfo msaa{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        msaa.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+        VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        ds.depthTestEnable = VK_TRUE;
+        ds.depthWriteEnable = VK_FALSE;   // 粒子不写深度
+        ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+
+        VkPipelineColorBlendAttachmentState ba{};
+        ba.blendEnable = VK_TRUE;
+        ba.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+        ba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        ba.colorBlendOp = VK_BLEND_OP_ADD;
+        ba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        ba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+        ba.alphaBlendOp = VK_BLEND_OP_ADD;
+        ba.colorWriteMask = 0xF;
+
+        VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        cb.attachmentCount = 1; cb.pAttachments = &ba;
+
+        VkPushConstantRange pc{};
+        pc.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+        pc.size = sizeof(WorldPushConstants) + sizeof(glm::mat4) * 2; // uView+uProj = 128
+        // 不，uView+uProj = 128 字节，push constant 128 —— 对
+
+        VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        pl.setLayoutCount = 1;
+        pl.pSetLayouts = &m_texSetLayout;
+        pl.pushConstantRangeCount = 1;
+        pl.pPushConstantRanges = &pc;
+
+        if (vkCreatePipelineLayout(m_device, &pl, nullptr, &m_particleLayout) != VK_SUCCESS) {
+            vkDestroyShaderModule(m_device, vs, nullptr);
+            vkDestroyShaderModule(m_device, fs, nullptr);
+            return false;
+        }
+
+        VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        ci.stageCount = 2; ci.pStages = stages;
+        ci.pVertexInputState = &vi;
+        ci.pInputAssemblyState = &ia;
+        ci.pViewportState = &vps;
+        ci.pRasterizationState = &rast;
+        ci.pMultisampleState = &msaa;
+        ci.pDepthStencilState = &ds;
+        ci.pColorBlendState = &cb;
+        ci.pDynamicState = &dynState;
+        ci.layout = m_particleLayout;
+        ci.renderPass = m_renderPass;
+        ci.subpass = 0;
+
+        VkResult r = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &ci, nullptr, &m_particlePipeline);
+        vkDestroyShaderModule(m_device, vs, nullptr);
+        vkDestroyShaderModule(m_device, fs, nullptr);
+        return r == VK_SUCCESS;
+    }
+
+    bool CreateParticleTexture() {
+        const int S = 64;
+        std::vector<uint8_t> data(S * S * 4);
+        for (int y = 0; y < S; ++y) {
+            for (int x = 0; x < S; ++x) {
+                float dx = (x + 0.5f) / S * 2.0f - 1.0f;
+                float dy = (y + 0.5f) / S * 2.0f - 1.0f;
+                float r = std::sqrt(dx * dx + dy * dy);
+                float a = std::max(0.0f, 1.0f - r);
+                a = a * a;
+                size_t i = (size_t)(y * S + x) * 4;
+                data[i + 0] = 255; data[i + 1] = 255; data[i + 2] = 255;
+                data[i + 3] = (uint8_t)(a * 255.0f);
+            }
+        }
+
+        // 创建 image（host visible + linear，或者 staging copy）
+        VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        ii.imageType = VK_IMAGE_TYPE_2D;
+        ii.format = VK_FORMAT_R8G8B8A8_UNORM;
+        ii.extent = {S, S, 1};
+        ii.mipLevels = 1;
+        ii.arrayLayers = 1;
+        ii.samples = VK_SAMPLE_COUNT_1_BIT;
+        ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ii.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (vkCreateImage(m_device, &ii, nullptr, &m_particleTex) != VK_SUCCESS) return false;
+
+        VkMemoryRequirements req{};
+        vkGetImageMemoryRequirements(m_device, m_particleTex, &req);
+        uint32_t memType = FindMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (memType == UINT32_MAX) return false;
+        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.allocationSize = req.size;
+        ai.memoryTypeIndex = memType;
+        if (vkAllocateMemory(m_device, &ai, nullptr, &m_particleTexMem) != VK_SUCCESS) return false;
+        vkBindImageMemory(m_device, m_particleTex, m_particleTexMem, 0);
+
+        // 通过 staging buffer 上传
+        VkBuffer stagingBuf = VK_NULL_HANDLE;
+        VkDeviceMemory stagingMem = VK_NULL_HANDLE;
+        if (!CreateBuffer(data.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                          stagingBuf, stagingMem)) return false;
+        void* mapped = nullptr;
+        vkMapMemory(m_device, stagingMem, 0, data.size(), 0, &mapped);
+        memcpy(mapped, data.data(), data.size());
+        vkUnmapMemory(m_device, stagingMem);
+
+        // 一次性上传：需要 cmd buffer
+        VkCommandBuffer cmd = m_cmdBuffers[0];
+        vkResetCommandBuffer(cmd, 0);
+        VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        vkBeginCommandBuffer(cmd, &bi);
+
+        VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        b.srcAccessMask = 0;
+        b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.image = m_particleTex;
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             0, 0, nullptr, 0, nullptr, 1, &b);
+
+        VkBufferImageCopy copy{};
+        copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.imageExtent = {S, S, 1};
+        vkCmdCopyBufferToImage(cmd, stagingBuf, m_particleTex, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+
+        b.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                             0, 0, nullptr, 0, nullptr, 1, &b);
+
+        vkEndCommandBuffer(cmd);
+        VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        si.commandBufferCount = 1;
+        si.pCommandBuffers = &cmd;
+        vkQueueSubmit(m_graphicsQueue, 1, &si, VK_NULL_HANDLE);
+        vkQueueWaitIdle(m_graphicsQueue);
+
+        DestroyBuffer(stagingBuf, stagingMem);
+
+        // ImageView
+        VkImageViewCreateInfo iv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        iv.image = m_particleTex;
+        iv.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        iv.format = VK_FORMAT_R8G8B8A8_UNORM;
+        iv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        if (vkCreateImageView(m_device, &iv, nullptr, &m_particleTexView) != VK_SUCCESS) return false;
+
+        // Sampler
+        VkSamplerCreateInfo sci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        sci.magFilter = VK_FILTER_LINEAR;
+        sci.minFilter = VK_FILTER_LINEAR;
+        sci.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        if (vkCreateSampler(m_device, &sci, nullptr, &m_particleSampler) != VK_SUCCESS) return false;
+
+        return true;
+    }
+    
+    VkDescriptorPool m_particlePool = VK_NULL_HANDLE;
+
+    bool CreateParticleDescriptorSet() {
+        VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+        VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        pci.maxSets = 1;
+        pci.poolSizeCount = 1;
+        pci.pPoolSizes = &ps;
+        if (vkCreateDescriptorPool(m_device, &pci, nullptr, &m_particlePool) != VK_SUCCESS) return false;
+
+        VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        ai.descriptorPool = m_particlePool;
+        ai.descriptorSetCount = 1;
+        ai.pSetLayouts = &m_texSetLayout;
+        if (vkAllocateDescriptorSets(m_device, &ai, &m_particleDescSet) != VK_SUCCESS) return false;
+
+        VkDescriptorImageInfo imgInfo{};
+        imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        imgInfo.imageView = m_particleTexView;
+        imgInfo.sampler = m_particleSampler;
+
+        VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        write.dstSet = m_particleDescSet;
+        write.dstBinding = 0;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        write.pImageInfo = &imgInfo;
+        vkUpdateDescriptorSets(m_device, 1, &write, 0, nullptr);
+        return true;
+    }
+
+    void RenderParticles(VkCommandBuffer cmd) {
+        if (m_particles.empty() || m_particlePipeline == VK_NULL_HANDLE) return;
+
+        // 1. 构建 VB 数据
+        std::vector<float> buf;
+        buf.reserve(m_particles.size() * 6 * 12);
+        static const float corners[6][2] = {{-1,-1},{1,-1},{1,1},{-1,-1},{1,1},{-1,1}};
+        static const float uvs[6][2] = {{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
+        for (const auto& p : m_particles) {
+            float t = 1.0f - (p.life / std::max(p.maxLife, 0.001f));
+            float size = p.sizeStart + (p.sizeEnd - p.sizeStart) * t;
+            float r = p.colorStart[0] + (p.colorEnd[0] - p.colorStart[0]) * t;
+            float g = p.colorStart[1] + (p.colorEnd[1] - p.colorStart[1]) * t;
+            float b = p.colorStart[2] + (p.colorEnd[2] - p.colorStart[2]) * t;
+            float a = p.colorStart[3] + (p.colorEnd[3] - p.colorStart[3]) * t;
+            for (int k = 0; k < 6; ++k) {
+                buf.push_back(p.pos.x); buf.push_back(p.pos.y); buf.push_back(p.pos.z);
+                buf.push_back(corners[k][0]); buf.push_back(corners[k][1]);
+                buf.push_back(uvs[k][0]); buf.push_back(uvs[k][1]);
+                buf.push_back(r); buf.push_back(g); buf.push_back(b); buf.push_back(a);
+                buf.push_back(size);
+            }
+        }
+
+        VkDeviceSize vbBytes = buf.size() * sizeof(float);
+        if (!m_particleVB || m_particleVBCap < vbBytes) {
+            DestroyBuffer(m_particleVB, m_particleVBMem);
+            if (!CreateBuffer(vbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                              m_particleVB, m_particleVBMem)) return;
+            m_particleVBCap = (uint32_t)vbBytes;
+        }
+        void* mapped = nullptr;
+        vkMapMemory(m_device, m_particleVBMem, 0, vbBytes, 0, &mapped);
+        memcpy(mapped, buf.data(), vbBytes);
+        vkUnmapMemory(m_device, m_particleVBMem);
+
+        // 2. 绑定
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_particlePipeline);
+        VkDeviceSize offset = 0;
+        vkCmdBindVertexBuffers(cmd, 0, 1, &m_particleVB, &offset);
+
+        // 3. PushConstants: uView + uProj
+        struct ParticlePush { glm::mat4 view; glm::mat4 proj; };
+        ParticlePush pp{m_view, m_proj};
+        vkCmdPushConstants(cmd, m_particleLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pp), &pp);
+
+        // 4. Descriptor
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_particleLayout,
+                                0, 1, &m_particleDescSet, 0, nullptr);
+
+        // 5. Draw
+        vkCmdDraw(cmd, (uint32_t)(m_particles.size() * 6), 1, 0, 0);
+    }
+
+    static float rnd01() { return (float)(rand() % 10000) / 10000.0f; }
+
+    void SpawnSparkP(const glm::vec3& pos, int count) {
+        for (int i = 0; i < count; ++i) {
+            VkParticle p;
+            p.pos = pos + glm::vec3((rnd01() - 0.5f) * 10.0f, 0.0f, (rnd01() - 0.5f) * 10.0f);
+            p.vel = glm::vec3((rnd01() - 0.5f) * 200.0f, 100.0f + rnd01() * 200.0f, (rnd01() - 0.5f) * 200.0f);
+            p.life = 0.2f + rnd01() * 0.3f;
+            p.maxLife = p.life;
+            p.sizeStart = 4.0f;
+            p.sizeEnd = 1.0f;
+            p.colorStart[0] = 1.0f; p.colorStart[1] = 0.9f; p.colorStart[2] = 0.5f; p.colorStart[3] = 1.0f;
+            p.colorEnd[0]   = 1.0f; p.colorEnd[1]   = 0.4f; p.colorEnd[2]   = 0.1f; p.colorEnd[3]   = 0.0f;
+            p.drag = 1.0f;
+            p.gravity = -600.0f;
+            if (m_particles.size() < 4096) m_particles.push_back(p);
+        }
+    }
+
+    void SpawnFireP(const glm::vec3& pos, const glm::vec3& dir, float scale, int count) {
+        for (int i = 0; i < count; ++i) {
+            VkParticle p;
+            float spread = 6.0f * scale;
+            p.pos = pos + glm::vec3((rnd01() - 0.5f) * spread,
+                                    (rnd01() - 0.5f) * 3.0f * scale,
+                                    (rnd01() - 0.5f) * spread);
+            p.vel = dir * (80.0f + rnd01() * 60.0f) * scale
+                  + glm::vec3((rnd01() - 0.5f) * 25.0f * scale, 0.0f, (rnd01() - 0.5f) * 25.0f * scale);
+            p.life = 0.35f + rnd01() * 0.35f;
+            p.maxLife = p.life;
+            p.sizeStart = 4.0f * scale;
+            p.sizeEnd = 12.0f * scale;
+            p.colorStart[0] = 1.0f; p.colorStart[1] = 0.7f; p.colorStart[2] = 0.2f; p.colorStart[3] = 0.7f;
+            p.colorEnd[0]   = 0.3f; p.colorEnd[1]   = 0.05f; p.colorEnd[2]   = 0.0f; p.colorEnd[3]   = 0.0f;
+            p.drag = 0.5f;
+            p.gravity = 40.0f;
+            if (m_particles.size() < 4096) m_particles.push_back(p);
+        }
+    }
+
+    void SpawnSteamP(const glm::vec3& pos, const glm::vec3& dir, float scale, int count) {
+        for (int i = 0; i < count; ++i) {
+            VkParticle p;
+            float spread = 8.0f * scale;
+            p.pos = pos + glm::vec3((rnd01() - 0.5f) * spread, 0.0f, (rnd01() - 0.5f) * spread);
+            p.vel = dir * (30.0f + rnd01() * 30.0f) * scale
+                  + glm::vec3((rnd01() - 0.5f) * 20.0f * scale, 0.0f, (rnd01() - 0.5f) * 20.0f * scale);
+            p.life = 1.0f + rnd01() * 1.0f;
+            p.maxLife = p.life;
+            p.sizeStart = 12.0f * scale;
+            p.sizeEnd = 40.0f * scale;
+            p.colorStart[0] = 0.85f; p.colorStart[1] = 0.85f; p.colorStart[2] = 0.9f; p.colorStart[3] = 0.4f;
+            p.colorEnd[0]   = 0.85f; p.colorEnd[1]   = 0.85f; p.colorEnd[2]   = 0.9f; p.colorEnd[3]   = 0.0f;
+            p.drag = 0.3f;
+            p.gravity = 10.0f;
+            if (m_particles.size() < 4096) m_particles.push_back(p);
+        }
+    }
+
 };
 extern "C" RETRO_API IRenderer *CreateRenderer() { return new VkRendererImpl(); }
 extern "C" RETRO_API void DestroyRenderer(IRenderer *p) { delete p; }

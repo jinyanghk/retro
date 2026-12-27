@@ -277,6 +277,7 @@ set(VK_SLANG_MODULES
     "world"
     "entity"
     "model"
+    "particle"
 )
 
 set(VK_SPV_OUTPUTS)
@@ -327,6 +328,8 @@ embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/entity.vert.spv" "kE
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/entity.frag.spv" "kEntityFragSpv" "${GENERATED_SHADER_DIR}/entity_frag_spv.h")
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/model.vert.spv"  "kModelVertSpv"  "${GENERATED_SHADER_DIR}/model_vert_spv.h")
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/model.frag.spv"  "kModelFragSpv"  "${GENERATED_SHADER_DIR}/model_frag_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/particle.vert.spv" "kParticleVertSpv" "${GENERATED_SHADER_DIR}/particle_vert_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/particle.frag.spv" "kParticleFragSpv" "${GENERATED_SHADER_DIR}/particle_frag_spv.h")
 
 add_dependencies(retro_renderer_vk retro_vk_shaders)
 target_compile_definitions(retro_renderer_vk PRIVATE RETRO_EXPORT_DLL)
@@ -366,6 +369,7 @@ if(BUILD_DIRECTX)
         renderer_dx11/Dx11Renderer.cpp
         renderer_dx11/Dx11TextureCache.cpp
         renderer_dx11/Dx11ModelLoader.cpp
+        renderer_dx11/Dx11ParticleSystem.cpp
     )
     add_dependencies(retro_renderer_dx11 dx11_shaders_gen)
     target_compile_definitions(retro_renderer_dx11 PRIVATE RETRO_EXPORT_DLL)
@@ -451,6 +455,7 @@ add_library(retro_base STATIC
     games/shared/WeaponSystem.cpp
     games/shared/AStar.cpp
     games/shared/BasePickup.cpp
+    games/shared/prop_static.cpp
 )
 target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
@@ -602,6 +607,7 @@ add_library(hl2server SHARED
     games/hl2/func_brush.cpp
     games/hl2/logic_timer.cpp
     games/hl2/env_firesource.cpp
+    games/hl2/logic_choreographed_scene.cpp
 )
 target_compile_definitions(hl2server PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2server PRIVATE retro_sdk_public retro_sdk_game retro_base)

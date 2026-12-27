@@ -20,7 +20,10 @@ public:
     }
     int GetRenderEntityType() const override { return 3; }
     int GetAnimState() const override { return m_hasGoal ? 1 : 0; }
-
+    const char* GetAnimName() const override {
+        return m_animName.c_str();
+    }
+    void SetAnimName(const std::string& n) { m_animName = n; }
 private:
     int   m_charId = -1;
     float m_yaw = 0.0f;
@@ -32,4 +35,8 @@ private:
 
     std::vector< glm::vec3 > m_path;
     float m_repathTimer = 0.0f;
+
+    std::string m_animName;
+
+    float m_gestureTimer = 0.0f;
 };

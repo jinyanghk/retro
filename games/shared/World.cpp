@@ -3,6 +3,7 @@
 #include "EngineContext.h"         // sdk/public/
 #include "IPhysics.h"              // sdk/public/
 #include "IRenderer.h"
+#include "prop_static.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -58,6 +59,7 @@ void World::Clear() {
     m_time = 0.0f;
     m_logicNodes.clear();
     m_playerEntity = nullptr;
+    m_skyName.clear();
 }
 
 void World::LoadFromMap(const MapData& mapData) {
@@ -103,6 +105,24 @@ void World::LoadFromMap(const MapData& mapData) {
             continue;
         }
 
+        // worldspawn：取 skyname，不生成实体
+        if (cls == "worldspawn") {
+            std::string sky;
+            if (rec.kv.contains("properties") && rec.kv["properties"].is_object()
+                && rec.kv["properties"].contains("skyname")) {
+                const auto& v = rec.kv["properties"]["skyname"];
+                if (v.is_string()) sky = v.get<std::string>();
+            } else if (rec.kv.contains("skyname")) {
+                const auto& v = rec.kv["skyname"];
+                if (v.is_string()) sky = v.get<std::string>();
+            }
+            if (!sky.empty()) {
+                m_skyName = sky;
+                printf("[World] worldspawn skyname='%s'\n", sky.c_str());
+            }
+            continue;
+        }
+
         // 2. 纯逻辑实体：跳过
 
         auto ent = static_cast<EntityFactory*>(m_ctx->entityFactory)->Create(rec.classname);
@@ -128,6 +148,21 @@ void World::LoadFromMap(const MapData& mapData) {
     }
 
     printf("[World] Spawned %d entities.\n", spawnedCount);
+
+    // Static props -> prop_static 实体
+    for (const auto& sp : mapData.staticProps) {
+        auto ent = std::make_unique<prop_static>();
+        ent->m_position = sp.origin;
+        ent->m_angles   = sp.angles;
+        ent->m_model    = sp.model;
+        ent->m_classname = "prop_static";
+        ent->m_id   = m_nextEntityId++;
+        ent->m_ctx  = m_ctx;
+        m_idLookup[ent->m_id] = ent.get();
+        m_entities.push_back(std::move(ent));
+    }
+    printf("[World] Spawned %zu static props.\n", mapData.staticProps.size());
+
 
     // 3. 导航节点过滤（用 IPhysics::TraceStaticMesh 替代 BVH::TraceBVH）
     std::vector<MapData::NodeData> validNodes;
@@ -192,6 +227,11 @@ void World::LoadFromMap(const MapData& mapData) {
     }
     SweepDestroyedEntities();   // m_removeOnFire 的 logic_auto 会被清掉
 
+    // 提交 skybox 给渲染器
+    if (!m_skyName.empty() && m_ctx && m_ctx->renderer) {
+        m_ctx->renderer->SetSkybox(m_skyName.c_str());
+    }
+
 }
 
 // ============================================================================
@@ -243,6 +283,7 @@ void World::Update(float dt) {
             ent->Think(*this, dt);
     }
     SweepDestroyedEntities();
+    CollectAndSubmitLights();   // 新增
 }
 
 void World::UpdatePlayer(float dt) {
@@ -583,9 +624,12 @@ void World::GetRenderEntities(std::vector<EntityRenderData>& out) const {
         data.center[0] = pos.x;
         data.center[1] = pos.y;
         data.center[2] = pos.z;
+        data.yaw = ent->GetAngles().y;
         ent->GetRenderHalfExtents(data.halfExtents);
         data.entityType = ent->GetRenderEntityType();
         data.animState = ent->GetAnimState();
+        strncpy(data.animName, ent->GetAnimName(), sizeof(data.animName) - 1);
+        data.animName[sizeof(data.animName) - 1] = '\0';
         strncpy(data.modelName, rm.c_str(), 255);
         out.push_back(data);
     }
@@ -708,4 +752,29 @@ Entity* World::SpawnEntityFromRecord(const MapData::EntityKV& rec) {
 
     rawPtr->Spawn(*this, spawnData);
     return rawPtr;
+}
+
+void World::CollectAndSubmitLights() { 
+    if (!m_ctx || !m_ctx->renderer) return;
+
+    std::vector<DynamicLightPOD> lights;
+    lights.reserve(8);
+
+    for (const auto& up : m_entities) {
+        Entity* e = up.get();
+        if (!e || e->IsPendingKill()) continue;
+
+        float pos[3], col[3];
+        float rad = 0.0f, inten = 0.0f;
+        if (e->IsDynamicLight(pos, col, rad, inten)) {
+            DynamicLightPOD dl{};
+            dl.pos[0] = pos[0]; dl.pos[1] = pos[1]; dl.pos[2] = pos[2];
+            dl.color[0] = col[0]; dl.color[1] = col[1]; dl.color[2] = col[2];
+            dl.radius = rad;
+            dl.intensity = inten;
+            lights.push_back(dl);
+            if (lights.size() >= 8) break;
+        }
+    }
+    m_ctx->renderer->SubmitDynamicLights(lights.data(), (uint32_t)lights.size());
 }

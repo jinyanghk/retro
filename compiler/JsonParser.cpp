@@ -103,7 +103,7 @@ bool ParseJson(const char* path, MapData& out) {
         for (const auto& je : data["entities"]) {
             Entity e;
             e.classname = je.value("classname", "");
-            
+/*            
             // 👈 新增：拦截 worldspawn 抓取 skyname
             if (e.classname == "worldspawn") {
                 if (je.contains("properties") && je["properties"].is_object()) {
@@ -114,7 +114,7 @@ bool ParseJson(const char* path, MapData& out) {
                 }
                 continue; // 抓完就跳过，不把它当普通实体加入 out.entities
             }
-
+*/
             e.origin    = GetVec3(je, "origin",    {0,0,0});
             e.angles    = GetVec3(je, "angles",    {0,0,0});
             e.bboxMins  = GetVec3(je, "bbox_mins", {-32,-32,-32});
@@ -134,6 +134,28 @@ bool ParseJson(const char* path, MapData& out) {
 
             out.entities.push_back(std::move(e));
         }
+    }
+
+    // ================= 2.5 Static Props =================
+    if (data.contains("static_props") && data["static_props"].is_array()) {
+        for (const auto& jp : data["static_props"]) {
+            MapData::StaticProp sp;
+            sp.origin = Vec3{
+                jp["origin"][0].get<float>(),
+                jp["origin"][1].get<float>(),
+                jp["origin"][2].get<float>()
+            };
+            if (jp.contains("angles") && jp["angles"].size() >= 3) {
+                sp.angles = Vec3{
+                    jp["angles"][0].get<float>(),
+                    jp["angles"][1].get<float>(),
+                    jp["angles"][2].get<float>()
+                };
+            }
+            sp.model = jp.value("model", "");
+            out.staticProps.push_back(std::move(sp));
+        }
+        printf("[JsonParser] Loaded %zu static props.\n", out.staticProps.size());
     }
 
     // ================= 3. 解析 Logic =================
