@@ -1,9 +1,14 @@
-// world.hlsl —— game_common.vert + game_map.frag 的 DX11 版
+// world.hlsl
 cbuffer PerFrame : register(b0) {
     float4x4 uMVP;
     float4x4 uModel;
     int uAlphaTest;
     int _pad[3];
+    int   uDynLightCount;
+    int   _pad2[3];
+    float4 uDynLightPos[8];
+    float4 uDynLightColor[8];    // rgb + intensity(a)
+    float4 uDynLightRadius[8];   // x = radius
 };
 
 Texture2D    uTex      : register(t0);
@@ -37,6 +42,16 @@ VSOutput VS(VSInput input) {
 float4 PS(VSOutput input) : SV_Target {
     float4 texColor = uTex.Sample(uTexSampler, input.uv);
     if (uAlphaTest == 1 && texColor.a < 0.1) discard;
+
     float3 bakedLight = max(input.color, float3(0.3, 0.3, 0.3));
-    return float4(texColor.rgb * bakedLight, 1.0);
+    float3 lit = texColor.rgb * bakedLight;
+
+    for (int i = 0; i < uDynLightCount; ++i) {
+        float d = length(input.worldPos - uDynLightPos[i].xyz);
+        float att = saturate(1.0 - d / max(uDynLightRadius[i].x, 1.0));
+        att = att * att;
+        lit += texColor.rgb * uDynLightColor[i].rgb * att * uDynLightColor[i].a;
+    }
+
+    return float4(lit, 1.0);
 }

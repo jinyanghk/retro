@@ -366,6 +366,7 @@ if(BUILD_DIRECTX)
         renderer_dx11/Dx11Renderer.cpp
         renderer_dx11/Dx11TextureCache.cpp
         renderer_dx11/Dx11ModelLoader.cpp
+        renderer_dx11/Dx11ParticleSystem.cpp
     )
     add_dependencies(retro_renderer_dx11 dx11_shaders_gen)
     target_compile_definitions(retro_renderer_dx11 PRIVATE RETRO_EXPORT_DLL)
