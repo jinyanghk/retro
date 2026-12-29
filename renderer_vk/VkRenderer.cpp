@@ -6,6 +6,8 @@
 #include "VkModelCache.h"
 #include "particle_vert_spv.h"
 #include "particle_frag_spv.h"
+#include "skybox_vert_spv.h"
+#include "skybox_frag_spv.h"
 #include "AnimationHelper.h"
 
 #ifdef _MSC_VER
@@ -172,6 +174,9 @@ public:
         if (!CreateModelPipeline())
             return false;
 
+        if (!CreateSkyboxPipeline()) return false;
+        if (!CreateSkyboxVertexBuffer()) return false;
+
         if (!CreateParticlePipeline()) return false;
         if (!CreateParticleTexture()) return false;
         if (!CreateParticleDescriptorSet()) return false;
@@ -193,6 +198,13 @@ public:
         }
 
         ShutdownImGui();
+
+        if (m_skyboxTex.view) vkDestroyImageView(m_device, m_skyboxTex.view, nullptr);
+        if (m_skyboxTex.image) vkDestroyImage(m_device, m_skyboxTex.image, nullptr);
+        if (m_skyboxTex.memory) vkFreeMemory(m_device, m_skyboxTex.memory, nullptr);
+        DestroyBuffer(m_skyboxVB, m_skyboxVBMem);
+        if (m_skyboxPipeline) vkDestroyPipeline(m_device, m_skyboxPipeline, nullptr);
+        if (m_skyboxPipelineLayout) vkDestroyPipelineLayout(m_device, m_skyboxPipelineLayout, nullptr);
 
         m_modelCache.Shutdown();
         m_texCache.Shutdown();
@@ -266,7 +278,20 @@ public:
     {
         m_console = console;
     }
-    void SetSkybox(const char* skyName) override {}
+
+    void SetSkybox(const char* skyName) override {
+        if (!skyName || !skyName[0]) return;
+        std::string name = skyName;
+        if (m_skyName == name && m_skyboxTex.view != VK_NULL_HANDLE) return;
+        m_skyName = name;
+        const char* faces[6] = {"rt","lf","ft","bk","up","dn"};
+        std::vector<std::string> paths;
+        for (int i = 0; i < 6; ++i)
+            paths.push_back(std::string("materials/skybox/") + name + faces[i] + ".png");
+        m_skyboxTex = m_texCache.GetCubemap(paths);
+        std::cout << "[VkSkybox] '" << name << "' view=" << (void*)m_skyboxTex.view << "\n";
+    }
+    
     void SetCamera(const float view[16], const float proj[16], const float pos[3]) override
     {
         if (view)
@@ -533,6 +558,19 @@ public:
 
         glm::mat4 vp = m_proj * m_view;
 
+        // 0. Skybox（depth LESS_OR_EQUAL, depth write off）
+        if (m_skyboxTex.view != VK_NULL_HANDLE && m_skyboxPipeline != VK_NULL_HANDLE) {
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_skyboxPipeline);
+            struct SkyPC { glm::mat4 view; glm::mat4 proj; };
+            SkyPC spc{ m_view, m_proj };
+            vkCmdPushConstants(cmd, m_skyboxPipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(spc), &spc);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_skyboxPipelineLayout,
+                                    0, 1, &m_skyboxTex.descriptorSet, 0, nullptr);
+            VkDeviceSize off = 0;
+            vkCmdBindVertexBuffers(cmd, 0, 1, &m_skyboxVB, &off);
+            vkCmdDraw(cmd, 36, 1, 0, 0);
+        }
+
         // 1. World Map Geometry
         if (m_mapUploaded && m_mapVB != VK_NULL_HANDLE && m_mapIB != VK_NULL_HANDLE)
         {
@@ -569,14 +607,16 @@ public:
                 continue;
 
             // 和 GL 一致：entityType==3（丧尸）脚底 = center - halfExtents.y（去掉之前的 +36）
-            glm::vec3 feetPos(box.center[0], box.center[1] - box.halfExtents[1], box.center[2]);
+            glm::vec3 feetPos(box.center[0], box.center[1], box.center[2]);
+            if (box.entityType == 3) feetPos.y -= box.halfExtents[1];
 
             glm::mat4 model = glm::translate(glm::mat4(1.0f), feetPos);
             model = glm::rotate(model, glm::radians(box.yaw), glm::vec3(0.0f, 1.0f, 0.0f));
 
             // 骨骼动画
             std::vector<glm::mat4> boneMatrices(100, glm::mat4(1.0f));
-            if (entMdl->scene && !entMdl->anims.empty() && box.entityType == 3)
+            if (entMdl->scene && !entMdl->anims.empty() &&
+                (box.entityType == 3 || box.animName[0] != '\0'))
             {
                 std::string targetAnim = box.animName;
                 std::transform(targetAnim.begin(), targetAnim.end(), targetAnim.begin(), ::tolower);
@@ -674,11 +714,9 @@ public:
                     vkCmdPushConstants(cmd, m_modelPipelineLayout,
                                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                        0, sizeof(ModelPushConstants), &mpc);
-                    if (sm.texDescSet != VK_NULL_HANDLE)
-                    {
-                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                                m_modelPipelineLayout, 0, 1, &sm.texDescSet, 0, nullptr);
-                    }
+                    VkDescriptorSet sets[2] = { sm.texDescSet, mdl->boneDescSet };
+                    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                            m_modelPipelineLayout, 0, 2, sets, 0, nullptr);
                     VkDeviceSize offset = 0;
                     vkCmdBindVertexBuffers(cmd, 0, 1, &sm.vb, &offset);
                     vkCmdBindIndexBuffer(cmd, sm.ib, 0, VK_INDEX_TYPE_UINT32);
@@ -691,15 +729,13 @@ public:
         RenderParticles(cmd);
 
         // 4. First-Person Weapon Viewmodel (View-Space with 0.05f scale, matching renderer_gl)
-        if (m_hasSnapshot && m_snapshot.weaponModelPath[0] != '\0')
-        {
+        if (m_hasSnapshot && m_snapshot.weaponModelPath[0] != '\0') {
             const VkLoadedModel *vm = m_modelCache.GetModel(m_snapshot.weaponModelPath);
-            if (vm)
-            {
+            if (vm) {
+                // 清 depth（保留）
                 VkClearAttachment clearDepth{};
                 clearDepth.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
                 clearDepth.clearValue.depthStencil = {1.0f, 0};
-
                 VkClearRect clearRect{};
                 clearRect.rect.offset = {0, 0};
                 clearRect.rect.extent = m_swapchainExtent;
@@ -707,10 +743,35 @@ public:
                 clearRect.layerCount = 1;
                 vkCmdClearAttachments(cmd, 1, &clearDepth, 1, &clearRect);
 
-                float recoilKick = 0.0f;
-                float recoilPitch = 0.0f;
-                if (m_snapshot.recoilDuration > 0.0f && m_snapshot.recoilTimer > 0.0f)
-                {
+                // 武器骨骼动画
+                std::vector<glm::mat4> gunBones(100, glm::mat4(1.0f));
+                if (vm->scene && !vm->anims.empty()) {
+                    std::string targetAnim = "idle";
+                    if (m_snapshot.weaponAnimState == 1) targetAnim = "fire";
+                    if (m_snapshot.weaponAnimState == 2) targetAnim = "reload";
+                    int animIdx = -1;
+                    for (size_t a = 0; a < vm->anims.size(); ++a) {
+                        std::string n = vm->anims[a].name;
+                        std::transform(n.begin(), n.end(), n.begin(), ::tolower);
+                        if (n.find(targetAnim) != std::string::npos) { animIdx = (int)a; break; }
+                    }
+                    if (animIdx < 0) animIdx = 0;
+                    const auto& anim = vm->anims[animIdx];
+                    float globalTime = (float)SDL_GetTicks() / 1000.0f;
+                    float animTime = fmod(globalTime, anim.duration > 0 ? anim.duration : 1.0f);
+                    AnimHelper::BuildSkinningMatrices(vm->scene->mRootNode, anim, animTime,
+                                                    vm->boneMap, gunBones);
+                }
+                if (vm->boneBuf && vm->boneBufMem) {
+                    void* mapped = nullptr;
+                    if (vkMapMemory(m_device, vm->boneBufMem, 0, sizeof(glm::mat4)*100, 0, &mapped) == VK_SUCCESS) {
+                        memcpy(mapped, gunBones.data(), sizeof(glm::mat4)*100);
+                        vkUnmapMemory(m_device, vm->boneBufMem);
+                    }
+                }
+
+                float recoilKick = 0.0f, recoilPitch = 0.0f;
+                if (m_snapshot.recoilDuration > 0.0f && m_snapshot.recoilTimer > 0.0f) {
                     float t = m_snapshot.recoilTimer / m_snapshot.recoilDuration;
                     recoilKick = t * 2.5f;
                     recoilPitch = t * 8.0f;
@@ -718,35 +779,35 @@ public:
 
                 glm::mat4 gunModel(1.0f);
                 gunModel = glm::translate(gunModel, glm::vec3(
-                                                        m_snapshot.weaponOffset[0],
-                                                        m_snapshot.weaponOffset[1],
-                                                        m_snapshot.weaponOffset[2] + recoilKick));
-                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[0] + recoilPitch), glm::vec3(1, 0, 0));
-                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[1]), glm::vec3(0, 1, 0));
-                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[2]), glm::vec3(0, 0, 1));
+                    m_snapshot.weaponOffset[0], m_snapshot.weaponOffset[1],
+                    m_snapshot.weaponOffset[2] + recoilKick));
+                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[0] + recoilPitch), glm::vec3(1,0,0));
+                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[1]), glm::vec3(0,1,0));
+                gunModel = glm::rotate(gunModel, glm::radians(m_snapshot.weaponRotation[2]), glm::vec3(0,0,1));
                 gunModel = glm::scale(gunModel, glm::vec3(
-                                                    m_snapshot.weaponScale[0] * 0.05f,
-                                                    m_snapshot.weaponScale[1] * 0.05f,
-                                                    m_snapshot.weaponScale[2] * 0.05f));
+                    m_snapshot.weaponScale[0], m_snapshot.weaponScale[1], m_snapshot.weaponScale[2])); // 去掉 *0.05f
+
+                // 武器近裁剪 proj（near 0.01），并应用 Vulkan Y flip
+                float aspect = (float)m_swapchainExtent.width / (float)m_swapchainExtent.height;
+                glm::mat4 gunProj = glm::perspective(glm::radians(60.0f), aspect, 0.01f, 100.0f);
+                gunProj[1][1] *= -1.0f;
 
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_modelPipeline);
 
                 ModelPushConstants mpc{};
-                mpc.mvp = m_proj * gunModel; // View space (no m_view!)
+                mpc.mvp = gunProj * gunModel; // view space
                 mpc.model = gunModel;
                 mpc.tint = glm::vec4(1.0f);
 
-                for (const auto &sm : vm->meshes)
-                {
+                for (const auto &sm : vm->meshes) {
                     mpc.hasTexture = sm.hasTexture ? 1 : 0;
                     vkCmdPushConstants(cmd, m_modelPipelineLayout,
-                                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                       0, sizeof(ModelPushConstants), &mpc);
-                    if (sm.texDescSet != VK_NULL_HANDLE)
-                    {
-                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                                m_modelPipelineLayout, 0, 1, &sm.texDescSet, 0, nullptr);
-                    }
+                                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                    0, sizeof(ModelPushConstants), &mpc);
+                    // 关键：绑 2 个 set（0=tex, 1=bones）
+                    VkDescriptorSet sets[2] = { sm.texDescSet, vm->boneDescSet };
+                    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                            m_modelPipelineLayout, 0, 2, sets, 0, nullptr);
                     VkDeviceSize offset = 0;
                     vkCmdBindVertexBuffers(cmd, 0, 1, &sm.vb, &offset);
                     vkCmdBindIndexBuffer(cmd, sm.ib, 0, VK_INDEX_TYPE_UINT32);
@@ -2018,6 +2079,102 @@ private:
             p.gravity = 10.0f;
             if (m_particles.size() < 4096) m_particles.push_back(p);
         }
+    }
+
+    VkTexture m_skyboxTex{};
+    VkPipeline m_skyboxPipeline = VK_NULL_HANDLE;
+    VkPipelineLayout m_skyboxPipelineLayout = VK_NULL_HANDLE;
+    VkBuffer m_skyboxVB = VK_NULL_HANDLE;
+    VkDeviceMemory m_skyboxVBMem = VK_NULL_HANDLE;
+    std::string m_skyName;
+
+    bool CreateSkyboxVertexBuffer() {
+        float skyVerts[] = {
+            -1,-1,-1, 1,-1,-1, 1,1,-1, 1,1,-1, -1,1,-1, -1,-1,-1,
+            -1,-1, 1, 1,-1, 1, 1,1, 1, 1,1, 1, -1,1, 1, -1,-1, 1,
+            -1, 1, 1,-1, 1,-1,-1,-1,-1,-1,-1,-1,-1,-1, 1,-1, 1, 1,
+            1, 1, 1, 1, 1,-1, 1,-1,-1, 1,-1,-1, 1,-1, 1, 1, 1, 1,
+            -1,-1,-1, 1,-1,-1, 1,-1, 1, 1,-1, 1,-1,-1, 1,-1,-1,-1,
+            -1, 1,-1, 1, 1,-1, 1, 1, 1, 1, 1, 1,-1, 1, 1,-1, 1,-1
+        };
+        if (!CreateBuffer(sizeof(skyVerts), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                        m_skyboxVB, m_skyboxVBMem)) return false;
+        void* mapped = nullptr;
+        vkMapMemory(m_device, m_skyboxVBMem, 0, sizeof(skyVerts), 0, &mapped);
+        memcpy(mapped, skyVerts, sizeof(skyVerts));
+        vkUnmapMemory(m_device, m_skyboxVBMem);
+        return true;
+    }
+
+    bool CreateSkyboxPipeline() {
+        VkVertexInputBindingDescription binding{0, 3*sizeof(float), VK_VERTEX_INPUT_RATE_VERTEX};
+        VkVertexInputAttributeDescription attrs[1]{{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}};
+
+        VkShaderModule vs = CreateShaderModuleFromMemory(kSkyboxVertSpv, kSkyboxVertSpv_size);
+        VkShaderModule fs = CreateShaderModuleFromMemory(kSkyboxFragSpv, kSkyboxFragSpv_size);
+        if (!vs || !fs) return false;
+
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        stages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_VERTEX_BIT, vs, "main", nullptr};
+        stages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fs, "main", nullptr};
+
+        VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+        vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &binding;
+        vi.vertexAttributeDescriptionCount = 1; vi.pVertexAttributeDescriptions = attrs;
+
+        VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+        ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+        VkPipelineViewportStateCreateInfo vps{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+        vps.viewportCount = 1; vps.scissorCount = 1;
+
+        VkDynamicState dyn[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+        VkPipelineDynamicStateCreateInfo dynState{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+        dynState.dynamicStateCount = 2; dynState.pDynamicStates = dyn;
+
+        VkPipelineRasterizationStateCreateInfo rast{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+        rast.polygonMode = VK_POLYGON_MODE_FILL;
+        rast.cullMode = VK_CULL_MODE_NONE;
+        rast.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        rast.lineWidth = 1.0f;
+
+        VkPipelineMultisampleStateCreateInfo msaa{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+        msaa.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+        VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+        ds.depthTestEnable = VK_TRUE;
+        ds.depthWriteEnable = VK_FALSE;
+        ds.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+
+        VkPipelineColorBlendAttachmentState ba{};
+        ba.colorWriteMask = 0xF;
+        VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+        cb.attachmentCount = 1; cb.pAttachments = &ba;
+
+        VkPushConstantRange pcr{};
+        pcr.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+        pcr.size = sizeof(glm::mat4) * 2; // 128
+
+        VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        pl.setLayoutCount = 1;
+        pl.pSetLayouts = &m_texSetLayout;
+        pl.pushConstantRangeCount = 1;
+        pl.pPushConstantRanges = &pcr;
+        if (vkCreatePipelineLayout(m_device, &pl, nullptr, &m_skyboxPipelineLayout) != VK_SUCCESS) return false;
+
+        VkGraphicsPipelineCreateInfo ci{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+        ci.stageCount = 2; ci.pStages = stages;
+        ci.pVertexInputState = &vi; ci.pInputAssemblyState = &ia; ci.pViewportState = &vps;
+        ci.pRasterizationState = &rast; ci.pMultisampleState = &msaa; ci.pDepthStencilState = &ds;
+        ci.pColorBlendState = &cb; ci.pDynamicState = &dynState;
+        ci.layout = m_skyboxPipelineLayout;
+        ci.renderPass = m_renderPass; ci.subpass = 0;
+
+        VkResult r = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &ci, nullptr, &m_skyboxPipeline);
+        vkDestroyShaderModule(m_device, vs, nullptr);
+        vkDestroyShaderModule(m_device, fs, nullptr);
+        return r == VK_SUCCESS;
     }
 
 };

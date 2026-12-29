@@ -278,6 +278,7 @@ set(VK_SLANG_MODULES
     "entity"
     "model"
     "particle"
+    "skybox"
 )
 
 set(VK_SPV_OUTPUTS)
@@ -330,6 +331,8 @@ embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/model.vert.spv"  "kM
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/model.frag.spv"  "kModelFragSpv"  "${GENERATED_SHADER_DIR}/model_frag_spv.h")
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/particle.vert.spv" "kParticleVertSpv" "${GENERATED_SHADER_DIR}/particle_vert_spv.h")
 embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/particle.frag.spv" "kParticleFragSpv" "${GENERATED_SHADER_DIR}/particle_frag_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/skybox.vert.spv" "kSkyboxVertSpv" "${GENERATED_SHADER_DIR}/skybox_vert_spv.h")
+embed_spv_shader(retro_renderer_vk "${GENERATED_SHADER_DIR}/skybox.frag.spv" "kSkyboxFragSpv" "${GENERATED_SHADER_DIR}/skybox_frag_spv.h")
 
 add_dependencies(retro_renderer_vk retro_vk_shaders)
 target_compile_definitions(retro_renderer_vk PRIVATE RETRO_EXPORT_DLL)

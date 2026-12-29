@@ -22,7 +22,7 @@ public:
 
     VkDescriptorSet GetMaterialDescriptor(const std::string& materialName);
     VkDescriptorSet GetTextureByPathDescriptor(const std::string& relOrFullPath);
-
+    VkTexture GetCubemap(const std::vector<std::string>& faceRelPaths);
 private:
     VkTexture CreateTextureFromRGBA(const unsigned char* pixels, int w, int h);
     VkTexture CreateCheckerTexture(const std::string& seedName);
