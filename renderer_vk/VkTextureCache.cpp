@@ -9,6 +9,7 @@
 #include <cstring>
 #include <iostream>
 #include <vector>
+#include <array>
 
 bool VkTextureCache::Init(VkPhysicalDevice physDev, VkDevice device, VkQueue graphicsQueue,
                           VkCommandPool cmdPool, VkDescriptorSetLayout setLayout) {
@@ -342,4 +343,131 @@ VkDescriptorSet VkTextureCache::GetTextureByPathDescriptor(const std::string& re
 void VkTextureCache::SetGameRoot(const std::string& root) {
     m_gameRoot = root;
     std::replace(m_gameRoot.begin(), m_gameRoot.end(), '\\', '/');
+}
+
+// VkTextureCache.cpp 末尾加（需要 #include <array>）
+VkTexture VkTextureCache::GetCubemap(const std::vector<std::string>& faceRelPaths) {
+    VkTexture tex{};
+    tex.mipLevels = 1;
+    if (faceRelPaths.size() != 6) return tex;
+
+    const int S = 256; // 和 GL 一致或按实际图
+    int w = 0, h = 0, ch = 0;
+    std::vector<unsigned char> all;
+    all.reserve((size_t)S * S * 4 * 6);
+    for (int i = 0; i < 6; ++i) {
+        std::string p = faceRelPaths[i];
+        std::replace(p.begin(), p.end(), '\\', '/');
+        if (!m_gameRoot.empty() && p.find(m_gameRoot) != 0) p = m_gameRoot + p;
+        stbi_set_flip_vertically_on_load(false);
+        unsigned char* px = stbi_load(p.c_str(), &w, &h, &ch, 4);
+        if (!px) {
+            std::cerr << "[VkTextureCache] cubemap face missing: " << p << "\n";
+            return tex;
+        }
+        // 统一尺寸：若第一张不是 S，后面按实际 w/h 用；这里简单起见要求 6 张同尺寸
+        if (i == 0) { /* w,h 记录 */ }
+        all.insert(all.end(), px, px + (size_t)w * h * 4);
+        stbi_image_free(px);
+    }
+    int faceW = w, faceH = h;
+    VkDeviceSize imageSize = (VkDeviceSize)faceW * faceH * 4 * 6;
+
+    // staging
+    VkBuffer stagingBuf = VK_NULL_HANDLE; VkDeviceMemory stagingMem = VK_NULL_HANDLE;
+    VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    bci.size = imageSize; bci.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT; bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    vkCreateBuffer(m_device, &bci, nullptr, &stagingBuf);
+    VkMemoryRequirements req{};
+    vkGetBufferMemoryRequirements(m_device, stagingBuf, &req);
+    VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    mai.allocationSize = req.size;
+    mai.memoryTypeIndex = FindMemoryType(req.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    vkAllocateMemory(m_device, &mai, nullptr, &stagingMem);
+    vkBindBufferMemory(m_device, stagingBuf, stagingMem, 0);
+    void* mapped = nullptr;
+    vkMapMemory(m_device, stagingMem, 0, imageSize, 0, &mapped);
+    std::memcpy(mapped, all.data(), imageSize);
+    vkUnmapMemory(m_device, stagingMem);
+
+    // cubemap image
+    VkImageCreateInfo ici{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ici.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+    ici.imageType = VK_IMAGE_TYPE_2D;
+    ici.format = VK_FORMAT_R8G8B8A8_UNORM;
+    ici.extent = {(uint32_t)faceW, (uint32_t)faceH, 1};
+    ici.mipLevels = 1;
+    ici.arrayLayers = 6;
+    ici.samples = VK_SAMPLE_COUNT_1_BIT;
+    ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    vkCreateImage(m_device, &ici, nullptr, &tex.image);
+
+    vkGetImageMemoryRequirements(m_device, tex.image, &req);
+    mai.allocationSize = req.size;
+    mai.memoryTypeIndex = FindMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    vkAllocateMemory(m_device, &mai, nullptr, &tex.memory);
+    vkBindImageMemory(m_device, tex.image, tex.memory, 0);
+
+    VkCommandBuffer cmd = BeginSingleTimeCommands();
+    VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    barrier.image = tex.image;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
+    barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.srcAccessMask = 0;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+    VkBufferImageCopy regions[6]{};
+    for (int i = 0; i < 6; ++i) {
+        regions[i].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)i, 1};
+        regions[i].imageExtent = {(uint32_t)faceW, (uint32_t)faceH, 1};
+        regions[i].bufferOffset = (VkDeviceSize)i * faceW * faceH * 4;
+    }
+    vkCmdCopyBufferToImage(cmd, stagingBuf, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 6, regions);
+
+    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                         0, 0, nullptr, 0, nullptr, 1, &barrier);
+    EndSingleTimeCommands(cmd);
+
+    vkDestroyBuffer(m_device, stagingBuf, nullptr);
+    vkFreeMemory(m_device, stagingMem, nullptr);
+
+    VkImageViewCreateInfo iv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    iv.image = tex.image;
+    iv.viewType = VK_IMAGE_VIEW_TYPE_CUBE;
+    iv.format = VK_FORMAT_R8G8B8A8_UNORM;
+    iv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
+    vkCreateImageView(m_device, &iv, nullptr, &tex.view);
+
+    // descriptor：和 2D 共用 m_setLayout（binding 0 sampler），但 sampler 用 repeat/clamp 均可
+    VkDescriptorSetAllocateInfo dsai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    dsai.descriptorPool = m_descPool;
+    dsai.descriptorSetCount = 1;
+    dsai.pSetLayouts = &m_setLayout;
+    vkAllocateDescriptorSets(m_device, &dsai, &tex.descriptorSet);
+
+    VkDescriptorImageInfo imgInfo{};
+    imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    imgInfo.imageView = tex.view;
+    imgInfo.sampler = m_sampler;
+    VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.dstSet = tex.descriptorSet;
+    write.dstBinding = 0;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.descriptorCount = 1;
+    write.pImageInfo = &imgInfo;
+    vkUpdateDescriptorSets(m_device, 1, &write, 0, nullptr);
+    return tex;
 }
