@@ -2,6 +2,7 @@
 #pragma once
 #include <vulkan/vulkan.h>
 #include <string>
+#include <vector>
 #include <unordered_map>
 
 struct VkTexture {
