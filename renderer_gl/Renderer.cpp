@@ -10,6 +10,7 @@
 #include <iostream>
 #include <vector>
 #include <unordered_map>
+#include <filesystem>
 #include <algorithm>
 #include <GL/glew.h>
 #ifdef _MSC_VER
@@ -374,21 +375,14 @@ public:
             UploadLightingUniforms(m_modelProgram);
 
             for (const auto& prop : m_staticPropDrawList) {
-                auto it = m_animatedModels.find(prop.modelPath);
-                if (it == m_animatedModels.end()) {
-                    AnimatedModel animModel;
-                    LoadedModelData data = ModelLoader::LoadModel(m_gameRoot + prop.modelPath, animModel.boneMap, animModel.boneCounter, animModel.anims);
-                    animModel.meshes = data.meshes;
-                    animModel.scene = data.scene;
-                    it = m_animatedModels.emplace(prop.modelPath, std::move(animModel)).first;
-                }
-                if (it->second.meshes.empty()) continue;
+                const auto& model = GetOrLoadAnimatedModel(prop.modelPath);
+                if (model.meshes.empty()) continue;
 
                 glm::mat4 mvp = m_mvp * prop.model;
                 glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
                 glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(prop.model));
 
-                for (const auto& mesh : it->second.meshes) {
+                for (const auto& mesh : model.meshes) {
                     glActiveTexture(GL_TEXTURE0);
                     glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : m_whiteTex);
                     glUniform1i(glGetUniformLocation(m_modelProgram, "uTex"), 0);
@@ -409,15 +403,8 @@ public:
             if (modelName.empty()) continue;
 
             // 懒加载
-            if (m_animatedModels.find(modelName) == m_animatedModels.end()) {
-                AnimatedModel animModel;
-                LoadedModelData data = ModelLoader::LoadModel(m_gameRoot + modelName, animModel.boneMap, animModel.boneCounter, animModel.anims);
-                animModel.meshes = data.meshes;
-                animModel.scene = data.scene;
-                m_animatedModels[modelName] = animModel;
-            }
+            const auto& model = GetOrLoadAnimatedModel(modelName);
 
-            const auto& model = m_animatedModels[modelName];
             if (model.meshes.empty()) continue;
 
             // 1. 激活骨骼 Shader
@@ -550,16 +537,7 @@ public:
         if (m_weaponSnapshot.weaponModelPath[0] != '\0') {
             std::string weaponPath = m_weaponSnapshot.weaponModelPath;
             
-            // 懒加载（这次不要强制重载，恢复正常的缓存机制）
-            if (m_animatedModels.find(weaponPath) == m_animatedModels.end()) {
-                AnimatedModel wModel;
-                LoadedModelData data = ModelLoader::LoadModel(m_gameRoot + weaponPath, wModel.boneMap, wModel.boneCounter, wModel.anims);
-                wModel.meshes = data.meshes;
-                wModel.scene = data.scene;
-                m_animatedModels[weaponPath] = wModel;
-            }
-
-            const auto& weapon = m_animatedModels[weaponPath];
+            const auto& weapon = GetOrLoadAnimatedModel(weaponPath);
             
             if (!weapon.meshes.empty()) {
                 glUseProgram(m_weaponProgram);
@@ -959,6 +937,44 @@ private:
         glUniform1fv(glGetUniformLocation(program, "uDynLightIntensity[0]"), 8, intenArr);
         glUniform1fv(glGetUniformLocation(program, "uDynLightInnerCos[0]"), 8, innerCosArr);
         glUniform1fv(glGetUniformLocation(program, "uDynLightOuterCos[0]"), 8, outerCosArr);
+    }
+
+    AnimatedModel& GetOrLoadAnimatedModel(const std::string& relPath) {
+        auto it = m_animatedModels.find(relPath);
+        if (it != m_animatedModels.end()) {
+            return it->second;
+        }
+
+        AnimatedModel animModel;
+        std::string fullPath = m_gameRoot + relPath;
+        LoadedModelData data = ModelLoader::LoadModel(fullPath, animModel.boneMap, animModel.boneCounter, animModel.anims);
+        animModel.meshes = std::move(data.meshes);
+        animModel.scene = data.scene;
+
+        // 1. 自动加载同名 *_animations.gltf (如 models/monk.gltf -> models/monk_animations.gltf)
+        namespace fs = std::filesystem;
+        fs::path p(fullPath);
+        fs::path siblingAnim = p.parent_path() / (p.stem().string() + "_animations" + p.extension().string());
+        if (fs::exists(siblingAnim)) {
+            ModelLoader::LoadAnimations(siblingAnim.string(), animModel.anims);
+        }
+
+        // 2. 如果是 ValveBiped 人类骨骼，自动挂载通用共享动画包 (若存在)
+        if (animModel.boneMap.count("ValveBiped.Bip01_Pelvis") > 0) {
+            const char* sharedAnims[] = {
+                "models/humans/male_shared.gltf",
+                "models/humans/male_ss.gltf",
+                "models/humans/male_gestures.gltf"
+            };
+            for (const char* relShared : sharedAnims) {
+                fs::path sharedPath = fs::path(m_gameRoot) / relShared;
+                if (fs::exists(sharedPath) && sharedPath != p) {
+                    ModelLoader::LoadAnimations(sharedPath.string(), animModel.anims);
+                }
+            }
+        }
+
+        return m_animatedModels.emplace(relPath, std::move(animModel)).first->second;
     }
 
 

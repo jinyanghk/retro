@@ -62,7 +62,9 @@ public:
                                      std::unordered_map<std::string, BoneInfo>& boneMap, 
                                      int& boneCounter,
                                      std::vector<Animation>& outAnimations);
-                                     
+    // 👈 新增：专门加载纯动画 glTF (如 monk_animations.gltf / male_shared.gltf)
+    static bool LoadAnimations(const std::string& path, 
+                               std::vector<Animation>& outAnimations);                                     
     // 保持静态模型接口不变
     static std::vector<Mesh> LoadStaticModel(const std::string& path);                                    
 };

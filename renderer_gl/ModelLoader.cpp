@@ -226,3 +226,69 @@ std::vector<Mesh> ModelLoader::LoadStaticModel(const std::string& path) {
     std::vector<Animation> dummyAnims;
     return LoadModel(path, dummyBoneMap, dummyBoneCounter, dummyAnims).meshes;
 }
+
+static void ParseSceneAnimations(const aiScene* scene, std::vector<Animation>& outAnimations) {
+    for (unsigned int i = 0; i < scene->mNumAnimations; i++) {
+        aiAnimation* aiAnim = scene->mAnimations[i];
+        Animation anim;
+        anim.name = aiAnim->mName.C_Str();
+        double ticksPerSecond = aiAnim->mTicksPerSecond != 0.0 ? aiAnim->mTicksPerSecond : 25.0;
+        anim.duration = static_cast<float>(aiAnim->mDuration / ticksPerSecond);
+
+        for (unsigned int j = 0; j < aiAnim->mNumChannels; j++) {
+            aiNodeAnim* channel = aiAnim->mChannels[j];
+            BoneAnimation boneAnim;
+            boneAnim.name = channel->mNodeName.C_Str();
+
+            boneAnim.positions.reserve(channel->mNumPositionKeys);
+            for (unsigned int k = 0; k < channel->mNumPositionKeys; k++) {
+                auto& key = channel->mPositionKeys[k];
+                boneAnim.positions.push_back({
+                    (float)(key.mTime / ticksPerSecond),
+                    glm::vec3(key.mValue.x, key.mValue.y, key.mValue.z)
+                });
+            }
+
+            boneAnim.rotations.reserve(channel->mNumRotationKeys);
+            for (unsigned int k = 0; k < channel->mNumRotationKeys; k++) {
+                auto& key = channel->mRotationKeys[k];
+                boneAnim.rotations.push_back({
+                    (float)(key.mTime / ticksPerSecond),
+                    glm::quat(key.mValue.w, key.mValue.x, key.mValue.y, key.mValue.z)
+                });
+            }
+
+            boneAnim.scales.reserve(channel->mNumScalingKeys);
+            for (unsigned int k = 0; k < channel->mNumScalingKeys; k++) {
+                auto& key = channel->mScalingKeys[k];
+                boneAnim.scales.push_back({
+                    (float)(key.mTime / ticksPerSecond),
+                    glm::vec3(key.mValue.x, key.mValue.y, key.mValue.z)
+                });
+            }
+
+            anim.boneAnimations.push_back(std::move(boneAnim));
+        }
+        outAnimations.push_back(std::move(anim));
+    }
+}
+
+bool ModelLoader::LoadAnimations(const std::string& path, std::vector<Animation>& outAnimations) {
+    // 纯动画数据已深拷贝到 std::vector<Animation>，无需存入 g_importers 长期占用内存
+    Assimp::Importer importer;
+    const aiScene* scene = importer.ReadFile(path, 0);
+
+    // 注意：纯动画 glTF 没有 Mesh 时，Assimp 可能会标记 AI_SCENE_FLAGS_INCOMPLETE，所以这里只检查 scene 和 mNumAnimations
+    if (!scene || scene->mNumAnimations == 0) {
+        std::cerr << "[ModelLoader] Failed to load animations from " << path
+                  << " (" << importer.GetErrorString() << ")" << std::endl;
+        return false;
+    }
+
+    size_t before = outAnimations.size();
+    ParseSceneAnimations(scene, outAnimations);
+    std::cout << "[ModelLoader] Loaded " << (outAnimations.size() - before)
+              << " animation(s) from " << path << std::endl;
+    return true;
+}
+
