@@ -9,6 +9,12 @@ enum class GraphicsAPI {
     Metal
 };
 
+enum class WindowMode {
+    Windowed = 0,
+    Fullscreen,
+    Borderless
+};
+
 // 平台无关的事件结构（POD）
 struct PlatformEvent {
     enum Type : uint32_t {
@@ -37,7 +43,8 @@ public:
     virtual ~IPlatform() = default;
 
     virtual bool Init(const char* title, int width, int height,
-                      GraphicsAPI api = GraphicsAPI::OpenGL) = 0;
+                      GraphicsAPI api = GraphicsAPI::OpenGL,
+                      WindowMode windowMode = WindowMode::Windowed) = 0;
     virtual void Shutdown() = 0;
 
     // 返回 false 表示事件队列已空

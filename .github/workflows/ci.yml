@@ -108,9 +108,6 @@ jobs:
           if-no-files-found: error
           path: |
             build-linux/launcher
-            build-linux/reds
-            build-linux/bin/bvh
-            build-linux/bin/editor
             build-linux/bin/*.so*
             build-linux/hl2/bin/*.so*
 
@@ -221,8 +218,6 @@ jobs:
           if-no-files-found: error
           path: |
             build-msvc/launcher.exe
-            build-msvc/reds.exe
-            build-msvc/bin/*.exe
             build-msvc/bin/*.dll
             build-msvc/hl2/bin/*.dll
 
@@ -323,8 +318,5 @@ jobs:
           if-no-files-found: error
           path: |
             build-macos/launcher
-            build-macos/reds
-            build-macos/bin/bvh
-            build-macos/bin/editor
             build-macos/bin/*.dylib
             build-macos/hl2/bin/*.dylib

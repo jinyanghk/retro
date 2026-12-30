@@ -1,4 +1,4 @@
-// engine/Platform.cpp
+// platform/Platform.cpp
 #include "IPlatform.h"
 #include "RetroAPI.h"
 #ifdef _MSC_VER
@@ -16,7 +16,8 @@
 class PlatformImpl : public IPlatform {
 public:
     bool Init(const char* title, int width, int height,
-              GraphicsAPI api = GraphicsAPI::OpenGL) override {
+              GraphicsAPI api = GraphicsAPI::OpenGL,
+              WindowMode windowMode = WindowMode::Windowed) override {
 #ifdef _WIN32
         ::SetProcessDPIAware();
 #endif
@@ -26,7 +27,15 @@ public:
         }
 
         m_api = api;
-        Uint32 windowFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+        Uint32 windowFlags = SDL_WINDOW_ALLOW_HIGHDPI;
+
+        if (windowMode == WindowMode::Fullscreen) {
+            windowFlags |= SDL_WINDOW_FULLSCREEN;
+        } else if (windowMode == WindowMode::Borderless) {
+            windowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_BORDERLESS;
+        } else {
+            windowFlags |= SDL_WINDOW_RESIZABLE;
+        }
 
         if (m_api == GraphicsAPI::OpenGL) {
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);

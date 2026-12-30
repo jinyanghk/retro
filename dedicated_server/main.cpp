@@ -14,6 +14,7 @@
 #include "IConsole.h"
 #include "IMapLoader.h"
 #include "NetSocket.h"
+#include "RetroAPI.h"
 
 #ifdef _WIN32
     #define WIN32_LEAN_AND_MEAN
@@ -59,7 +60,7 @@ static fs::path GetExeDir() {
     return fs::current_path();
 }
 
-int main(int argc, char* argv[]) {
+RETRO_EXTERN_C int RunDedicatedServer(int argc, char* argv[]) {
     std::signal(SIGINT, OnSignal);
     std::signal(SIGTERM, OnSignal);
 
@@ -68,7 +69,7 @@ int main(int argc, char* argv[]) {
     int tickRate = 66;
     uint16_t port = 27015;
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "-game") == 0 && i + 1 < argc) gameName = argv[++i];
+        if ((std::strcmp(argv[i], "-mod") == 0 || std::strcmp(argv[i], "-game") == 0) && i + 1 < argc) gameName = argv[++i];
         else if (std::strcmp(argv[i], "+map") == 0 && i + 1 < argc) mapName = argv[++i];
         else if (std::strcmp(argv[i], "-tickrate") == 0 && i + 1 < argc) tickRate = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "-port") == 0 && i + 1 < argc) port = static_cast<uint16_t>(std::atoi(argv[++i]));
