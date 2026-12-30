@@ -51,16 +51,6 @@ void main() {
         float att = clamp(1.0 - d / max(uDynLightRadius[i], 1.0), 0.0, 1.0);
         att = att * att;
         vec3 Ld = (d > 0.0001) ? (toLight / d) : vec3(0.0, 1.0, 0.0);
-        float ndl = max(dot(worldNormal, Ld), 0.0);
-        // 加一点环境侧（背光也有微弱照亮），避免背面全黑
-        float wrap = ndl * 0.85 + 0.15;
-        color += albedo * uDynLightColor[i] * att * uDynLightIntensity[i] * wrap * 0.5;
-
-        vec3 toLight = uDynLightPos[i] - vWorldPos;
-        float d = length(toLight);
-        float att = clamp(1.0 - d / max(uDynLightRadius[i], 1.0), 0.0, 1.0);
-        att = att * att;
-        vec3 Ld = (d > 0.0001) ? (toLight / d) : vec3(0.0, 1.0, 0.0);
 
         float spotCos = dot(-Ld, normalize(uDynLightDir[i]));
         float spotFactor = (uDynLightOuterCos[i] <= -1.0)
@@ -68,6 +58,9 @@ void main() {
             : smoothstep(uDynLightOuterCos[i], uDynLightInnerCos[i], spotCos);
         att *= spotFactor;
 
+        float ndl = max(dot(worldNormal, Ld), 0.0);
+        float wrap = ndl * 0.85 + 0.15;
+        color += albedo * uDynLightColor[i] * att * uDynLightIntensity[i] * wrap * 0.5;
     }
 
     FragColor = vec4(color, 1.0);

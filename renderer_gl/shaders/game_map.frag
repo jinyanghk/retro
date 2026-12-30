@@ -28,23 +28,19 @@ void main() {
 
     // 动态点光
     for (int i = 0; i < uDynLightCount; ++i) {
-        float d = length(vWorldPos - uDynLightPos[i]);
-        float att = clamp(1.0 - d / max(uDynLightRadius[i], 1.0), 0.0, 1.0);
-        att = att * att;
-        lit += texColor.rgb * uDynLightColor[i] * att * uDynLightIntensity[i] * 0.5;
-
         vec3 toLight = uDynLightPos[i] - vWorldPos;
         float d = length(toLight);
         float att = clamp(1.0 - d / max(uDynLightRadius[i], 1.0), 0.0, 1.0);
         att = att * att;
-        vec3 Ld = (d > 0.0001) ? (toLight / d) : vec3(0.0, 1.0, 0.0);
 
+        vec3 Ld = (d > 0.0001) ? (toLight / d) : vec3(0.0, 1.0, 0.0);
         float spotCos = dot(-Ld, normalize(uDynLightDir[i]));
         float spotFactor = (uDynLightOuterCos[i] <= -1.0)
             ? 1.0
             : smoothstep(uDynLightOuterCos[i], uDynLightInnerCos[i], spotCos);
         att *= spotFactor;
 
+        lit += texColor.rgb * uDynLightColor[i] * att * uDynLightIntensity[i] * 0.5;
     }
 
     FragColor = vec4(lit, 1.0);
