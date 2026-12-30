@@ -140,7 +140,7 @@ static void PrintVersion()
 static void PrintHelp()
 {
     std::cout <<
-        R"(Usage: launcher [MODE] [OPTIONS]
+        R"(Usage: retro [MODE] [OPTIONS]
 
 Top-Level Modes (mutually exclusive, defaults to -game):
   -game                 Launch the game client / listen server (default)
@@ -185,10 +185,10 @@ Dedicated Server Options (-dedicated):
   -tickrate <hz>        Server simulation tick rate (default: 66)
 
 Examples:
-  launcher -game -mod hl2 -vk +map d1_town_01
-  launcher -editor -mod hl2 -map d1_town_01
-  launcher -compiler -n -b -mod hl2 -m d1_town_01
-  launcher -dedicated -mod hl2 +map d1_town_01 -port 27015
+  retro -game -mod hl2 -vk +map d1_town_01
+  retro -editor -mod hl2 -map d1_town_01
+  retro -compiler -n -b -mod hl2 -m d1_town_01
+  retro -dedicated -mod hl2 +map d1_town_01 -port 27015
 )";
 }
 

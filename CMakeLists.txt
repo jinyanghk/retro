@@ -478,7 +478,7 @@ if(MSVC AND NOT USE_VCPKG)
 else()
     target_link_libraries(retro_launcher PRIVATE glm::glm)
 endif()
-set_target_properties(retro_launcher PROPERTIES OUTPUT_NAME "launcher" PREFIX "")
+set_target_properties(retro_launcher PROPERTIES OUTPUT_NAME "retro" PREFIX "")
 set_retro_output_dirs(retro_launcher "${CMAKE_CURRENT_BINARY_DIR}")
 if(WIN32 OR MSYS)
     target_link_libraries(retro_launcher PRIVATE ws2_32)
@@ -500,7 +500,7 @@ if(STEAM_BUILD)
         endif()
 
         if(EXISTS "${STEAM_BIN}")
-            add_custom_command(TARGET launcher POST_BUILD
+            add_custom_command(TARGET retro_launcher POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${STEAM_BIN}"
                     "${RETRO_BIN_DIR}"
