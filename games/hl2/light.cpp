@@ -70,7 +70,7 @@ bool light::IsDynamicLight(float outPos[3], float outColor[3],
     outColor[0] = m_color.x;
     outColor[1] = m_color.y;
     outColor[2] = m_color.z;
-    outRadius = std::min(m_radius, 600.0f);
+    outRadius = m_radius;
     outIntensity = m_brightness * m_intensity;
     return true;
 }

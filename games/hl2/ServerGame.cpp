@@ -511,6 +511,21 @@ public:
         return written;
     }
 
+    uint32_t BuildDynamicLights(DynamicLightPOD* outLights, uint32_t maxLights) const override {
+        if (!outLights || maxLights == 0 || !m_world) return 0;
+        uint32_t capped = std::min<uint32_t>(maxLights, 8);
+        World::DynamicLightData raw[8];
+        glm::vec3 eyePos = m_world->GetPlayer().GetEyePos();
+        uint32_t count = m_world->CollectDynamicLights(raw, capped, eyePos);
+        for (uint32_t i = 0; i < count; ++i) {
+            std::memcpy(outLights[i].pos, raw[i].pos, sizeof(raw[i].pos));
+            std::memcpy(outLights[i].color, raw[i].color, sizeof(raw[i].color));
+            outLights[i].radius = raw[i].radius;
+            outLights[i].intensity = raw[i].intensity;
+        }
+        return count;
+    }
+
     void Shutdown() override
     {
         if (m_world)

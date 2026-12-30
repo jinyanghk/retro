@@ -52,7 +52,15 @@ struct EntityRenderData {
 };
 
 class World {
+
 public:
+    struct DynamicLightData {
+        float pos[3]    = {};
+        float color[3]  = {1.0f, 1.0f, 1.0f};
+        float radius    = 200.0f;
+        float intensity = 1.0f;
+    };
+
     RETRO_API World() = default;
     RETRO_API ~World() { Clear(); }
     RETRO_API void Init(EngineContext* ctx);
@@ -68,6 +76,8 @@ public:
                       float maxForce, Entity* attacker = nullptr);
     RETRO_API void GetRenderEntities(std::vector<EntityRenderData>& out) const;
     RETRO_API Entity* SpawnEntityFromRecord(const MapData::EntityKV& rec);
+    RETRO_API uint32_t CollectDynamicLights(DynamicLightData* outLights, uint32_t maxLights,
+                                            const glm::vec3& referencePos) const;
 
     // Entity management
     template <typename T, typename... Args>
@@ -163,8 +173,6 @@ public:
 
     Entity* GetPlayerEntity() const { return m_playerEntity; }
     void SetPlayerEntity(Entity* ent) { m_playerEntity = ent; }
-
-    void CollectAndSubmitLights();
 
     void SetSkyName(const std::string& name) { m_skyName = name; }
     const std::string& GetSkyName() const { return m_skyName; }

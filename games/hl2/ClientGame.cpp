@@ -128,7 +128,8 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
 
     void OnServerSnapshot(const PlayerStatePOD& player,
                           const EntityStatePOD* entities, uint32_t entityCount,
-                          const DebugLine* debugLines, uint32_t debugLineCount) override {
+                          const DebugLine* debugLines, uint32_t debugLineCount,
+                          const DynamicLightPOD* lights = nullptr, uint32_t lightCount = 0) override {
         if (player.fireCount > m_lastFireCount) {
             m_weaponAnimState = 1;
             m_weaponAnimTimer = 0.25f;
@@ -146,6 +147,12 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
             m_debugLines.assign(debugLines, debugLines + debugLineCount);
         } else {
             m_debugLines.clear();
+        }
+
+        if (lights && lightCount > 0) {
+            m_dynamicLights.assign(lights, lights + lightCount);
+        } else {
+            m_dynamicLights.clear();
         }
     }
 
@@ -195,6 +202,9 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
                 mapData->indices.data(), mapData->ni,
                 groups.data(), static_cast<uint32_t>(groups.size())
             );
+            if (!mapData->skyName.empty()) {
+                m_ctx->renderer->SetSkybox(mapData->skyName.c_str());
+            }            
             m_submittedMapVersion = mapVersion;
         }
 
@@ -223,6 +233,7 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
             boxes.push_back(box);
         }
         if (!boxes.empty()) {
+            m_ctx->renderer->SubmitDynamicLights(m_dynamicLights.data(),static_cast<uint32_t>(m_dynamicLights.size()));
             m_ctx->renderer->SubmitEntities(boxes.data(), static_cast<uint32_t>(boxes.size()));
         }
 
@@ -264,6 +275,7 @@ private:
     float m_weaponAnimTimer = 0.0f;
 
     bool m_shiftDown = false;
+    std::vector<DynamicLightPOD> m_dynamicLights;
 };
 
 RETRO_EXTERN_C IClientGame* CreateClientGame(EngineContext* ctx) { return new HL2ClientGame(); }

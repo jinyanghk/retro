@@ -107,7 +107,7 @@ jobs:
           name: retro-linux-${{ matrix.arch }}
           if-no-files-found: error
           path: |
-            build-linux/launcher
+            build-linux/retro
             build-linux/bin/*.so*
             build-linux/hl2/bin/*.so*
 
@@ -217,7 +217,7 @@ jobs:
           name: retro-windows-x64
           if-no-files-found: error
           path: |
-            build-msvc/launcher.exe
+            build-msvc/retro.exe
             build-msvc/bin/*.dll
             build-msvc/hl2/bin/*.dll
 
@@ -317,6 +317,6 @@ jobs:
           name: retro-macos-arm64
           if-no-files-found: error
           path: |
-            build-macos/launcher
+            build-macos/retro
             build-macos/bin/*.dylib
             build-macos/hl2/bin/*.dylib

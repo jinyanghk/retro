@@ -3,6 +3,7 @@
 #include "IPlatform.h"
 #include "NetworkSnapshotPOD.h"
 #include "MapData.h"
+#include "IRenderer.h"
 #include <cstdint>
 
 class IClientGame {
@@ -21,7 +22,8 @@ public:
     // Receives authoritative server snapshot
     virtual void OnServerSnapshot(const PlayerStatePOD& player,
                                   const EntityStatePOD* entities, uint32_t entityCount,
-                                  const DebugLine* debugLines, uint32_t debugLineCount) = 0;
+                                  const DebugLine* debugLines, uint32_t debugLineCount,
+                                  const DynamicLightPOD* lights = nullptr, uint32_t lightCount = 0) = 0;
 
     // Steps client-only timers (viewmodel recoil, weapon switch cooldown)
     virtual void ClientTick(float dt) = 0;
