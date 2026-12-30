@@ -228,7 +228,7 @@ def parse_bsp(bsp_path):
                     model = dict[prop_type] if prop_type < len(dict) else ""
                     static_props.append({
                         'origin': conv_pt(ox, oy, oz),
-                        'angles': [float(ax), float(az), -float(ay)],
+                        'angles': [float(ax), float(ay), float(az)],
                         'model': model,
                     })
                 print(f"[prps] dict={dict_entries} leaves={leaf_count} props={prop_count} ver={gver}")
