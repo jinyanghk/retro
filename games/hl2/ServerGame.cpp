@@ -155,6 +155,7 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("logic_relay", []() { return std::make_unique<logic_relay>(); });
     factory.Register("logic_auto",  []() { return std::make_unique<logic_auto>();  });
     factory.Register("light",       []() { return std::make_unique<light>();       });                 
+    factory.Register("light_spot",  []() { return std::make_unique<light_spot>();}); 
 
     factory.Register("filter_activator_name",  []() { return std::make_unique<filter_activator_name>();  });
     factory.Register("filter_activator_class", []() { return std::make_unique<filter_activator_class>(); });
@@ -377,6 +378,16 @@ public:
             m_weaponSwitchCooldown = 0.3f;
         }
 
+        bool flashPressed = (cmd.buttons & IN_FLASHLIGHT) != 0;
+        if (flashPressed && !m_prevFlashlightBtn) {
+            p.flashlightOn = !p.flashlightOn;
+            if (m_ctx->audio) {
+                float sp[3] = { p.pos.x, p.pos.y, p.pos.z };
+                m_ctx->audio->PlaySfxByPath("sound/items/flashlight1.wav", sp, 0.8f, false);
+            }
+        }
+        m_prevFlashlightBtn = flashPressed;
+
         float yawRad = p.camYaw * 3.14159f / 180.0f;
         float forwardX = std::cos(yawRad);
         float forwardZ = std::sin(yawRad);
@@ -461,6 +472,7 @@ public:
         outPlayer->activeWeapon = m_currentWeapon;
         outPlayer->fireCount = m_fireCount;
         outPlayer->navDebugEnabled = m_navDebug;
+        outPlayer->flashlightOn    = p.flashlightOn;
     }
 
     uint32_t BuildEntitySnapshot(EntityStatePOD* outEntities, uint32_t maxEntities) const override {
@@ -511,6 +523,21 @@ public:
         return written;
     }
 
+    uint32_t BuildDynamicLights(DynamicLightPOD* outLights, uint32_t maxLights) const override {
+        if (!outLights || maxLights == 0 || !m_world) return 0;
+        uint32_t capped = std::min<uint32_t>(maxLights, 8);
+        World::DynamicLightData raw[8];
+        glm::vec3 eyePos = m_world->GetPlayer().GetEyePos();
+        uint32_t count = m_world->CollectDynamicLights(raw, capped, eyePos);
+        for (uint32_t i = 0; i < count; ++i) {
+            std::memcpy(outLights[i].pos, raw[i].pos, sizeof(raw[i].pos));
+            std::memcpy(outLights[i].color, raw[i].color, sizeof(raw[i].color));
+            outLights[i].radius = raw[i].radius;
+            outLights[i].intensity = raw[i].intensity;
+        }
+        return count;
+    }
+
     void Shutdown() override
     {
         if (m_world)
@@ -552,6 +579,7 @@ private:
     bool m_navDebug = false;
     ServerConsoleData m_consoleData{};
     Entity* m_playerEntity = nullptr;
+    bool m_prevFlashlightBtn = false;
 };
 RETRO_EXTERN_C IServerGame *CreateServerGame(EngineContext *ctx) { return new HL2ServerGame(); }
 RETRO_EXTERN_C void DestroyServerGame(IServerGame *game) { delete game; }

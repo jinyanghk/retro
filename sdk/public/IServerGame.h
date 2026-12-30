@@ -2,6 +2,7 @@
 #include "EngineContext.h"
 #include "NetworkSnapshotPOD.h"
 #include "MapData.h"
+#include "IRenderer.h"
 #include <cstdint>
 
 class IServerGame {
@@ -22,6 +23,7 @@ public:
     virtual void GetPlayerState(PlayerStatePOD* outPlayer) const = 0;
     virtual uint32_t BuildEntitySnapshot(EntityStatePOD* outEntities, uint32_t maxEntities) const = 0;
     virtual uint32_t BuildDebugLines(DebugLine* outLines, uint32_t maxLines) const = 0;
+    virtual uint32_t BuildDynamicLights(DynamicLightPOD* outLights, uint32_t maxLights) const = 0;
 };
 
 extern "C" {

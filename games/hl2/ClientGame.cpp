@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstring>
 #include <vector>
+#include <cmath>
 
 static char ScancodeToChar(uint32_t sc, bool shift) {
     // 数字 1..9 (30..38), 0 (39)
@@ -89,7 +90,7 @@ public:
         else if (e.key == 32) m_pendingWeapon = 2;
     }
 
-void SampleInput(float dt, PlayerInputCmd* outCmd) override {
+    void SampleInput(float dt, PlayerInputCmd* outCmd) override {
         if (!outCmd) return;
 
         bool consoleOpen = m_ctx->console->IsVisible();
@@ -116,7 +117,8 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
             if (m_ctx->platform->IsKeyDown(22)) cmd.forwardMove -= 1.0f; // S
             if (m_ctx->platform->IsKeyDown(7))  cmd.sideMove    += 1.0f; // D
             if (m_ctx->platform->IsKeyDown(4))  cmd.sideMove    -= 1.0f; // A
-            if (m_ctx->platform->IsKeyDown(44)) cmd.buttons |= IN_JUMP;
+            if (m_ctx->platform->IsKeyDown(44)) cmd.buttons |= IN_JUMP;  // space
+            if (m_ctx->platform->IsKeyDown(9))  cmd.buttons |= IN_FLASHLIGHT; // F key
 
             if (m_mouseCaptured && m_ctx->platform->IsMouseButtonDown(1)) {
                 cmd.buttons |= IN_FIRE;
@@ -128,13 +130,17 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
 
     void OnServerSnapshot(const PlayerStatePOD& player,
                           const EntityStatePOD* entities, uint32_t entityCount,
-                          const DebugLine* debugLines, uint32_t debugLineCount) override {
+                          const DebugLine* debugLines, uint32_t debugLineCount,
+                          const DynamicLightPOD* lights = nullptr, uint32_t lightCount = 0) override {
         if (player.fireCount > m_lastFireCount) {
             m_weaponAnimState = 1;
             m_weaponAnimTimer = 0.25f;
         }
         m_lastFireCount = player.fireCount;
         m_player = player;
+
+        m_navDebugEnabled = player.navDebugEnabled;
+        m_flashlightOn    = player.flashlightOn;
 
         if (entities && entityCount > 0) {
             m_entities.assign(entities, entities + entityCount);
@@ -146,6 +152,12 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
             m_debugLines.assign(debugLines, debugLines + debugLineCount);
         } else {
             m_debugLines.clear();
+        }
+
+        if (lights && lightCount > 0) {
+            m_dynamicLights.assign(lights, lights + lightCount);
+        } else {
+            m_dynamicLights.clear();
         }
     }
 
@@ -195,6 +207,10 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
                 mapData->indices.data(), mapData->ni,
                 groups.data(), static_cast<uint32_t>(groups.size())
             );
+            if (!mapData->skyName.empty()) {
+                m_ctx->renderer->SetSkybox(mapData->skyName.c_str());
+            }    
+            RebuildStaticProps(*mapData);        
             m_submittedMapVersion = mapVersion;
         }
 
@@ -202,6 +218,39 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
         if (!m_debugLines.empty()) {
             m_ctx->renderer->SubmitDebugLines(m_debugLines.data(), static_cast<uint32_t>(m_debugLines.size()));
         }
+
+        // 3.5. Dynamic lights (prepend player flashlight if active)  <--- INSERT HERE
+        std::vector<DynamicLightPOD> frameLights;
+        frameLights.reserve(m_dynamicLights.size() + 1);
+
+        if (m_flashlightOn) {
+            DynamicLightPOD flash{};
+            glm::vec3 spotPos = eye + forward * 10.0f;
+            flash.pos[0]    = spotPos.x;
+            flash.pos[1]    = spotPos.y;
+            flash.pos[2]    = spotPos.z;
+            flash.dir[0]    = forward.x;
+            flash.dir[1]    = forward.y;
+            flash.dir[2]    = forward.z;
+            flash.color[0]  = 1.0f;
+            flash.color[1]  = 0.96f;
+            flash.color[2]  = 0.88f;
+            flash.radius    = 900.0f;
+            flash.intensity = 2.4f;
+            flash.innerCos  = std::cos(glm::radians(13.0f));
+            flash.outerCos  = std::cos(glm::radians(25.0f));
+            frameLights.push_back(flash);
+        }
+
+        for (const auto& l : m_dynamicLights) {
+            if (frameLights.size() >= 8) break;
+            frameLights.push_back(l);
+        }
+
+        m_ctx->renderer->SubmitDynamicLights(
+            frameLights.data(),
+            static_cast<uint32_t>(frameLights.size()));
+
 
         // 4. Entities
         std::vector<GameRenderBoxPOD> boxes;
@@ -222,6 +271,11 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
             }
             boxes.push_back(box);
         }
+
+        m_ctx->renderer->SubmitStaticModels(
+            m_staticPropItems.data(),
+            static_cast<uint32_t>(m_staticPropItems.size()));
+        
         if (!boxes.empty()) {
             m_ctx->renderer->SubmitEntities(boxes.data(), static_cast<uint32_t>(boxes.size()));
         }
@@ -246,6 +300,37 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
     void Shutdown() override {}
 
 private:
+
+    void RebuildStaticProps(const MapData& mapData) {
+        m_staticPropPaths.clear();
+        m_staticPropItems.clear();
+        m_staticPropPaths.reserve(mapData.staticProps.size());
+        m_staticPropItems.reserve(mapData.staticProps.size());
+
+        for (const auto& sp : mapData.staticProps) {
+            if (sp.model.empty()) continue;
+
+            std::string path = sp.model;
+            if (path.size() >= 4 && path.substr(path.size() - 4) == ".mdl") {
+                path = path.substr(0, path.size() - 4) + ".gltf";
+            }
+            m_staticPropPaths.push_back(std::move(path));
+
+            // Source angles: x = pitch, y = yaw, z = roll
+            glm::mat4 mat(1.0f);
+            mat = glm::translate(mat, sp.origin);
+            mat = glm::rotate(mat, glm::radians(sp.angles.y), glm::vec3(0.0f, 1.0f, 0.0f)); // Yaw
+            mat = glm::rotate(mat, glm::radians(sp.angles.x), glm::vec3(1.0f, 0.0f, 0.0f)); // Pitch
+            mat = glm::rotate(mat, glm::radians(sp.angles.z), glm::vec3(0.0f, 0.0f, 1.0f)); // Roll
+
+            StaticModelDrawItem item{};
+            item.modelPath = m_staticPropPaths.back().c_str();
+            std::memcpy(item.model, glm::value_ptr(mat), sizeof(item.model));
+            m_staticPropItems.push_back(item);
+        }
+    }
+
+
     EngineContext* m_ctx = nullptr;
     PlayerStatePOD m_player{};
     std::vector<EntityStatePOD> m_entities;
@@ -264,6 +349,14 @@ private:
     float m_weaponAnimTimer = 0.0f;
 
     bool m_shiftDown = false;
+    std::vector<DynamicLightPOD> m_dynamicLights;
+
+    std::vector<std::string>         m_staticPropPaths;
+    std::vector<StaticModelDrawItem> m_staticPropItems;
+
+    bool m_navDebugEnabled = false;
+    bool m_flashlightOn = false;
+
 };
 
 RETRO_EXTERN_C IClientGame* CreateClientGame(EngineContext* ctx) { return new HL2ClientGame(); }

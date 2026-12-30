@@ -106,7 +106,15 @@ public:
 
     virtual bool IsDynamicLight(float outPos[3], float outColor[3],
                                 float& outRadius, float& outIntensity) const { return false; }
-
+    virtual bool IsDynamicLightSpot(float outPos[3], float outColor[3],
+                                    float& outRadius, float& outIntensity,
+                                    float outDir[3], float& outInnerCos,
+                                    float& outOuterCos) const {
+        outDir[0] = 0.0f; outDir[1] = -1.0f; outDir[2] = 0.0f;
+        outInnerCos = -2.0f;
+        outOuterCos = -2.0f;
+        return IsDynamicLight(outPos, outColor, outRadius, outIntensity);
+    }
 protected:
     friend class World;
 

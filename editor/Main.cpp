@@ -295,9 +295,9 @@ static void OnCompileAndRun()
     fs::path exeDir = GetExecutableDir();
     fs::path rootDir = (exeDir.filename() == "bin") ? exeDir.parent_path() : exeDir;
 #ifdef _WIN32
-    fs::path launcherPath = rootDir / "launcher.exe";
+    fs::path launcherPath = rootDir / "retro.exe";
 #else
-    fs::path launcherPath = rootDir / "launcher";
+    fs::path launcherPath = rootDir / "retro";
 #endif
 
     std::string launcherExe = "\"" + launcherPath.string() + "\"";

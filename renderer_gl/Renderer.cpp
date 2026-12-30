@@ -264,7 +264,17 @@ public:
     }
 
     void SubmitStaticModels(const StaticModelDrawItem* items, uint32_t count) override {
-        // 暂时什么都不画
+        m_staticPropDrawList.clear();
+        if (!items || count == 0) return;
+
+        m_staticPropDrawList.reserve(count);
+        for (uint32_t i = 0; i < count; ++i) {
+            if (!items[i].modelPath || !items[i].modelPath[0]) continue;
+            OwnedStaticModelItem owned{};
+            owned.modelPath = items[i].modelPath;
+            std::memcpy(glm::value_ptr(owned.model), items[i].model, sizeof(float) * 16);
+            m_staticPropDrawList.push_back(std::move(owned));
+        }
     }
 
     void SubmitGameSnapshot(const GameRenderSnapshotPOD* snap) override {
@@ -309,10 +319,14 @@ public:
             int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
             glUniform1i(glGetUniformLocation(m_shaderProgram, "uDynLightCount"), dynCount);
 
-            float posArr[8 * 3] = {};
-            float colArr[8 * 3] = {};
-            float radArr[8]     = {};
-            float intenArr[8]   = {};
+            float posArr[8 * 3]   = {};
+            float colArr[8 * 3]   = {};
+            float dirArr[8 * 3]   = {};
+            float radArr[8]       = {};
+            float intenArr[8]     = {};
+            float innerCosArr[8]  = {};
+            float outerCosArr[8]  = {};
+
             for (int i = 0; i < dynCount; ++i) {
                 posArr[i * 3 + 0] = m_dynamicLights[i].pos[0];
                 posArr[i * 3 + 1] = m_dynamicLights[i].pos[1];
@@ -320,19 +334,22 @@ public:
                 colArr[i * 3 + 0] = m_dynamicLights[i].color[0];
                 colArr[i * 3 + 1] = m_dynamicLights[i].color[1];
                 colArr[i * 3 + 2] = m_dynamicLights[i].color[2];
-                radArr[i]   = m_dynamicLights[i].radius;
-                intenArr[i] = m_dynamicLights[i].intensity;
+                dirArr[i * 3 + 0] = m_dynamicLights[i].dir[0];
+                dirArr[i * 3 + 1] = m_dynamicLights[i].dir[1];
+                dirArr[i * 3 + 2] = m_dynamicLights[i].dir[2];
+                radArr[i]         = m_dynamicLights[i].radius;
+                intenArr[i]       = m_dynamicLights[i].intensity;
+                innerCosArr[i]    = m_dynamicLights[i].innerCos;
+                outerCosArr[i]    = m_dynamicLights[i].outerCos;
             }
 
-            GLint locPos = glGetUniformLocation(m_shaderProgram, "uDynLightPos[0]");
-            GLint locCol = glGetUniformLocation(m_shaderProgram, "uDynLightColor[0]");
-            GLint locRad = glGetUniformLocation(m_shaderProgram, "uDynLightRadius[0]");
-            GLint locInt = glGetUniformLocation(m_shaderProgram, "uDynLightIntensity[0]");
-
-            glUniform3fv(locPos, 8, posArr);
-            glUniform3fv(locCol, 8, colArr);
-            glUniform1fv(locRad, 8, radArr);
-            glUniform1fv(locInt, 8, intenArr);
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightPos[0]"), 8, posArr);
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightColor[0]"), 8, colArr);
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightDir[0]"), 8, dirArr);
+            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightRadius[0]"), 8, radArr);
+            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightIntensity[0]"), 8, intenArr);
+            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightInnerCos[0]"), 8, innerCosArr);
+            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightOuterCos[0]"), 8, outerCosArr);
             // ===== 动态光结束 =====
 
             glBindVertexArray(m_mapVAO);
@@ -343,6 +360,43 @@ public:
                                (void*)(g.indexOffset * sizeof(uint32_t)));
             }
 
+            glBindVertexArray(0);
+            glUseProgram(0);
+        }
+
+        // ==========================================
+        // 2. 渲染静态模型 (prop_static)  <--- INSERT HERE
+        // ==========================================
+        if (!m_staticPropDrawList.empty()) {
+            glUseProgram(m_modelProgram);
+            static const std::vector<glm::mat4> kIdentityBones(100, glm::mat4(1.0f));
+            glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(kIdentityBones[0]));
+            UploadLightingUniforms(m_modelProgram);
+
+            for (const auto& prop : m_staticPropDrawList) {
+                auto it = m_animatedModels.find(prop.modelPath);
+                if (it == m_animatedModels.end()) {
+                    AnimatedModel animModel;
+                    LoadedModelData data = ModelLoader::LoadModel(m_gameRoot + prop.modelPath, animModel.boneMap, animModel.boneCounter, animModel.anims);
+                    animModel.meshes = data.meshes;
+                    animModel.scene = data.scene;
+                    it = m_animatedModels.emplace(prop.modelPath, std::move(animModel)).first;
+                }
+                if (it->second.meshes.empty()) continue;
+
+                glm::mat4 mvp = m_mvp * prop.model;
+                glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
+                glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uModel"), 1, GL_FALSE, glm::value_ptr(prop.model));
+
+                for (const auto& mesh : it->second.meshes) {
+                    glActiveTexture(GL_TEXTURE0);
+                    glBindTexture(GL_TEXTURE_2D, mesh.textureID ? mesh.textureID : m_whiteTex);
+                    glUniform1i(glGetUniformLocation(m_modelProgram, "uTex"), 0);
+
+                    glBindVertexArray(mesh.VAO);
+                    glDrawElements(GL_TRIANGLES, mesh.indexCount, GL_UNSIGNED_INT, 0);
+                }
+            }
             glBindVertexArray(0);
             glUseProgram(0);
         }
@@ -509,6 +563,7 @@ public:
             
             if (!weapon.meshes.empty()) {
                 glUseProgram(m_weaponProgram);
+                UploadLightingUniforms(m_weaponProgram);
 
                 // 关剔除
                 glDisable(GL_CULL_FACE);
@@ -854,6 +909,59 @@ private:
     GLuint m_skyboxVAO = 0, m_skyboxVBO = 0;
     GLuint m_skyboxProgram = 0;
     std::string m_skyName;    
+
+    struct OwnedStaticModelItem {
+        std::string modelPath;
+        glm::mat4   model;
+    };
+    std::vector<OwnedStaticModelItem> m_staticPropDrawList;
+
+    void UploadLightingUniforms(GLuint program) {
+        glm::vec3 sunDir   = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
+        glm::vec3 sunColor = glm::vec3(0.55f, 0.65f, 0.85f);
+        glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f);
+        glUniform3fv(glGetUniformLocation(program, "uSunDir"),   1, &sunDir[0]);
+        glUniform3fv(glGetUniformLocation(program, "uSunColor"), 1, &sunColor[0]);
+        glUniform3fv(glGetUniformLocation(program, "uAmbient"),  1, &ambient[0]);
+        glUniform3fv(glGetUniformLocation(program, "uCameraPos"),1, &m_camPos[0]);
+
+        int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+        glUniform1i(glGetUniformLocation(program, "uDynLightCount"), dynCount);
+
+        float posArr[8 * 3]   = {};
+        float colArr[8 * 3]   = {};
+        float dirArr[8 * 3]   = {};
+        float radArr[8]       = {};
+        float intenArr[8]     = {};
+        float innerCosArr[8]  = {};
+        float outerCosArr[8]  = {};
+
+        for (int i = 0; i < dynCount; ++i) {
+            posArr[i * 3 + 0] = m_dynamicLights[i].pos[0];
+            posArr[i * 3 + 1] = m_dynamicLights[i].pos[1];
+            posArr[i * 3 + 2] = m_dynamicLights[i].pos[2];
+            colArr[i * 3 + 0] = m_dynamicLights[i].color[0];
+            colArr[i * 3 + 1] = m_dynamicLights[i].color[1];
+            colArr[i * 3 + 2] = m_dynamicLights[i].color[2];
+            dirArr[i * 3 + 0] = m_dynamicLights[i].dir[0];
+            dirArr[i * 3 + 1] = m_dynamicLights[i].dir[1];
+            dirArr[i * 3 + 2] = m_dynamicLights[i].dir[2];
+            radArr[i]         = m_dynamicLights[i].radius;
+            intenArr[i]       = m_dynamicLights[i].intensity;
+            innerCosArr[i]    = m_dynamicLights[i].innerCos;
+            outerCosArr[i]    = m_dynamicLights[i].outerCos;
+        }
+
+        glUniform3fv(glGetUniformLocation(program, "uDynLightPos[0]"), 8, posArr);
+        glUniform3fv(glGetUniformLocation(program, "uDynLightColor[0]"), 8, colArr);
+        glUniform3fv(glGetUniformLocation(program, "uDynLightDir[0]"), 8, dirArr);
+        glUniform1fv(glGetUniformLocation(program, "uDynLightRadius[0]"), 8, radArr);
+        glUniform1fv(glGetUniformLocation(program, "uDynLightIntensity[0]"), 8, intenArr);
+        glUniform1fv(glGetUniformLocation(program, "uDynLightInnerCos[0]"), 8, innerCosArr);
+        glUniform1fv(glGetUniformLocation(program, "uDynLightOuterCos[0]"), 8, outerCosArr);
+    }
+
+
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

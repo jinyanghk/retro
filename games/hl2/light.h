@@ -1,7 +1,7 @@
-// games/hl2/light.h
 #pragma once
 #include "Entity.h"
 #include <glm/glm.hpp>
+#include <string>
 
 class light : public Entity {
 public:
@@ -15,14 +15,30 @@ public:
     float GetRadius() const { return m_radius; }
     float GetBrightness() const { return m_brightness; }
 
-    // 动态光查询（供 World::CollectAndSubmitLights 调用）
     bool IsDynamicLight(float outPos[3], float outColor[3],
                         float& outRadius, float& outIntensity) const override;
 
-private:
+protected:
     float m_intensity = 1.0f;
     bool  m_on = true;
     glm::vec3 m_color{1.0f, 0.95f, 0.85f};
     float m_radius = 200.0f;
     float m_brightness = 1.0f;
+};
+
+class light_spot : public light {
+public:
+    void Spawn(World& world, const EntitySpawnData& data) override;
+    void OnMapSpawn(World& world) override;
+
+    bool IsDynamicLightSpot(float outPos[3], float outColor[3],
+                            float& outRadius, float& outIntensity,
+                            float outDir[3], float& outInnerCos,
+                            float& outOuterCos) const override;
+
+private:
+    glm::vec3   m_dir{0.0f, -1.0f, 0.0f};
+    float       m_innerCos = 0.866f; // ~30 deg
+    float       m_outerCos = 0.707f; // ~45 deg
+    std::string m_target;
 };

@@ -2,7 +2,6 @@
 #include "EntityFactory.h"         // sdk/game/
 #include "EngineContext.h"         // sdk/public/
 #include "IPhysics.h"              // sdk/public/
-#include "IRenderer.h"
 #include "prop_static.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -149,21 +148,6 @@ void World::LoadFromMap(const MapData& mapData) {
 
     printf("[World] Spawned %d entities.\n", spawnedCount);
 
-    // Static props -> prop_static 实体
-    for (const auto& sp : mapData.staticProps) {
-        auto ent = std::make_unique<prop_static>();
-        ent->m_position = sp.origin;
-        ent->m_angles   = sp.angles;
-        ent->m_model    = sp.model;
-        ent->m_classname = "prop_static";
-        ent->m_id   = m_nextEntityId++;
-        ent->m_ctx  = m_ctx;
-        m_idLookup[ent->m_id] = ent.get();
-        m_entities.push_back(std::move(ent));
-    }
-    printf("[World] Spawned %zu static props.\n", mapData.staticProps.size());
-
-
     // 3. 导航节点过滤（用 IPhysics::TraceStaticMesh 替代 BVH::TraceBVH）
     std::vector<MapData::NodeData> validNodes;
     std::vector<uint32_t> remap(mapData.navNodes.size(), (uint32_t)-1);
@@ -222,15 +206,10 @@ void World::LoadFromMap(const MapData& mapData) {
     // 阶段 3: logic_auto 的 OnMapSpawn
     for (size_t i = 0; i < m_entities.size(); ++i) {
         Entity* e = m_entities[i].get();
-        if (e && !e->IsPendingKill() && e->GetClassname() == "logic_auto")
+        if (e && !e->IsPendingKill())
             e->OnMapSpawn(*this);
     }
     SweepDestroyedEntities();   // m_removeOnFire 的 logic_auto 会被清掉
-
-    // 提交 skybox 给渲染器
-    if (!m_skyName.empty() && m_ctx && m_ctx->renderer) {
-        m_ctx->renderer->SetSkybox(m_skyName.c_str());
-    }
 
 }
 
@@ -283,7 +262,6 @@ void World::Update(float dt) {
             ent->Think(*this, dt);
     }
     SweepDestroyedEntities();
-    CollectAndSubmitLights();   // 新增
 }
 
 void World::UpdatePlayer(float dt) {
@@ -754,11 +732,17 @@ Entity* World::SpawnEntityFromRecord(const MapData::EntityKV& rec) {
     return rawPtr;
 }
 
-void World::CollectAndSubmitLights() { 
-    if (!m_ctx || !m_ctx->renderer) return;
+uint32_t World::CollectDynamicLights(DynamicLightData* outLights, uint32_t maxLights,
+                                     const glm::vec3& referencePos) const {
+    if (!outLights || maxLights == 0) return 0;
 
-    std::vector<DynamicLightPOD> lights;
-    lights.reserve(8);
+    struct CandidateLight {
+        DynamicLightData data;
+        float distSq;
+    };
+
+    std::vector<CandidateLight> candidates;
+    candidates.reserve(32);
 
     for (const auto& up : m_entities) {
         Entity* e = up.get();
@@ -767,14 +751,35 @@ void World::CollectAndSubmitLights() {
         float pos[3], col[3];
         float rad = 0.0f, inten = 0.0f;
         if (e->IsDynamicLight(pos, col, rad, inten)) {
-            DynamicLightPOD dl{};
-            dl.pos[0] = pos[0]; dl.pos[1] = pos[1]; dl.pos[2] = pos[2];
-            dl.color[0] = col[0]; dl.color[1] = col[1]; dl.color[2] = col[2];
-            dl.radius = rad;
-            dl.intensity = inten;
-            lights.push_back(dl);
-            if (lights.size() >= 8) break;
+            float dx = pos[0] - referencePos.x;
+            float dy = pos[1] - referencePos.y;
+            float dz = pos[2] - referencePos.z;
+            float distSq = dx * dx + dy * dy + dz * dz;
+
+            // Optional coarse cull: skip lights completely out of range (+512 unit margin)
+            float maxRange = rad + 512.0f;
+            if (distSq > maxRange * maxRange) continue;
+
+            CandidateLight c{};
+            c.data.pos[0]   = pos[0];   c.data.pos[1]   = pos[1];   c.data.pos[2]   = pos[2];
+            c.data.color[0] = col[0];   c.data.color[1] = col[1];   c.data.color[2] = col[2];
+            c.data.radius   = rad;
+            c.data.intensity = inten;
+            c.distSq = distSq;
+            candidates.push_back(c);
         }
     }
-    m_ctx->renderer->SubmitDynamicLights(lights.data(), (uint32_t)lights.size());
+
+    uint32_t count = std::min<uint32_t>(static_cast<uint32_t>(candidates.size()), maxLights);
+    if (count == 0) return 0;
+
+    std::partial_sort(candidates.begin(), candidates.begin() + count, candidates.end(),
+                      [](const CandidateLight& a, const CandidateLight& b) {
+                          return a.distSq < b.distSq;
+                      });
+
+    for (uint32_t i = 0; i < count; ++i) {
+        outLights[i] = candidates[i].data;
+    }
+    return count;
 }

@@ -28,6 +28,9 @@ struct PlayerState {
     float shakeTimer = 0.0f;
     float shakeAmount = 0.0f;
 
+    bool      navDebugEnabled = false;
+    bool      flashlightOn    = false;
+
     glm::vec3 GetEyePos() const { return pos + glm::vec3(0.0f, eyeHeight, 0.0f); }
     glm::vec3 GetForward() const {
         float y = glm::radians(camYaw);
