@@ -148,21 +148,6 @@ void World::LoadFromMap(const MapData& mapData) {
 
     printf("[World] Spawned %d entities.\n", spawnedCount);
 
-    // Static props -> prop_static 实体
-    for (const auto& sp : mapData.staticProps) {
-        auto ent = std::make_unique<prop_static>();
-        ent->m_position = sp.origin;
-        ent->m_angles   = sp.angles;
-        ent->m_model    = sp.model;
-        ent->m_classname = "prop_static";
-        ent->m_id   = m_nextEntityId++;
-        ent->m_ctx  = m_ctx;
-        m_idLookup[ent->m_id] = ent.get();
-        m_entities.push_back(std::move(ent));
-    }
-    printf("[World] Spawned %zu static props.\n", mapData.staticProps.size());
-
-
     // 3. 导航节点过滤（用 IPhysics::TraceStaticMesh 替代 BVH::TraceBVH）
     std::vector<MapData::NodeData> validNodes;
     std::vector<uint32_t> remap(mapData.navNodes.size(), (uint32_t)-1);

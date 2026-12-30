@@ -204,7 +204,8 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
             );
             if (!mapData->skyName.empty()) {
                 m_ctx->renderer->SetSkybox(mapData->skyName.c_str());
-            }            
+            }    
+            RebuildStaticProps(*mapData);        
             m_submittedMapVersion = mapVersion;
         }
 
@@ -234,6 +235,7 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
         }
         if (!boxes.empty()) {
             m_ctx->renderer->SubmitDynamicLights(m_dynamicLights.data(),static_cast<uint32_t>(m_dynamicLights.size()));
+            m_ctx->renderer->SubmitStaticModels(m_staticPropItems.data(),static_cast<uint32_t>(m_staticPropItems.size()));
             m_ctx->renderer->SubmitEntities(boxes.data(), static_cast<uint32_t>(boxes.size()));
         }
 
@@ -257,6 +259,37 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
     void Shutdown() override {}
 
 private:
+
+    void RebuildStaticProps(const MapData& mapData) {
+        m_staticPropPaths.clear();
+        m_staticPropItems.clear();
+        m_staticPropPaths.reserve(mapData.staticProps.size());
+        m_staticPropItems.reserve(mapData.staticProps.size());
+
+        for (const auto& sp : mapData.staticProps) {
+            if (sp.model.empty()) continue;
+
+            std::string path = sp.model;
+            if (path.size() >= 4 && path.substr(path.size() - 4) == ".mdl") {
+                path = path.substr(0, path.size() - 4) + ".gltf";
+            }
+            m_staticPropPaths.push_back(std::move(path));
+
+            // Source angles: x = pitch, y = yaw, z = roll
+            glm::mat4 mat(1.0f);
+            mat = glm::translate(mat, sp.origin);
+            mat = glm::rotate(mat, glm::radians(sp.angles.y), glm::vec3(0.0f, 1.0f, 0.0f)); // Yaw
+            mat = glm::rotate(mat, glm::radians(sp.angles.x), glm::vec3(1.0f, 0.0f, 0.0f)); // Pitch
+            mat = glm::rotate(mat, glm::radians(sp.angles.z), glm::vec3(0.0f, 0.0f, 1.0f)); // Roll
+
+            StaticModelDrawItem item{};
+            item.modelPath = m_staticPropPaths.back().c_str();
+            std::memcpy(item.model, glm::value_ptr(mat), sizeof(item.model));
+            m_staticPropItems.push_back(item);
+        }
+    }
+
+
     EngineContext* m_ctx = nullptr;
     PlayerStatePOD m_player{};
     std::vector<EntityStatePOD> m_entities;
@@ -276,6 +309,10 @@ private:
 
     bool m_shiftDown = false;
     std::vector<DynamicLightPOD> m_dynamicLights;
+
+    std::vector<std::string>         m_staticPropPaths;
+    std::vector<StaticModelDrawItem> m_staticPropItems;
+
 };
 
 RETRO_EXTERN_C IClientGame* CreateClientGame(EngineContext* ctx) { return new HL2ClientGame(); }

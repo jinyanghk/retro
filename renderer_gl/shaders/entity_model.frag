@@ -47,7 +47,7 @@ void main() {
         float d = length(toLight);
         float att = clamp(1.0 - d / max(uDynLightRadius[i], 1.0), 0.0, 1.0);
         att = att * att;
-        vec3 Ld = normalize(toLight);
+        vec3 Ld = (d > 0.0001) ? (toLight / d) : vec3(0.0, 1.0, 0.0);
         float ndl = max(dot(worldNormal, Ld), 0.0);
         // 加一点环境侧（背光也有微弱照亮），避免背面全黑
         float wrap = ndl * 0.85 + 0.15;
