@@ -470,26 +470,23 @@ endif()
 set_target_properties(retro_base PROPERTIES OUTPUT_NAME "libbase" PREFIX "")
 
 # 6. launcher
-add_executable(launcher launcher/main.cpp)
-target_include_directories(launcher PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(launcher PRIVATE retro_sdk_public)
+add_executable(retro_launcher launcher/main.cpp)
+target_include_directories(retro_launcher PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(retro_launcher PRIVATE retro_sdk_public)
 if(MSVC AND NOT USE_VCPKG)
-    target_include_directories(launcher PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
+    target_include_directories(retro_launcher PRIVATE ${GLM_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR})
 else()
-    target_link_libraries(launcher PRIVATE glm::glm)
+    target_link_libraries(retro_launcher PRIVATE glm::glm)
 endif()
-set_retro_output_dirs(launcher "${CMAKE_CURRENT_BINARY_DIR}")
-if(WIN32)
-    target_link_libraries(launcher PRIVATE ws2_32)
-endif()
-
-if(MSYS)
-    target_link_libraries(launcher PRIVATE ws2_32)
+set_target_properties(retro_launcher PROPERTIES OUTPUT_NAME "launcher" PREFIX "")
+set_retro_output_dirs(retro_launcher "${CMAKE_CURRENT_BINARY_DIR}")
+if(WIN32 OR MSYS)
+    target_link_libraries(retro_launcher PRIVATE ws2_32)
 endif()
 if(STEAM_BUILD)
-    target_sources(launcher PRIVATE steam/steam_bridge.cpp)
-    target_compile_definitions(launcher PRIVATE STEAM_BUILD)
-    target_include_directories(launcher PRIVATE steam)
+    target_sources(retro_launcher PRIVATE steam/steam_bridge.cpp)
+    target_compile_definitions(retro_launcher PRIVATE STEAM_BUILD)
+    target_include_directories(retro_launcher PRIVATE steam)
 
     # Copy Steamworks redistributable library into bin/
     set(STEAMWORKS_SDK_DIR "${CMAKE_SOURCE_DIR}/../sdk" CACHE PATH "Path to Steamworks SDK")
@@ -513,8 +510,8 @@ if(STEAM_BUILD)
     endif()
 endif()
 
-# 7. compiler
-add_executable(retro_compiler
+# 7. libcompiler (loaded dynamically by launcher -compiler)
+add_library(retro_compiler SHARED
     compiler/main.cpp 
     compiler/JsonParser.cpp 
     compiler/BrushBuilder.cpp
@@ -523,18 +520,19 @@ add_executable(retro_compiler
     compiler/NavGridBuilder.cpp
     compiler/NodeGraphBuilder.cpp
 )
+target_compile_definitions(retro_compiler PRIVATE RETRO_EXPORT_DLL)
 target_include_directories(retro_compiler PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(retro_compiler PRIVATE retro_sdk_game)
+target_link_libraries(retro_compiler PRIVATE retro_sdk_public retro_sdk_game)
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_compiler PRIVATE ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
 else()
     target_link_libraries(retro_compiler PRIVATE nlohmann_json::nlohmann_json glm::glm)
 endif()
-set_target_properties(retro_compiler PROPERTIES OUTPUT_NAME "bvh" PREFIX "")
+set_target_properties(retro_compiler PROPERTIES OUTPUT_NAME "libcompiler" PREFIX "")
 set_retro_output_dirs(retro_compiler "${RETRO_BIN_DIR}")
 
-# 8. editor
-add_executable(retro_editor
+# 8. libeditor (loaded dynamically by launcher -editor)
+add_library(retro_editor SHARED
     editor/Main.cpp editor/Globals.cpp editor/Brush.cpp
     editor/Entity.cpp editor/UndoStack.cpp editor/Layout.cpp
     editor/Property.cpp editor/Material.cpp editor/Log.cpp
@@ -545,16 +543,18 @@ add_executable(retro_editor
     editor/TextureCache.cpp
 )
 add_dependencies(retro_editor editor_shaders_gen)
+target_compile_definitions(retro_editor PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_editor PRIVATE retro_sdk_public retro_sdk_game)
 target_include_directories(retro_editor PRIVATE ${STB_INCLUDE_DIR} ${CMAKE_CURRENT_BINARY_DIR})
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_editor PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${GLM_INCLUDE_DIR})
-    target_link_libraries(retro_editor PRIVATE imgui imguizmo imgui_node_editor ${SDL2MAIN_LIBRARY} ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL)
+    target_link_libraries(retro_editor PRIVATE imgui imguizmo imgui_node_editor ${SDL2_LIBRARY} ${GLEW_LIBRARY} OpenGL::GL)
 else()
-    target_link_libraries(retro_editor PRIVATE imgui imguizmo imgui_node_editor SDL2::SDL2main SDL2::SDL2 glm::glm GLEW::GLEW OpenGL::GL nlohmann_json::nlohmann_json)
+    target_link_libraries(retro_editor PRIVATE imgui imguizmo imgui_node_editor SDL2::SDL2 glm::glm GLEW::GLEW OpenGL::GL nlohmann_json::nlohmann_json)
 endif()
-set_target_properties(retro_editor PROPERTIES OUTPUT_NAME "editor" PREFIX "")
+set_target_properties(retro_editor PROPERTIES OUTPUT_NAME "libeditor" PREFIX "")
 set_retro_output_dirs(retro_editor "${RETRO_BIN_DIR}")
+
 
 # 9a. libserver (for hl2)
 add_library(hl2server SHARED
