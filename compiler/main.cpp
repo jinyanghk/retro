@@ -2,15 +2,51 @@
 #include "RetroAPI.h"
 #include <iostream>
 #include <cstring>
-#include "version.h"
+#include <filesystem>
+
+#ifdef _WIN32
+    #define WIN32_LEAN_AND_MEAN
+    #include <windows.h>
+#elif defined(__APPLE__)
+    #include <mach-o/dyld.h>
+#else
+    #include <unistd.h>
+#endif
+
+namespace fs = std::filesystem;
+
+static fs::path GetRootDir() {
+#ifdef _WIN32
+    char buf[MAX_PATH];
+    DWORD len = GetModuleFileNameA(nullptr, buf, MAX_PATH);
+    if (len > 0 && len < MAX_PATH) {
+        fs::path dir = fs::path(buf).parent_path();
+        return (dir.filename() == "bin") ? dir.parent_path() : dir;
+    }
+#elif defined(__APPLE__)
+    char buf[4096];
+    uint32_t size = sizeof(buf);
+    if (_NSGetExecutablePath(buf, &size) == 0) {
+        fs::path dir = fs::weakly_canonical(fs::path(buf)).parent_path();
+        return (dir.filename() == "bin") ? dir.parent_path() : dir;
+    }
+#else
+    char buf[4096];
+    ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (len > 0) {
+        buf[len] = '\0';
+        fs::path dir = fs::path(buf).parent_path();
+        return (dir.filename() == "bin") ? dir.parent_path() : dir;
+    }
+#endif
+    return fs::current_path();
+}
 
 RETRO_EXTERN_C int RunCompiler(int argc, char** argv) {
-    std::cout << "branch: " << Version::GIT_BRANCH 
-              << ", commit: " << Version::GIT_HASH << ", " 
-              << Version::CMAKE_BUILD_TYPE << std::endl;
-
     bool genNavGrid = false;
     bool doLightBake = false;
+    std::string modName = "hl2";
+    std::string mapName = "";
     std::string inPath = "";
     std::string outPath = "";
 
@@ -19,6 +55,10 @@ RETRO_EXTERN_C int RunCompiler(int argc, char** argv) {
             genNavGrid = true;
         } else if (std::strcmp(argv[i], "--bake") == 0 || std::strcmp(argv[i], "-b") == 0) {
             doLightBake = true;
+        } else if ((std::strcmp(argv[i], "-mod") == 0 || std::strcmp(argv[i], "-game") == 0) && i + 1 < argc) {
+            modName = argv[++i];
+        } else if ((std::strcmp(argv[i], "-m") == 0 || std::strcmp(argv[i], "--map") == 0) && i + 1 < argc) {
+            mapName = argv[++i];
         } else if (std::strcmp(argv[i], "-i") == 0 && i + 1 < argc) {
             inPath = argv[++i];
         } else if (std::strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
@@ -26,11 +66,19 @@ RETRO_EXTERN_C int RunCompiler(int argc, char** argv) {
         }
     }
 
+    if (!mapName.empty()) {
+        fs::path mapBase = GetRootDir() / modName / "maps" / mapName;
+        if (inPath.empty())  inPath  = mapBase.string() + ".json";
+        if (outPath.empty()) outPath = mapBase.string() + ".bvh";
+    }
+
     if (inPath.empty() || outPath.empty()) {
-        std::cerr << "[Compiler] Error: Both -i <input.json> and -o <output.bvh> are required.\n"
-                  << "Usage: launcher -compiler [-n|--nav] [-b|--bake] -i <input.json> -o <output.bvh>\n";
+        std::cerr << "[Compiler] Error: Specify -m <mapname> (with optional -mod <dir>) or -i <input.json> -o <output.bvh>.\n"
+                  << "Usage: launcher -compiler [-n|--nav] [-b|--bake] -mod <dir> -m <mapname>\n";
         return 1;
     }
+
+    std::cout << "[Compiler] Input: " << inPath << " -> Output: " << outPath << "\n";
 
     MapData map;
     if (!ParseJson(inPath.c_str(), map)) return 1;

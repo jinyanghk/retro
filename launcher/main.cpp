@@ -79,6 +79,7 @@ namespace fs = std::filesystem;
 // 工具模块入口函数指针
 typedef int (*RunEditorFn)(int argc, char **argv);
 typedef int (*RunCompilerFn)(int argc, char **argv);
+typedef int (*RunDedicatedServerFn)(int argc, char **argv);
 
 // 引擎模块工厂函数指针
 typedef IPlatform *(*CreatePlatformFn)();
@@ -105,7 +106,8 @@ enum class LaunchMode
     None,
     Game,
     Editor,
-    Compiler
+    Compiler,
+    Dedicated
 };
 
 struct EngineModules
@@ -130,9 +132,9 @@ struct EngineModules
 
 static void PrintVersion()
 {
-    std::cout << "Retro Engine Launcher | branch: " << Version::GIT_BRANCH
-              << ", commit: " << Version::GIT_HASH
-              << " (" << Version::CMAKE_BUILD_TYPE << ")\n";
+    std::cout << "Retro Engine | " << Version::GIT_BRANCH
+              << " | " << Version::GIT_HASH
+              << " | " << Version::CMAKE_BUILD_TYPE << "\n";
 }
 
 static void PrintHelp()
@@ -144,6 +146,7 @@ Top-Level Modes (mutually exclusive, defaults to -game):
   -game                 Launch the game client / listen server (default)
   -editor               Launch the OpenGL map editor (libeditor)
   -compiler             Launch the BVH map compiler (libcompiler)
+  -dedicated            Launch the headless dedicated server (libdedicated)  
   -h, --help            Show this help message and exit
   -v, --version         Show build version info and exit
 
@@ -168,15 +171,24 @@ Editor Options (-editor):
   -map <name>           Initial map name to load (default: test_map)
 
 Compiler Options (-compiler):
-  -i <file.json>        Input map JSON path
-  -o <file.bvh>         Output compiled BVH path
+  -mod <dir>            Game/mod directory (default: hl2)
+  -m, --map <name>      Map name (reads <mod>/maps/<name>.json, writes .bvh)
   -n, --nav             Build AI navigation node graph
   -b, --bake            Bake vertex lightmaps
+  -i <file.json>        Optional explicit input JSON path override
+  -o <file.bvh>         Optional explicit output BVH path override
+
+Dedicated Server Options (-dedicated):
+  -mod <dir>            Game/mod directory to load (default: hl2)
+  +map <name>           Initial map name to load (default: d1_town_01)
+  -port <port>          UDP listening port (default: 27015)
+  -tickrate <hz>        Server simulation tick rate (default: 66)
 
 Examples:
   launcher -game -mod hl2 -vk +map d1_town_01
   launcher -editor -mod hl2 -map d1_town_01
-  launcher -compiler -n -b -i maps/d1_town_01.json -o maps/d1_town_01.bvh
+  launcher -compiler -n -b -mod hl2 -m d1_town_01
+  launcher -dedicated -mod hl2 +map d1_town_01 -port 27015
 )";
 }
 
@@ -659,6 +671,11 @@ int main(int argc, char *argv[])
             mode = LaunchMode::Compiler;
             ++modeFlagCount;
         }
+        else if (std::strcmp(argv[i], "-dedicated") == 0)
+        {
+            mode = LaunchMode::Dedicated;
+            ++modeFlagCount;
+        }        
         else
         {
             forwardedArgs.push_back(argv[i]);
@@ -667,7 +684,7 @@ int main(int argc, char *argv[])
     // Strict mutual exclusion check before touching any libraries
     if (modeFlagCount > 1)
     {
-        std::cerr << "[Launcher] Error: -game, -editor, and -compiler are mutually exclusive.\n"
+        std::cerr << "[Launcher] Error: -game, -editor, -compiler, and -dedicated are mutually exclusive.\n"
                   << "Run 'launcher --help' for usage.\n";
         return 1;
     }
@@ -712,5 +729,22 @@ int main(int argc, char *argv[])
         UnloadLib(compilerLib);
         return ret;
     }
+    if (mode == LaunchMode::Dedicated)
+    {
+        LibHandle dedicatedLib = LoadModuleFromDir(binDir, "dedicated");
+        if (!dedicatedLib)
+            return 1;
+
+        auto runDedicated = LoadSymbol<RunDedicatedServerFn>(dedicatedLib, "RunDedicatedServer");
+        if (!runDedicated)
+        {
+            UnloadLib(dedicatedLib);
+            return 1;
+        }
+
+        int ret = runDedicated(forwardedArgc, forwardedArgv);
+        UnloadLib(dedicatedLib);
+        return ret;
+    }    
     return RunGameMode(forwardedArgc, forwardedArgv, rootDir, binDir);
 }

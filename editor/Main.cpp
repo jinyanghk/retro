@@ -17,7 +17,6 @@
 #include "MapIO.h"
 #include "MapData.h"
 #include "TextureCache.h"
-#include "version.h"
 #include "Log.h"
 #include "Property.h"
 #include "UndoStack.h"
@@ -302,7 +301,8 @@ static void OnCompileAndRun()
 #endif
 
     std::string launcherExe = "\"" + launcherPath.string() + "\"";
-    std::string cmdMap = launcherExe + " -compiler -n -b -i " + currentMap + ".json -o " + currentMap + ".bvh";
+    std::string mapStem = fs::path(currentMap).stem().string();
+    std::string cmdMap = launcherExe + " -compiler -n -b -mod " + g_modName + " -m " + mapStem;
     int ret = std::system(cmdMap.c_str());
     char b[512];
     snprintf(b, sizeof(b), "[COMPILE] %s exit=%d", cmdMap.c_str(), ret);
@@ -344,9 +344,6 @@ void CheckNavCollisions()
 
 RETRO_EXTERN_C int RunEditor(int argc, char **argv)
 {
-    std::cout << "branch: " << Version::GIT_BRANCH
-              << ", commit: " << Version::GIT_HASH << ", "
-              << Version::CMAKE_BUILD_TYPE << std::endl;
     g_modName = "hl2";
     for (int i = 1; i < argc; ++i)
     {
