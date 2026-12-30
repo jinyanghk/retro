@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstring>
 #include <vector>
+#include <cmath>
 
 static char ScancodeToChar(uint32_t sc, bool shift) {
     // 数字 1..9 (30..38), 0 (39)
@@ -89,7 +90,7 @@ public:
         else if (e.key == 32) m_pendingWeapon = 2;
     }
 
-void SampleInput(float dt, PlayerInputCmd* outCmd) override {
+    void SampleInput(float dt, PlayerInputCmd* outCmd) override {
         if (!outCmd) return;
 
         bool consoleOpen = m_ctx->console->IsVisible();
@@ -116,7 +117,8 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
             if (m_ctx->platform->IsKeyDown(22)) cmd.forwardMove -= 1.0f; // S
             if (m_ctx->platform->IsKeyDown(7))  cmd.sideMove    += 1.0f; // D
             if (m_ctx->platform->IsKeyDown(4))  cmd.sideMove    -= 1.0f; // A
-            if (m_ctx->platform->IsKeyDown(44)) cmd.buttons |= IN_JUMP;
+            if (m_ctx->platform->IsKeyDown(44)) cmd.buttons |= IN_JUMP;  // space
+            if (m_ctx->platform->IsKeyDown(9))  cmd.buttons |= IN_FLASHLIGHT; // F key
 
             if (m_mouseCaptured && m_ctx->platform->IsMouseButtonDown(1)) {
                 cmd.buttons |= IN_FIRE;
@@ -213,6 +215,39 @@ void SampleInput(float dt, PlayerInputCmd* outCmd) override {
         if (!m_debugLines.empty()) {
             m_ctx->renderer->SubmitDebugLines(m_debugLines.data(), static_cast<uint32_t>(m_debugLines.size()));
         }
+
+        // 3.5. Dynamic lights (prepend player flashlight if active)  <--- INSERT HERE
+        std::vector<DynamicLightPOD> frameLights;
+        frameLights.reserve(m_dynamicLights.size() + 1);
+
+        if (m_player.flashlightOn) {
+            DynamicLightPOD flash{};
+            glm::vec3 spotPos = eye + forward * 10.0f;
+            flash.pos[0]    = spotPos.x;
+            flash.pos[1]    = spotPos.y;
+            flash.pos[2]    = spotPos.z;
+            flash.dir[0]    = forward.x;
+            flash.dir[1]    = forward.y;
+            flash.dir[2]    = forward.z;
+            flash.color[0]  = 1.0f;
+            flash.color[1]  = 0.96f;
+            flash.color[2]  = 0.88f;
+            flash.radius    = 900.0f;
+            flash.intensity = 2.4f;
+            flash.innerCos  = std::cos(glm::radians(13.0f));
+            flash.outerCos  = std::cos(glm::radians(25.0f));
+            frameLights.push_back(flash);
+        }
+
+        for (const auto& l : m_dynamicLights) {
+            if (frameLights.size() >= 8) break;
+            frameLights.push_back(l);
+        }
+
+        m_ctx->renderer->SubmitDynamicLights(
+            frameLights.data(),
+            static_cast<uint32_t>(frameLights.size()));
+
 
         // 4. Entities
         std::vector<GameRenderBoxPOD> boxes;

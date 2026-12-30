@@ -377,6 +377,16 @@ public:
             m_weaponSwitchCooldown = 0.3f;
         }
 
+        bool flashPressed = (cmd.buttons & IN_FLASHLIGHT) != 0;
+        if (flashPressed && !m_prevFlashlightBtn) {
+            p.flashlightOn = !p.flashlightOn;
+            if (m_ctx->audio) {
+                float sp[3] = { p.pos.x, p.pos.y, p.pos.z };
+                m_ctx->audio->PlaySfxByPath("sound/items/flashlight1.wav", sp, 0.8f, false);
+            }
+        }
+        m_prevFlashlightBtn = flashPressed;
+
         float yawRad = p.camYaw * 3.14159f / 180.0f;
         float forwardX = std::cos(yawRad);
         float forwardZ = std::sin(yawRad);
@@ -461,6 +471,7 @@ public:
         outPlayer->activeWeapon = m_currentWeapon;
         outPlayer->fireCount = m_fireCount;
         outPlayer->navDebugEnabled = m_navDebug;
+        outPlayer->flashlightOn    = p.flashlightOn;
     }
 
     uint32_t BuildEntitySnapshot(EntityStatePOD* outEntities, uint32_t maxEntities) const override {
@@ -567,6 +578,7 @@ private:
     bool m_navDebug = false;
     ServerConsoleData m_consoleData{};
     Entity* m_playerEntity = nullptr;
+    bool m_prevFlashlightBtn = false;
 };
 RETRO_EXTERN_C IServerGame *CreateServerGame(EngineContext *ctx) { return new HL2ServerGame(); }
 RETRO_EXTERN_C void DestroyServerGame(IServerGame *game) { delete game; }

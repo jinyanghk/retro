@@ -13,6 +13,10 @@ uniform vec3  uDynLightColor[8];
 uniform float uDynLightRadius[8];
 uniform float uDynLightIntensity[8];
 uniform int   uDynLightCount;
+uniform vec3  uDynLightDir[8];
+uniform float uDynLightInnerCos[8];
+uniform float uDynLightOuterCos[8];
+
 
 void main() {
     vec3 N = normalize(vNormal);
@@ -31,6 +35,19 @@ void main() {
         float ndl = max(dot(N, Ld), 0.0);
         float wrap = ndl * 0.85 + 0.15;
         light += uDynLightColor[i] * att * uDynLightIntensity[i] * wrap * 0.65;
+
+        vec3 toLight = uDynLightPos[i] - vWorldPos;
+        float d = length(toLight);
+        float att = clamp(1.0 - d / max(uDynLightRadius[i], 1.0), 0.0, 1.0);
+        att = att * att;
+        vec3 Ld = (d > 0.0001) ? (toLight / d) : vec3(0.0, 1.0, 0.0);
+
+        float spotCos = dot(-Ld, normalize(uDynLightDir[i]));
+        float spotFactor = (uDynLightOuterCos[i] <= -1.0)
+            ? 1.0
+            : smoothstep(uDynLightOuterCos[i], uDynLightInnerCos[i], spotCos);
+        att *= spotFactor;
+
     }
 
     vec4 texColor = texture(uTex, vUV);

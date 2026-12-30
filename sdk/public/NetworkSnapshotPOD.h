@@ -3,12 +3,13 @@
 #include "IRenderer.h"
 
 enum InputButtons : uint32_t {
-    IN_JUMP   = 1 << 0,
-    IN_FIRE   = 1 << 1,
-    IN_RELOAD = 1 << 2,
-    IN_USE    = 1 << 3,
-    IN_CROUCH = 1 << 4,
-    IN_SPRINT = 1 << 5,
+    IN_JUMP       = 1 << 0,
+    IN_FIRE       = 1 << 1,
+    IN_RELOAD     = 1 << 2,
+    IN_USE        = 1 << 3,
+    IN_CROUCH     = 1 << 4,
+    IN_SPRINT     = 1 << 5,
+    IN_FLASHLIGHT = 1 << 6,
 };
 
 // Client -> Engine -> Server
@@ -33,8 +34,9 @@ struct PlayerStatePOD {
     float    camPitch         = 0.0f;
     float    health           = 100.0f;
     int32_t  activeWeapon     = 0;
-    uint32_t fireCount        = 0; // Increments each shot so client triggers recoil anim
+    uint32_t fireCount        = 0;
     bool     navDebugEnabled  = false;
+    bool     flashlightOn     = false;
 };
 
 // Server -> Engine -> Client
