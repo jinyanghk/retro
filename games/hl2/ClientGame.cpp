@@ -139,6 +139,9 @@ public:
         m_lastFireCount = player.fireCount;
         m_player = player;
 
+        m_navDebugEnabled = player.navDebugEnabled;
+        m_flashlightOn    = player.flashlightOn;
+
         if (entities && entityCount > 0) {
             m_entities.assign(entities, entities + entityCount);
         } else {
@@ -220,7 +223,7 @@ public:
         std::vector<DynamicLightPOD> frameLights;
         frameLights.reserve(m_dynamicLights.size() + 1);
 
-        if (m_player.flashlightOn) {
+        if (m_flashlightOn) {
             DynamicLightPOD flash{};
             glm::vec3 spotPos = eye + forward * 10.0f;
             flash.pos[0]    = spotPos.x;
@@ -268,9 +271,12 @@ public:
             }
             boxes.push_back(box);
         }
+
+        m_ctx->renderer->SubmitStaticModels(
+            m_staticPropItems.data(),
+            static_cast<uint32_t>(m_staticPropItems.size()));
+        
         if (!boxes.empty()) {
-            m_ctx->renderer->SubmitDynamicLights(m_dynamicLights.data(),static_cast<uint32_t>(m_dynamicLights.size()));
-            m_ctx->renderer->SubmitStaticModels(m_staticPropItems.data(),static_cast<uint32_t>(m_staticPropItems.size()));
             m_ctx->renderer->SubmitEntities(boxes.data(), static_cast<uint32_t>(boxes.size()));
         }
 
@@ -347,6 +353,9 @@ private:
 
     std::vector<std::string>         m_staticPropPaths;
     std::vector<StaticModelDrawItem> m_staticPropItems;
+
+    bool m_navDebugEnabled = false;
+    bool m_flashlightOn = false;
 
 };
 
