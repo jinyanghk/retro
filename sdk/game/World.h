@@ -55,10 +55,13 @@ class World {
 
 public:
     struct DynamicLightData {
-        float pos[3]    = {};
-        float color[3]  = {1.0f, 1.0f, 1.0f};
-        float radius    = 200.0f;
-        float intensity = 1.0f;
+        float pos[3]      = {};
+        float color[3]    = {1.0f, 1.0f, 1.0f};
+        float radius      = 200.0f;
+        float intensity   = 1.0f;
+        float dir[3]      = {0.0f, -1.0f, 0.0f};
+        float innerCos    = -2.0f;
+        float outerCos    = -2.0f;
     };
 
     RETRO_API World() = default;

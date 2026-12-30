@@ -155,6 +155,7 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("logic_relay", []() { return std::make_unique<logic_relay>(); });
     factory.Register("logic_auto",  []() { return std::make_unique<logic_auto>();  });
     factory.Register("light",       []() { return std::make_unique<light>();       });                 
+    factory.Register("light_spot",  []() { return std::make_unique<light_spot>();}); 
 
     factory.Register("filter_activator_name",  []() { return std::make_unique<filter_activator_name>();  });
     factory.Register("filter_activator_class", []() { return std::make_unique<filter_activator_class>(); });

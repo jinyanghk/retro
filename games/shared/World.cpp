@@ -206,7 +206,7 @@ void World::LoadFromMap(const MapData& mapData) {
     // 阶段 3: logic_auto 的 OnMapSpawn
     for (size_t i = 0; i < m_entities.size(); ++i) {
         Entity* e = m_entities[i].get();
-        if (e && !e->IsPendingKill() && e->GetClassname() == "logic_auto")
+        if (e && !e->IsPendingKill())
             e->OnMapSpawn(*this);
     }
     SweepDestroyedEntities();   // m_removeOnFire 的 logic_auto 会被清掉

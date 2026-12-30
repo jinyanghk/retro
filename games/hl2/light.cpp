@@ -74,3 +74,63 @@ bool light::IsDynamicLight(float outPos[3], float outColor[3],
     outIntensity = m_brightness * m_intensity;
     return true;
 }
+
+static glm::vec3 AnglesToForward(const glm::vec3& angles) {
+    // Source angles: x = pitch (+down in Source, -up), y = yaw, z = roll
+    float pitch = glm::radians(angles.x);
+    float yaw   = glm::radians(angles.y);
+    glm::vec3 fwd;
+    fwd.x = std::cos(pitch) * std::sin(yaw);
+    fwd.y = -std::sin(pitch);
+    fwd.z = std::cos(pitch) * std::cos(yaw);
+    float len = glm::length(fwd);
+    return (len > 0.0001f) ? (fwd / len) : glm::vec3(0.0f, -1.0f, 0.0f);
+}
+
+void light_spot::Spawn(World& world, const EntitySpawnData& data) {
+    light::Spawn(world, data);
+
+    // Source maps often specify a standalone "pitch" key that overrides angles.x
+    glm::vec3 ang = m_angles;
+    if (data.properties.contains("pitch")) {
+        ang.x = data.GetFloat("pitch", ang.x);
+    }
+    m_dir = AnglesToForward(ang);
+    m_target = data.GetString("target", "");
+
+    float innerDeg = data.GetFloat("_inner_cone", 30.0f);
+    float outerDeg = data.GetFloat("_cone", 45.0f);
+    if (outerDeg <= 0.0f) outerDeg = 45.0f;
+    if (innerDeg <= 0.0f || innerDeg > outerDeg) innerDeg = outerDeg * 0.65f;
+
+    m_innerCos = std::cos(glm::radians(innerDeg));
+    m_outerCos = std::cos(glm::radians(outerDeg));
+}
+
+void light_spot::OnMapSpawn(World& world) {
+    if (!m_target.empty()) {
+        auto targets = world.FindEntitiesByName(m_target);
+        if (!targets.empty() && targets[0]) {
+            glm::vec3 delta = targets[0]->GetPosition() - m_position;
+            float len = glm::length(delta);
+            if (len > 0.001f) {
+                m_dir = delta / len;
+            }
+        }
+    }
+}
+
+bool light_spot::IsDynamicLightSpot(float outPos[3], float outColor[3],
+                                    float& outRadius, float& outIntensity,
+                                    float outDir[3], float& outInnerCos,
+                                    float& outOuterCos) const {
+    if (!light::IsDynamicLight(outPos, outColor, outRadius, outIntensity)) {
+        return false;
+    }
+    outDir[0]   = m_dir.x;
+    outDir[1]   = m_dir.y;
+    outDir[2]   = m_dir.z;
+    outInnerCos = m_innerCos;
+    outOuterCos = m_outerCos;
+    return true;
+}
