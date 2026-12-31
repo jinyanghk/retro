@@ -208,15 +208,9 @@ public:
                 groups.data(), static_cast<uint32_t>(groups.size())
             );
 
-            std::string sky;
-            for (const auto& e : mapData->entities) {
-                if (e.classname == "worldspawn" && e.kv.is_object() &&
-                    e.kv.contains("skyname") && e.kv["skyname"].is_string()) {
-                    sky = e.kv["skyname"].get<std::string>();
-                    break;
-                }
+            if (!mapData->skyName.empty()) {
+                m_ctx->renderer->SetSkybox(mapData->skyName.c_str());
             }
-            if (!sky.empty()) m_ctx->renderer->SetSkybox(sky.c_str());
             
             RebuildStaticProps(*mapData);        
             m_submittedMapVersion = mapVersion;

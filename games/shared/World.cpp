@@ -58,10 +58,9 @@ void World::Clear() {
     m_time = 0.0f;
     m_logicNodes.clear();
     m_playerEntity = nullptr;
-    m_skyName.clear();
 }
 
-void World::LoadFromMap(const MapData& mapData) {
+void World::LoadFromMap(MapData& mapData) {
     Clear();
     m_mapData = &mapData;
     m_logicNodes = mapData.logicNodes;
@@ -93,7 +92,7 @@ void World::LoadFromMap(const MapData& mapData) {
                 if (f.is_string())              isPrimary = (f.get<std::string>() == "1");
                 else if (f.is_number_integer()) isPrimary = (f.get<int>() == 1);
             }
-            if (!m_hasPlayerStart || isPrimary) {
+            if (!m_hasPlayerStart && isPrimary) {
                 m_playerStartPos    = rec.origin;
                 m_playerStartAngles = rec.angles;
                 m_hasPlayerStart    = true;
@@ -116,7 +115,7 @@ void World::LoadFromMap(const MapData& mapData) {
                 if (v.is_string()) sky = v.get<std::string>();
             }
             if (!sky.empty()) {
-                m_skyName = sky;
+                mapData.skyName = sky;
                 printf("[World] worldspawn skyname='%s'\n", sky.c_str());
             }
             continue;

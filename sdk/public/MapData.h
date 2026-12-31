@@ -72,7 +72,7 @@ struct MapData {
     std::vector<MaterialGroup> materialGroups;
 
     // ---- 天空盒 ----
-    std::string skyName = "sky_wasteland02";
+    std::string skyName = "";
 
     // ---- 逻辑节点 ----
     struct LogicNode {
