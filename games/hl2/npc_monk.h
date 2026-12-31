@@ -24,6 +24,8 @@ public:
         return m_animName.c_str();
     }
     void SetAnimName(const std::string& n) { m_animName = n; }
+    void AcceptInput(World& world, const std::string& inputName,
+                    Entity* activator, const std::string& param) override;    
 private:
     int   m_charId = -1;
     float m_yaw = 0.0f;

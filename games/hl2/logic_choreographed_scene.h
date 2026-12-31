@@ -19,6 +19,7 @@ public:
     void Think(World& world, float dt) override;
     void AcceptInput(World& world, const std::string& inputName,
                      Entity* activator, const std::string& param) override;
+    const std::string& GetTarget1() const { return m_target1; }
 private:
     Entity* FindTarget(World& world) const;
     std::string m_sceneFile;
