@@ -3,6 +3,7 @@
 #include "EngineContext.h"         // sdk/public/
 #include "IPhysics.h"              // sdk/public/
 #include "prop_static.h"
+#include "light.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -781,4 +782,14 @@ uint32_t World::CollectDynamicLights(DynamicLightData* outLights, uint32_t maxLi
         outLights[i] = candidates[i].data;
     }
     return count;
+}
+
+bool World::GetGlobalLight(glm::vec3& sunDir, glm::vec3& sunColor, glm::vec3& ambient) const {
+    for (const auto& up : m_entities) {
+        if (!up || up->IsPendingKill()) continue;
+        if (auto* le = dynamic_cast<light_environment*>(up.get())) {
+            if (le->GetGlobalLight(sunDir, sunColor, ambient)) return true;
+        }
+    }
+    return false;
 }

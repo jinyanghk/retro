@@ -352,6 +352,10 @@ public:
             glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightOuterCos[0]"), 8, outerCosArr);
             // ===== 动态光结束 =====
 
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uSunDir"),   1, &m_sunDir[0]);
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uSunColor"), 1, &m_sunColor[0]);
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uAmbient"),  1, &m_ambient[0]);
+
             glBindVertexArray(m_mapVAO);
 
             for (const auto& g : m_materialGroups) {
@@ -494,42 +498,7 @@ public:
             glUniformMatrix4fv(glGetUniformLocation(m_modelProgram, "uBones"), 100, GL_FALSE, glm::value_ptr(boneMatrices[0]));
 
             // 4. 传光照参数
-            glm::vec3 sunDir   = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
-            glm::vec3 sunColor = glm::vec3(0.55f, 0.65f, 0.85f);
-            glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f); 
-            glUniform3fv(glGetUniformLocation(m_modelProgram, "uSunDir"),   1, &sunDir[0]);
-            glUniform3fv(glGetUniformLocation(m_modelProgram, "uSunColor"), 1, &sunColor[0]);
-            glUniform3fv(glGetUniformLocation(m_modelProgram, "uAmbient"),  1, &ambient[0]);
-            glUniform3fv(glGetUniformLocation(m_modelProgram, "uCameraPos"),1, &m_camPos[0]);
-
-
-            // 👇 这里加动态光 uniform（每模型都要设，因为换了 program）
-            int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
-            glUniform1i(glGetUniformLocation(m_modelProgram, "uDynLightCount"), dynCount);
-            if (dynCount > 0) {
-                float posArr[24] = {};
-                float colArr[24] = {};
-                float radArr[8]  = {};
-                float intenArr[8] = {};
-                for (int i = 0; i < dynCount; ++i) {
-                    posArr[i*3+0] = m_dynamicLights[i].pos[0];
-                    posArr[i*3+1] = m_dynamicLights[i].pos[1];
-                    posArr[i*3+2] = m_dynamicLights[i].pos[2];
-                    colArr[i*3+0] = m_dynamicLights[i].color[0];
-                    colArr[i*3+1] = m_dynamicLights[i].color[1];
-                    colArr[i*3+2] = m_dynamicLights[i].color[2];
-                    radArr[i]   = m_dynamicLights[i].radius;
-                    intenArr[i] = m_dynamicLights[i].intensity;
-                }
-                GLint locPos = glGetUniformLocation(m_modelProgram, "uDynLightPos[0]");
-                GLint locCol = glGetUniformLocation(m_modelProgram, "uDynLightColor[0]");
-                GLint locRad = glGetUniformLocation(m_modelProgram, "uDynLightRadius[0]");
-                GLint locInt = glGetUniformLocation(m_modelProgram, "uDynLightIntensity[0]");
-                glUniform3fv(locPos, 8, posArr);
-                glUniform3fv(locCol, 8, colArr);
-                glUniform1fv(locRad, 8, radArr);
-                glUniform1fv(locInt, 8, intenArr);
-            }
+            UploadLightingUniforms(m_modelProgram);
 
             // 5. 画模型
             for (const auto& mesh : model.meshes) {
@@ -725,6 +694,12 @@ public:
         }
     }
 
+    void SetGlobalLight(const float sunDir[3], const float sunColor[3], const float ambient[3]) override {
+        if (sunDir) m_sunDir = glm::normalize(glm::vec3(sunDir[0], sunDir[1], sunDir[2]));
+        if (sunColor) m_sunColor = glm::vec3(sunColor[0], sunColor[1], sunColor[2]);
+        if (ambient) m_ambient = glm::vec3(ambient[0], ambient[1], ambient[2]);
+    }
+
 private:
     void CompileShaders() {
         GLuint vs = glCreateShader(GL_VERTEX_SHADER);
@@ -917,12 +892,9 @@ private:
     std::vector<OwnedStaticModelItem> m_staticPropDrawList;
 
     void UploadLightingUniforms(GLuint program) {
-        glm::vec3 sunDir   = glm::normalize(glm::vec3(-0.3f, -1.0f, -0.5f));
-        glm::vec3 sunColor = glm::vec3(0.55f, 0.65f, 0.85f);
-        glm::vec3 ambient  = glm::vec3(0.18f, 0.20f, 0.25f);
-        glUniform3fv(glGetUniformLocation(program, "uSunDir"),   1, &sunDir[0]);
-        glUniform3fv(glGetUniformLocation(program, "uSunColor"), 1, &sunColor[0]);
-        glUniform3fv(glGetUniformLocation(program, "uAmbient"),  1, &ambient[0]);
+        glUniform3fv(glGetUniformLocation(program, "uSunDir"),   1, &m_sunDir[0]);
+        glUniform3fv(glGetUniformLocation(program, "uSunColor"), 1, &m_sunColor[0]);
+        glUniform3fv(glGetUniformLocation(program, "uAmbient"),  1, &m_ambient[0]);
         glUniform3fv(glGetUniformLocation(program, "uCameraPos"),1, &m_camPos[0]);
 
         int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
@@ -961,7 +933,9 @@ private:
         glUniform1fv(glGetUniformLocation(program, "uDynLightOuterCos[0]"), 8, outerCosArr);
     }
 
-
+    glm::vec3 m_sunDir{-0.3f, -1.0f, -0.5f};
+    glm::vec3 m_sunColor{0.55f, 0.65f, 0.85f};
+    glm::vec3 m_ambient{0.18f, 0.20f, 0.25f};
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

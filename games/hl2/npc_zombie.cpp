@@ -5,6 +5,7 @@
 #include "MapData.h"
 #include "EngineContext.h"
 #include "IPhysics.h"
+#include "IAudio.h"
 #include <cmath>
 #include <algorithm>
 
@@ -42,17 +43,30 @@ void npc_zombie::Think(World& world, float dt) {
     // ==========================================
     // 1. 状态切换
     // ==========================================
+    // Spawn 后（或 Think 首次进入 Chase）
+    // 状态切换
     if (dist > m_aggroRange) {
+        if (m_state != AIState::Idle) { /* 可选: Zombie.Idle */ }
         m_state = AIState::Idle;
-    } 
-    else if (dist <= m_attackRange) {
+    } else if (dist <= m_attackRange) {
+        if (m_state != AIState::Attack) {
+            // 首次进 Attack，播攻击语音
+            if (m_ctx && m_ctx->audio)
+                m_ctx->audio->PlaySfxByPath("Zombie.Attack", &m_position.x, 1.0f, false);
+        }
         m_state = AIState::Attack;
         if (m_attackCooldown <= 0.0f) {
             m_attackCooldown = 1.2f;
             world.DamagePlayer(m_attackDamage);
+            if (m_ctx && m_ctx->audio)
+                m_ctx->audio->PlaySfxByPath("Zombie.AttackHit", &m_position.x, 1.0f, false);
         }
-    } 
-    else {
+    } else {
+        if (m_state != AIState::Chase) {
+            // 首次进 Chase，Alert
+            if (m_ctx && m_ctx->audio)
+                m_ctx->audio->PlaySfxByPath("Zombie.Alert", &m_position.x, 1.0f, false);
+        }
         m_state = AIState::Chase;
     }
 
@@ -122,9 +136,13 @@ void npc_zombie::TakeDamage(World& world, float amount, Entity* attacker, const 
     if (m_state == AIState::Dead) return;
 
     m_health -= amount;
+    if (m_ctx && m_ctx->audio)
+        m_ctx->audio->PlaySfxByPath("Zombie.Pain", &m_position.x, 1.0f, false);    
     if (m_health <= 0.0f) {
         m_health = 0.0f;
         m_state = AIState::Dead;
+        if (m_ctx && m_ctx->audio)
+            m_ctx->audio->PlaySfxByPath("Zombie.Die", &m_position.x, 1.0f, false);        
         FireOutput(world, "OnDeath", attacker);
         MarkForKill();
     }

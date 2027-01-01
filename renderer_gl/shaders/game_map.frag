@@ -8,6 +8,10 @@ out vec4 FragColor;
 uniform sampler2D uTex;
 uniform int uAlphaTest;
 
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uAmbient;
+
 uniform int   uDynLightCount;
 uniform vec3  uDynLightPos[8];
 uniform vec3  uDynLightColor[8];
@@ -24,7 +28,14 @@ void main() {
     }
 
     vec3 bakedLight = max(vColor, vec3(0.3));
-    vec3 lit = texColor.rgb * bakedLight;
+
+    vec3 N = normalize(vNormal);
+    vec3 L = normalize(-uSunDir);          // 光方向 = -太阳方向
+    float NdotL = max(dot(N, L), 0.0);
+    vec3 envLight = uAmbient + uSunColor * NdotL;
+
+    // 保留一点 bakedLight，避免完全失去顶点烘焙光
+    vec3 lit = texColor.rgb * (bakedLight * 0.5 + envLight);
 
     // 动态点光
     for (int i = 0; i < uDynLightCount; ++i) {

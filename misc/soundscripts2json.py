@@ -154,12 +154,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('scripts_dir', help='HL2 scripts/ directory')
     ap.add_argument('-o', '--out', required=True, help='output JSON path')
-    ap.add_argument('--only', default='', help='comma-separated filename prefixes to include (default: game_sounds_, level_sounds_)')
+    ap.add_argument('--only', default='', help='comma-separated filename prefixes to include (default: game_sounds_, level_sounds_, npc_sounds_)')
     args = ap.parse_args()
 
     prefixes = [p.strip() for p in args.only.split(',') if p.strip()]
     if not prefixes:
-        prefixes = ['game_sounds_', 'level_sounds_']
+        prefixes = ['game_sounds_', 'level_sounds_', 'npc_sounds_']
 
     table = {}
     total_files = 0

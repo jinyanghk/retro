@@ -5,6 +5,7 @@
 #include "IConsole.h"
 #include "RetroAPI.h"
 #include "WeaponTable.h"
+#include "../shared/light_env_parse.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -299,6 +300,22 @@ public:
 
         m_ctx->renderer->SubmitGameSnapshot(&snap);
         m_ctx->renderer->SetPlayerHealth(m_player.health);
+
+
+        // 成员: bool m_globalLightInit = false;
+        if (!m_globalLightInit && mapData) {
+            for (const auto& e : mapData->entities) {
+                if (e.classname != "light_environment") continue;
+                const auto& props = e.kv.is_object() && e.kv.contains("properties") ? e.kv["properties"] : e.kv;
+                glm::vec3 sd, sc, am;
+                if (LightEnvParse::ParseGlobalLight(props, sd, sc, am)) {
+                    m_ctx->renderer->SetGlobalLight(&sd[0], &sc[0], &am[0]);
+                    m_globalLightInit = true;
+                    printf("[ClientGame] global light from light_environment\n");
+                    break;
+                }
+            }
+        }
     }
 
     void Shutdown() override {}
@@ -361,6 +378,7 @@ private:
     bool m_navDebugEnabled = false;
     bool m_flashlightOn = false;
 
+    bool m_globalLightInit = false;
 };
 
 RETRO_EXTERN_C IClientGame* CreateClientGame(EngineContext* ctx) { return new HL2ClientGame(); }

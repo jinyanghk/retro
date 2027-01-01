@@ -857,6 +857,9 @@ public:
 
     }
 
+    void SetGlobalLight(const float sunDir[3], const float sunColor[3], const float ambient[3]) override {
+    }
+
 private:
     static constexpr size_t kMaxFramesInFlight = 2;
 

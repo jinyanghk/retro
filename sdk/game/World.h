@@ -177,6 +177,8 @@ public:
     Entity* GetPlayerEntity() const { return m_playerEntity; }
     void SetPlayerEntity(Entity* ent) { m_playerEntity = ent; }
 
+    bool World::GetGlobalLight(glm::vec3& sunDir, glm::vec3& sunColor, glm::vec3& ambient) const;
+
     static bool s_ioDebug;    
 private:
     void ProcessIOEvents(float dt);

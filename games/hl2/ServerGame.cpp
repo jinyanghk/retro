@@ -52,7 +52,6 @@
 #include "weapon_smg1.h"
 #include "logic_relay.h"
 #include "logic_auto.h"
-#include "light.h"
 #include "filter_activator_name.h"
 #include "filter_activator_class.h"
 #include "env_fire.h"
@@ -67,6 +66,7 @@
 #include "logic_choreographed_scene.h"
 
 #include "../shared/prop_static.h"
+#include "../shared/light.h"
 
 #include <iostream>
 #include <cmath>
@@ -154,8 +154,6 @@ static void RegisterServerEntities(EntityFactory &factory)
 
     factory.Register("logic_relay", []() { return std::make_unique<logic_relay>(); });
     factory.Register("logic_auto",  []() { return std::make_unique<logic_auto>();  });
-    factory.Register("light",       []() { return std::make_unique<light>();       });                 
-    factory.Register("light_spot",  []() { return std::make_unique<light_spot>();}); 
 
     factory.Register("filter_activator_name",  []() { return std::make_unique<filter_activator_name>();  });
     factory.Register("filter_activator_class", []() { return std::make_unique<filter_activator_class>(); });
@@ -171,6 +169,9 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("logic_choreographed_scene", []() { return std::make_unique<logic_choreographed_scene>(); });
 
 
+    factory.Register("light",       []() { return std::make_unique<light>();       });                 
+    factory.Register("light_spot",  []() { return std::make_unique<light_spot>();}); 
+    factory.Register("light_environment",  []() { return std::make_unique<light_environment>();}); 
     factory.Register("prop_static", []() { return std::make_unique<prop_static>(); });
     factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
     factory.Register("player", []() { return std::make_unique<Entity>(); });
