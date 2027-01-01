@@ -315,17 +315,17 @@ public:
             glUniform1i(glGetUniformLocation(m_shaderProgram, "uTex"), 0);
             glActiveTexture(GL_TEXTURE0);
 
-            // ===== 动态光（数组 uniform，统一用 [0] 查首地址，一次性传 8 个） =====
-            int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+            // ===== 动态光（数组 uniform，统一用 [0] 查首地址，一次性传 16 个） =====
+            int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 16);
             glUniform1i(glGetUniformLocation(m_shaderProgram, "uDynLightCount"), dynCount);
 
-            float posArr[8 * 3]   = {};
-            float colArr[8 * 3]   = {};
-            float dirArr[8 * 3]   = {};
-            float radArr[8]       = {};
-            float intenArr[8]     = {};
-            float innerCosArr[8]  = {};
-            float outerCosArr[8]  = {};
+            float posArr[16 * 3]   = {};
+            float colArr[16 * 3]   = {};
+            float dirArr[16 * 3]   = {};
+            float radArr[16]       = {};
+            float intenArr[16]     = {};
+            float innerCosArr[16]  = {};
+            float outerCosArr[16]  = {};
 
             for (int i = 0; i < dynCount; ++i) {
                 posArr[i * 3 + 0] = m_dynamicLights[i].pos[0];
@@ -343,13 +343,13 @@ public:
                 outerCosArr[i]    = m_dynamicLights[i].outerCos;
             }
 
-            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightPos[0]"), 8, posArr);
-            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightColor[0]"), 8, colArr);
-            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightDir[0]"), 8, dirArr);
-            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightRadius[0]"), 8, radArr);
-            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightIntensity[0]"), 8, intenArr);
-            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightInnerCos[0]"), 8, innerCosArr);
-            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightOuterCos[0]"), 8, outerCosArr);
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightPos[0]"), 16, posArr);
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightColor[0]"), 16, colArr);
+            glUniform3fv(glGetUniformLocation(m_shaderProgram, "uDynLightDir[0]"), 16, dirArr);
+            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightRadius[0]"), 16, radArr);
+            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightIntensity[0]"), 16, intenArr);
+            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightInnerCos[0]"), 16, innerCosArr);
+            glUniform1fv(glGetUniformLocation(m_shaderProgram, "uDynLightOuterCos[0]"), 16, outerCosArr);
             // ===== 动态光结束 =====
 
             glUniform3fv(glGetUniformLocation(m_shaderProgram, "uSunDir"),   1, &m_sunDir[0]);
@@ -897,16 +897,16 @@ private:
         glUniform3fv(glGetUniformLocation(program, "uAmbient"),  1, &m_ambient[0]);
         glUniform3fv(glGetUniformLocation(program, "uCameraPos"),1, &m_camPos[0]);
 
-        int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 8);
+        int dynCount = (int)std::min<size_t>(m_dynamicLights.size(), 16);
         glUniform1i(glGetUniformLocation(program, "uDynLightCount"), dynCount);
 
-        float posArr[8 * 3]   = {};
-        float colArr[8 * 3]   = {};
-        float dirArr[8 * 3]   = {};
-        float radArr[8]       = {};
-        float intenArr[8]     = {};
-        float innerCosArr[8]  = {};
-        float outerCosArr[8]  = {};
+        float posArr[16 * 3]   = {};
+        float colArr[16 * 3]   = {};
+        float dirArr[16 * 3]   = {};
+        float radArr[16]       = {};
+        float intenArr[16]     = {};
+        float innerCosArr[16]  = {};
+        float outerCosArr[16]  = {};
 
         for (int i = 0; i < dynCount; ++i) {
             posArr[i * 3 + 0] = m_dynamicLights[i].pos[0];
@@ -924,13 +924,13 @@ private:
             outerCosArr[i]    = m_dynamicLights[i].outerCos;
         }
 
-        glUniform3fv(glGetUniformLocation(program, "uDynLightPos[0]"), 8, posArr);
-        glUniform3fv(glGetUniformLocation(program, "uDynLightColor[0]"), 8, colArr);
-        glUniform3fv(glGetUniformLocation(program, "uDynLightDir[0]"), 8, dirArr);
-        glUniform1fv(glGetUniformLocation(program, "uDynLightRadius[0]"), 8, radArr);
-        glUniform1fv(glGetUniformLocation(program, "uDynLightIntensity[0]"), 8, intenArr);
-        glUniform1fv(glGetUniformLocation(program, "uDynLightInnerCos[0]"), 8, innerCosArr);
-        glUniform1fv(glGetUniformLocation(program, "uDynLightOuterCos[0]"), 8, outerCosArr);
+        glUniform3fv(glGetUniformLocation(program, "uDynLightPos[0]"), 16, posArr);
+        glUniform3fv(glGetUniformLocation(program, "uDynLightColor[0]"), 16, colArr);
+        glUniform3fv(glGetUniformLocation(program, "uDynLightDir[0]"), 16, dirArr);
+        glUniform1fv(glGetUniformLocation(program, "uDynLightRadius[0]"), 16, radArr);
+        glUniform1fv(glGetUniformLocation(program, "uDynLightIntensity[0]"), 16, intenArr);
+        glUniform1fv(glGetUniformLocation(program, "uDynLightInnerCos[0]"), 16, innerCosArr);
+        glUniform1fv(glGetUniformLocation(program, "uDynLightOuterCos[0]"), 16, outerCosArr);
     }
 
     glm::vec3 m_sunDir{-0.3f, -1.0f, -0.5f};

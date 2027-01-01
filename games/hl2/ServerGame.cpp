@@ -526,8 +526,8 @@ public:
 
     uint32_t BuildDynamicLights(DynamicLightPOD* outLights, uint32_t maxLights) const override {
         if (!outLights || maxLights == 0 || !m_world) return 0;
-        uint32_t capped = std::min<uint32_t>(maxLights, 8);
-        World::DynamicLightData raw[8];
+        uint32_t capped = std::min<uint32_t>(maxLights, 16);
+        World::DynamicLightData raw[16];
         glm::vec3 eyePos = m_world->GetPlayer().GetEyePos();
         uint32_t count = m_world->CollectDynamicLights(raw, capped, eyePos);
         for (uint32_t i = 0; i < count; ++i) {

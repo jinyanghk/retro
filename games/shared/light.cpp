@@ -33,15 +33,21 @@ void light::Spawn(World& world, const EntitySpawnData& data) {
         if (iss >> r >> g >> b) {
             m_color = glm::vec3(r / 255.0f, g / 255.0f, b / 255.0f);
             if (iss >> extra) {
-                if (extra > 100.0f) m_radius = extra;
-                else if (extra > 0.0f) m_brightness = extra;
+                // Source: _light 第 4 值是 brightness（0..255）
+                m_brightness = extra / 255.0f;
+                if (m_brightness <= 0.0f) m_brightness = 1.0f;
             }
         }
     }
+
+    // radius: _distance > _fifty_percent_distance*2 > 默认 200
     float dist = data.GetFloat("_distance", 0.0f);
-    if (dist > 0.0f) m_radius = dist;
-    float fifty = data.GetFloat("_fifty_percent_distance", 0.0f);
-    if (fifty > 0.0f && dist <= 0.0f) m_radius = fifty * 2.0f;
+    if (dist > 0.0f) {
+        m_radius = dist;
+    } else {
+        float fifty = data.GetFloat("_fifty_percent_distance", 0.0f);
+        if (fifty > 0.0f) m_radius = fifty * 2.0f;
+    }
 }
 
 void light::AcceptInput(World& world, const std::string& inputName,
