@@ -207,9 +207,11 @@ public:
                 mapData->indices.data(), mapData->ni,
                 groups.data(), static_cast<uint32_t>(groups.size())
             );
+
             if (!mapData->skyName.empty()) {
                 m_ctx->renderer->SetSkybox(mapData->skyName.c_str());
-            }    
+            }
+            
             RebuildStaticProps(*mapData);        
             m_submittedMapVersion = mapVersion;
         }
@@ -264,7 +266,9 @@ public:
             box.entityType = e.entityType;
             box.animState = e.animState;
             std::strncpy(box.animName, e.animName, sizeof(box.animName) - 1);
+            box.animName[sizeof(box.animName) - 1] = '\0';
             std::strncpy(box.modelName, e.modelName, sizeof(box.modelName) - 1);
+            box.modelName[sizeof(box.modelName) - 1] = '\0';
             for (char* p = box.modelName; *p != '\0'; ++p) {
                 if (*p == '\\') *p = '/';
                 else *p = static_cast<char>(std::tolower(static_cast<unsigned char>(*p)));

@@ -67,7 +67,7 @@ public:
     RETRO_API World() = default;
     RETRO_API ~World() { Clear(); }
     RETRO_API void Init(EngineContext* ctx);
-    RETRO_API void LoadFromMap(const MapData& mapData);
+    RETRO_API void LoadFromMap(MapData& mapData);
     RETRO_API void Update(float dt);
     RETRO_API void Clear();
     RETRO_API void UpdatePlayer(float dt);    // 原 Player.cpp 的 sweep 逻辑
@@ -177,9 +177,6 @@ public:
     Entity* GetPlayerEntity() const { return m_playerEntity; }
     void SetPlayerEntity(Entity* ent) { m_playerEntity = ent; }
 
-    void SetSkyName(const std::string& name) { m_skyName = name; }
-    const std::string& GetSkyName() const { return m_skyName; }
-
     static bool s_ioDebug;    
 private:
     void ProcessIOEvents(float dt);
@@ -222,8 +219,6 @@ private:
     Entity* m_playerEntity = nullptr;
 
     PlayerState* m_playerState;
-
-    std::string m_skyName;
 };
 
 extern "C" RETRO_API World* CreateWorld();

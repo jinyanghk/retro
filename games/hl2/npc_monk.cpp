@@ -4,6 +4,7 @@
 #include "MapData.h"
 #include "EngineContext.h"
 #include "IPhysics.h"
+#include "logic_choreographed_scene.h"
 #include <cmath>
 
 void npc_monk::Spawn(World& world, const EntitySpawnData& data) {
@@ -114,4 +115,33 @@ void npc_monk::Destroy(World& world) {
         m_charId = -1;
     }
     Entity::Destroy(world);
+}
+
+void npc_monk::AcceptInput(World& world, const std::string& inputName,
+                           Entity* activator, const std::string& param) {
+    if (inputName == "StartScripting") {
+        // 找 target1 == 自己 targetname 的 logic_choreographed_scene
+        auto scenes = world.FindEntitiesByClass("logic_choreographed_scene");
+        for (Entity* s : scenes) {
+            if (!s || s->IsPendingKill()) continue;
+            auto* scene = dynamic_cast<logic_choreographed_scene*>(s);
+            if (!scene) continue;
+            if (scene->GetTarget1() == GetTargetname()) {   // IEquals 更好
+                scene->AcceptInput(world, "Start", this, param);
+                break;
+            }
+        }
+        return;
+    }
+    if (inputName == "StopScripting") {
+        auto scenes = world.FindEntitiesByClass("logic_choreographed_scene");
+        for (Entity* s : scenes) {
+            auto* scene = dynamic_cast<logic_choreographed_scene*>(s);
+            if (scene && scene->GetTarget1() == GetTargetname()) {
+                scene->AcceptInput(world, "Stop", this, param);
+            }
+        }
+        return;
+    }
+    Entity::AcceptInput(world, inputName, activator, param);
 }
