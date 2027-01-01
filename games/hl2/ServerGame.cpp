@@ -64,6 +64,8 @@
 #include "logic_timer.h"
 #include "env_firesource.h"
 #include "logic_choreographed_scene.h"
+#include "func_door_rotating.h"
+#include "env_microphone.h"
 
 #include "../shared/prop_static.h"
 #include "../shared/light.h"
@@ -167,6 +169,8 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("logic_timer", []() { return std::make_unique<logic_timer>(); });
     factory.Register("env_firesource", []() { return std::make_unique<env_firesource>(); });
     factory.Register("logic_choreographed_scene", []() { return std::make_unique<logic_choreographed_scene>(); });
+    factory.Register("func_door_rotating", [](){ return std::make_unique<func_door_rotating>(); });
+    factory.Register("env_microphone", [](){ return std::make_unique<env_microphone>(); });
 
 
     factory.Register("light",       []() { return std::make_unique<light>();       });                 

@@ -611,6 +611,7 @@ add_library(hl2server SHARED
     games/hl2/logic_timer.cpp
     games/hl2/env_firesource.cpp
     games/hl2/logic_choreographed_scene.cpp
+    games/hl2/env_microphone.cpp
 )
 target_compile_definitions(hl2server PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2server PRIVATE retro_sdk_public retro_sdk_game retro_base)
