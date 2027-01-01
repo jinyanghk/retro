@@ -50,7 +50,7 @@ void env_spark::AcceptInput(World& world, const std::string& inputName,
             m_ctx->renderer->SpawnParticleEffect(ParticleEffect::Spark, pos, dir, 1.0f, 6);
         }
         // 火花点燃附近 env_fire（fire_nodes）
-        const float r = 128.0f;  // 或 256
+        const float r = 256.0f;
         for (const auto& up : world.GetEntities()) {
             if (!up || up->IsPendingKill()) continue;
             if (auto* fire = dynamic_cast<env_fire*>(up.get())) {

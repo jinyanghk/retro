@@ -612,8 +612,8 @@ static int RunGameMode(int argc, char **argv, const fs::path &rootDir, const fs:
                 entitySnapshot.data(), static_cast<uint32_t>(entitySnapshot.size()));
             uint32_t lineCount = serverGame->BuildDebugLines(
                 debugLines.data(), static_cast<uint32_t>(debugLines.size()));
-            DynamicLightPOD dynLights[8]{};
-            uint32_t lightCount = serverGame->BuildDynamicLights(dynLights, 8);
+            DynamicLightPOD dynLights[16]{};
+            uint32_t lightCount = serverGame->BuildDynamicLights(dynLights, 16);
             clientGame->OnServerSnapshot(playerState, entitySnapshot.data(), entCount,
                                          debugLines.data(), lineCount,
                                          dynLights, lightCount);
