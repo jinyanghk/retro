@@ -124,7 +124,12 @@ GLuint TextureCache::GetCubemap(const std::vector<std::string>& faces) {
 
     auto endsWith = [](const std::string& s, const char* suf) {
         size_t n = strlen(suf);
-        return s.size() >= n && _stricmp(s.c_str() + s.size() - n, suf) == 0;
+        if (s.size() < n) return false;
+        for (size_t i = 0; i < n; ++i) {
+            if (std::tolower((unsigned char)s[s.size() - n + i]) !=
+                std::tolower((unsigned char)suf[i])) return false;
+        }
+        return true;
     };
     bool isExr = endsWith(faces[0], ".exr");
     bool isHdr = endsWith(faces[0], ".hdr");
