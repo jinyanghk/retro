@@ -30,13 +30,14 @@ pacman -S   mingw-w64-ucrt-x86_64-toolchain \
             mingw-w64-ucrt-x86_64-vulkan-devel
 ```
 
-#### imgui and ImGuizmo
+#### imgui related
 
-`imgui` and `ImGuizmo` need to be sibling to `retro` folder
+`imgui`, `ImGuizmo`, `imgui-node-editor` need to be sibling to `retro` folder
 
 ```sh
-git clone https://github.com/CedricGuillemet/ImGuizmo
 git clone https://github.com/ocornut/imgui
+git clone https://github.com/CedricGuillemet/ImGuizmo
+git clone https://github.com/thedmd/imgui-node-editor
 cd imgui
 git checkout docking
 ```
@@ -73,13 +74,14 @@ sudo apt install nlohmann-json3-dev \
 
 on linux, jolt physics must be build from source
 
-#### imgui and ImGuizmo
+#### imgui related
 
-`imgui` and `ImGuizmo` need to be sibling to `retro` folder
+`imgui`, `ImGuizmo`, `imgui-node-editor` need to be sibling to `retro` folder
 
 ```sh
-git clone https://github.com/CedricGuillemet/ImGuizmo
 git clone https://github.com/ocornut/imgui
+git clone https://github.com/CedricGuillemet/ImGuizmo
+git clone https://github.com/thedmd/imgui-node-editor
 cd imgui
 git checkout docking
 ```
@@ -276,3 +278,16 @@ nano ~/.gdbninit
 set debuginfod enabled off
 handle SIGPIPE nostop noprint
 ```
+
+## tools
+
+* [no_vtf](https://git.sr.ht/~b5327157/no_vtf/)
+* gcfscape
+* vtfedit (does not support hdr)
+* vsif2vcd
+* Crowbar
+* CrowbarCommandLineDecomp
+
+## blender
+
+* 4.2 LTS for `BlenderSourceTools` addon

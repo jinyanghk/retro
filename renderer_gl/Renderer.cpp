@@ -295,6 +295,7 @@ public:
             glUniformMatrix4fv(glGetUniformLocation(m_skyboxProgram, "uView"), 1, GL_FALSE, glm::value_ptr(m_view));
             glUniformMatrix4fv(glGetUniformLocation(m_skyboxProgram, "uProjection"), 1, GL_FALSE, glm::value_ptr(m_proj));
             glUniform1i(glGetUniformLocation(m_skyboxProgram, "uSkybox"), 0);
+            glUniform1f(glGetUniformLocation(m_skyboxProgram, "uSkyboxExposure"), m_skyboxExposure);
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_CUBE_MAP, m_skyboxTex);
             glBindVertexArray(m_skyboxVAO);
@@ -675,15 +676,27 @@ public:
         if (!skyName || !skyName[0]) return;
         if (m_skyName == skyName) return;
         m_skyName = skyName;
-
         const char* faces[6] = { "rt", "lf", "ft", "bk", "up", "dn" };
         std::vector<std::string> paths;
-        paths.reserve(6);
         for (int i = 0; i < 6; ++i) {
-            paths.push_back(std::string("skybox/") + m_skyName + faces[i] + ".png");
+            std::string base = std::string("skybox/") + m_skyName + faces[i];
+            paths.push_back(base + ".exr");  // 优先 exr（GetCubemap 检测 .exr）
         }
         m_skyboxTex = TextureCache::GetCubemap(paths);
-        printf("[Skybox] '%s' -> tex=%u\n", m_skyName.c_str(), m_skyboxTex);
+        if (!m_skyboxTex) {
+            // exr 失败 → 回退 png
+            paths.clear();
+            for (int i = 0; i < 6; ++i) {
+                std::string base = std::string("skybox/") + m_skyName + faces[i];
+                paths.push_back(base + ".png");
+            }
+            m_skyboxTex = TextureCache::GetCubemap(paths);
+        }
+        // 按天空名设曝光（白天 3，夜 1）
+        std::string lower = m_skyName;
+        std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+        m_skyboxExposure = (lower.find("night") != std::string::npos || lower.find("09") != std::string::npos) ? 1.0f : 1.0f;
+        printf("[Skybox] '%s' -> tex=%u exposure=%.1f\n", m_skyName.c_str(), m_skyboxTex, m_skyboxExposure);
     }
 
     void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) override {
@@ -936,6 +949,8 @@ private:
     glm::vec3 m_sunDir{-0.3f, -1.0f, -0.5f};
     glm::vec3 m_sunColor{0.55f, 0.65f, 0.85f};
     glm::vec3 m_ambient{0.18f, 0.20f, 0.25f};
+
+    float m_skyboxExposure = 1.0f;
 };
 
 extern "C" RETRO_API IRenderer* CreateRenderer() { return new RendererImpl(); }

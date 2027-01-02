@@ -43,6 +43,13 @@ jobs:
           repository: thedmd/imgui-node-editor
           path: imgui-node-editor
 
+      - name: Checkout tinyexr (v1, header + miniz)
+        uses: actions/checkout@v4
+        with:
+          repository: syoyo/tinyexr
+          ref: v1.0.12
+          path: tinyexr
+
       - name: Checkout JoltPhysics
         uses: actions/checkout@v4
         with:
@@ -137,6 +144,13 @@ jobs:
         with:
           repository: thedmd/imgui-node-editor
           path: imgui-node-editor
+
+      - name: Checkout tinyexr (v1, header + miniz)
+        uses: actions/checkout@v4
+        with:
+          repository: syoyo/tinyexr
+          ref: v1.0.12
+          path: tinyexr
 
       - name: Checkout JoltPhysics
         uses: actions/checkout@v4
@@ -247,6 +261,13 @@ jobs:
         with:
           repository: thedmd/imgui-node-editor
           path: imgui-node-editor
+
+      - name: Checkout tinyexr (v1, header + miniz)
+        uses: actions/checkout@v4
+        with:
+          repository: syoyo/tinyexr
+          ref: v1.0.12
+          path: tinyexr
 
       - name: Checkout JoltPhysics
         uses: actions/checkout@v4
