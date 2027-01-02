@@ -70,6 +70,8 @@ if(MSVC)
         set(GLEW_LIBRARY GLEW::GLEW)
         set(ASSIMP_LIBRARY assimp::assimp)
         set(OPENAL_LIBRARY OpenAL::OpenAL)
+        set(TINYEXR_DIR "${CMAKE_SOURCE_DIR}/../tinyexr")
+        set(TINYEXR_INCLUDE_DIR "${TINYEXR_DIR}")        
     else()
         message(STATUS "MSVC build: Using local dependencies")
         set(GLM_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/../glm")
@@ -88,6 +90,8 @@ if(MSVC)
         set(OPENAL_DIR "${CMAKE_SOURCE_DIR}/../openal-soft-1.25.2-bin")
         set(OPENAL_INCLUDE_DIR "${OPENAL_DIR}/include")
         set(OPENAL_LIBRARY "${OPENAL_DIR}/libs/Win64/OpenAL32.lib")
+        set(TINYEXR_DIR "${CMAKE_SOURCE_DIR}/../tinyexr")
+        set(TINYEXR_INCLUDE_DIR "${TINYEXR_DIR}")
 
         if(EXISTS "${CMAKE_SOURCE_DIR}/../VulkanSDK")
             set(VULKAN_SDK_DIR "${CMAKE_SOURCE_DIR}/../VulkanSDK")
@@ -109,6 +113,8 @@ else()
     find_package(OpenAL REQUIRED)
     find_package(Vulkan REQUIRED)
     find_path(STB_INCLUDE_DIR NAMES stb_image.h PATH_SUFFIXES stb REQUIRED)
+    set(TINYEXR_DIR "${CMAKE_SOURCE_DIR}/../tinyexr")
+    set(TINYEXR_INCLUDE_DIR "${TINYEXR_DIR}")
 endif()
 
 # ==========================================
@@ -211,6 +217,17 @@ add_library(imgui_node_editor STATIC
 target_include_directories(imgui_node_editor PUBLIC ${IMGUI_NODE_EDITOR_DIR} ${IMGUI_DIR})
 target_link_libraries(imgui_node_editor PUBLIC imgui)
 
+set(TINYEXR_DIR "${CMAKE_SOURCE_DIR}/../tinyexr")
+add_library(tinyexr STATIC
+    ${TINYEXR_DIR}/tinyexr.cc
+    ${TINYEXR_DIR}/deps/miniz/miniz.c
+)
+target_include_directories(tinyexr PUBLIC
+    ${TINYEXR_DIR}
+    ${TINYEXR_DIR}/deps/miniz
+)
+target_compile_definitions(tinyexr PUBLIC TINYEXR_USE_MINIZ=1)
+
 # ==========================================
 # SDK Interface Libraries
 # ==========================================
@@ -251,7 +268,7 @@ add_library(retro_renderer_gl SHARED
 )
 add_dependencies(retro_renderer_gl engine_shaders_gen)
 target_compile_definitions(retro_renderer_gl PRIVATE RETRO_EXPORT_DLL)
-target_link_libraries(retro_renderer_gl PRIVATE retro_sdk_public imgui)
+target_link_libraries(retro_renderer_gl PRIVATE retro_sdk_public imgui tinyexr)
 target_include_directories(retro_renderer_gl PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${STB_INCLUDE_DIR})
 if(MSVC AND NOT USE_VCPKG)
     target_include_directories(retro_renderer_gl PRIVATE ${SDL2_INCLUDE_DIR} ${GLEW_INCLUDE_DIR} ${NLOHMANN_JSON_INCLUDE_DIR} ${ASSIMP_INCLUDE_DIR} ${GLM_INCLUDE_DIR})

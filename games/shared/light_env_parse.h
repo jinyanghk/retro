@@ -50,8 +50,8 @@ inline bool ParseGlobalLight(const nlohmann::json& properties,
     float sb = 0.0f, ab = 0.0f;
     if (!lstr.empty()) parseRGB(lstr, sc, sb);
     if (!astr.empty()) parseRGB(astr, ac, ab);
-    outSunColor = sc * sb;
-    outAmbient  = ac * ab;
+    outSunColor = glm::min(sc * sb, glm::vec3(1.0f));   // 或 * 0.5
+    outAmbient  = glm::min(ac * ab, glm::vec3(0.5f));
     outSunDir = AnglesToForward(glm::vec3(pitch, 0.0f, 0.0f));
     return true;
 }
