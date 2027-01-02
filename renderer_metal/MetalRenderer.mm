@@ -109,6 +109,9 @@ public:
 
     }
 
+    void SetGlobalLight(const float sunDir[3], const float sunColor[3], const float ambient[3]) override {
+    }    
+
 private:
     SDL_Window*         m_window          = nullptr;
     SDL_MetalView       m_metalView       = nullptr;

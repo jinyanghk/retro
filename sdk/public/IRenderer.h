@@ -125,4 +125,6 @@ public:
     virtual void SubmitDynamicLights(const DynamicLightPOD* lights, uint32_t count) = 0;
 
     virtual void SetSkybox(const char* skyName) = 0;
+
+    virtual void SetGlobalLight(const float sunDir[3], const float sunColor[3], const float ambient[3]) = 0;    
 };

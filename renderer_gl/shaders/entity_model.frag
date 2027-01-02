@@ -15,13 +15,13 @@ uniform vec3 uAmbient;
 uniform vec3 uCameraPos;
 
 uniform int   uDynLightCount;
-uniform vec3  uDynLightPos[8];
-uniform vec3  uDynLightColor[8];
-uniform float uDynLightRadius[8];
-uniform float uDynLightIntensity[8];
-uniform vec3  uDynLightDir[8];
-uniform float uDynLightInnerCos[8];
-uniform float uDynLightOuterCos[8];
+uniform vec3  uDynLightPos[16];
+uniform vec3  uDynLightColor[16];
+uniform float uDynLightRadius[16];
+uniform float uDynLightIntensity[16];
+uniform vec3  uDynLightDir[16];
+uniform float uDynLightInnerCos[16];
+uniform float uDynLightOuterCos[16];
 
 void main() {
     vec3 albedo = texture(uTex, vUV).rgb;

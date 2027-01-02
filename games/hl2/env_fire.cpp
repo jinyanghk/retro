@@ -36,6 +36,7 @@ void env_fire::AcceptInput(World& world, const std::string& inputName,
     if (inputName == "StartFire") {
         if (!m_burning) {
             m_burning = true;
+            printf("[env_fire] %s StartFire (was %d)\n", m_targetname.c_str(), m_burning);
             FireOutput(world, "OnIgnited", activator);
         }
         return;
@@ -43,6 +44,7 @@ void env_fire::AcceptInput(World& world, const std::string& inputName,
     if (inputName == "Extinguish") {
         if (m_burning) {
             m_burning = false;
+            printf("[env_fire] %s Extinguish (was %d)\n", m_targetname.c_str(), m_burning);
             FireOutput(world, "OnExtinguished", activator);
         }
         return;
@@ -56,6 +58,10 @@ void env_fire::AcceptInput(World& world, const std::string& inputName,
         m_fireSize = (float)std::atof(param.c_str());
         return;
     }
+
+    if (inputName == "Enable")  { m_enabled = true;  return; }
+    if (inputName == "Disable") { m_enabled = false; if (m_burning) { m_burning = false; FireOutput(world, "OnExtinguished", activator); } return; }
+
     Entity::AcceptInput(world, inputName, activator, param);
 }
 

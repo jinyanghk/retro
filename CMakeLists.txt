@@ -459,6 +459,7 @@ add_library(retro_base STATIC
     games/shared/AStar.cpp
     games/shared/BasePickup.cpp
     games/shared/prop_static.cpp
+    games/shared/light.cpp
 )
 target_compile_definitions(retro_base PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(retro_base PRIVATE retro_sdk_public retro_sdk_game)
@@ -569,7 +570,6 @@ add_library(hl2server SHARED
     games/hl2/item_healthkit.cpp
     games/hl2/item_item_crate.cpp
     games/hl2/item_suit.cpp
-    games/hl2/light.cpp
     games/hl2/logic_auto.cpp
     games/hl2/logic_relay.cpp
     games/hl2/math_counter.cpp
@@ -611,6 +611,7 @@ add_library(hl2server SHARED
     games/hl2/logic_timer.cpp
     games/hl2/env_firesource.cpp
     games/hl2/logic_choreographed_scene.cpp
+    games/hl2/env_microphone.cpp
 )
 target_compile_definitions(hl2server PRIVATE RETRO_EXPORT_DLL)
 target_link_libraries(hl2server PRIVATE retro_sdk_public retro_sdk_game retro_base)

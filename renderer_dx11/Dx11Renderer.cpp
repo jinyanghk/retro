@@ -622,6 +622,9 @@ public:
         else m_dynamicLights.clear();
     }
 
+    void SetGlobalLight(const float sunDir[3], const float sunColor[3], const float ambient[3]) override {
+    }
+
 private:
     bool CreateBackbufferRTV() {
         ComPtr<ID3D11Texture2D> backBuffer;

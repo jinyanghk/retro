@@ -223,9 +223,22 @@ private:
     }
 
     ALuint GetNextSource() {
-        ALuint source = g_sourcePool[g_nextSourceIndex];
-        g_nextSourceIndex = (g_nextSourceIndex + 1) % MAX_SOURCES;
-        return source;
+        for (int i = 0; i < MAX_SOURCES; ++i) {
+            ALuint s = g_sourcePool[g_nextSourceIndex];
+            g_nextSourceIndex = (g_nextSourceIndex + 1) % MAX_SOURCES;
+            ALint state = 0;
+            alGetSourcei(s, AL_SOURCE_STATE, &state);
+            if (state == AL_STOPPED || state == AL_INITIAL) return s;
+        }
+        // 全 playing：回退，跳过 AL_LOOPING
+        for (int i = 0; i < MAX_SOURCES; ++i) {
+            ALuint s = g_sourcePool[g_nextSourceIndex];
+            g_nextSourceIndex = (g_nextSourceIndex + 1) % MAX_SOURCES;
+            ALint looping = 0;
+            alGetSourcei(s, AL_LOOPING, &looping);
+            if (!looping) return s;
+        }
+        return g_sourcePool[0];
     }
 
     ALuint LoadWavToBuffer(const std::string& path) {

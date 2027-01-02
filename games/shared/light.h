@@ -38,7 +38,25 @@ public:
 
 private:
     glm::vec3   m_dir{0.0f, -1.0f, 0.0f};
-    float       m_innerCos = 0.866f; // ~30 deg
-    float       m_outerCos = 0.707f; // ~45 deg
+    float       m_innerCos = 0.866f;
+    float       m_outerCos = 0.707f;
     std::string m_target;
+};
+
+class light_environment : public Entity {
+public:
+    void Spawn(World& world, const EntitySpawnData& data) override;
+
+    bool GetGlobalLight(glm::vec3& outSunDir, glm::vec3& outSunColor, glm::vec3& outAmbient) const;
+
+    // 静态解析：ClientGame 从 mapData entities 的 properties 直接解析
+    static bool ParseGlobalLight(const nlohmann::json& properties,
+                                 glm::vec3& outSunDir,
+                                 glm::vec3& outSunColor,
+                                 glm::vec3& outAmbient);
+
+private:
+    glm::vec3 m_sunDir{0.0f, 0.7071f, 0.7071f};   // 默认 pitch=-45 指向太阳
+    glm::vec3 m_sunColor{0.686f * 0.196f, 0.902f * 0.196f, 0.937f * 0.196f};
+    glm::vec3 m_ambient{0.169f * 0.02f, 0.176f * 0.02f, 0.224f * 0.02f};
 };

@@ -52,7 +52,6 @@
 #include "weapon_smg1.h"
 #include "logic_relay.h"
 #include "logic_auto.h"
-#include "light.h"
 #include "filter_activator_name.h"
 #include "filter_activator_class.h"
 #include "env_fire.h"
@@ -65,8 +64,11 @@
 #include "logic_timer.h"
 #include "env_firesource.h"
 #include "logic_choreographed_scene.h"
+#include "func_door_rotating.h"
+#include "env_microphone.h"
 
 #include "../shared/prop_static.h"
+#include "../shared/light.h"
 
 #include <iostream>
 #include <cmath>
@@ -154,8 +156,6 @@ static void RegisterServerEntities(EntityFactory &factory)
 
     factory.Register("logic_relay", []() { return std::make_unique<logic_relay>(); });
     factory.Register("logic_auto",  []() { return std::make_unique<logic_auto>();  });
-    factory.Register("light",       []() { return std::make_unique<light>();       });                 
-    factory.Register("light_spot",  []() { return std::make_unique<light_spot>();}); 
 
     factory.Register("filter_activator_name",  []() { return std::make_unique<filter_activator_name>();  });
     factory.Register("filter_activator_class", []() { return std::make_unique<filter_activator_class>(); });
@@ -169,8 +169,13 @@ static void RegisterServerEntities(EntityFactory &factory)
     factory.Register("logic_timer", []() { return std::make_unique<logic_timer>(); });
     factory.Register("env_firesource", []() { return std::make_unique<env_firesource>(); });
     factory.Register("logic_choreographed_scene", []() { return std::make_unique<logic_choreographed_scene>(); });
+    factory.Register("func_door_rotating", [](){ return std::make_unique<func_door_rotating>(); });
+    factory.Register("env_microphone", [](){ return std::make_unique<env_microphone>(); });
 
 
+    factory.Register("light",       []() { return std::make_unique<light>();       });                 
+    factory.Register("light_spot",  []() { return std::make_unique<light_spot>();}); 
+    factory.Register("light_environment",  []() { return std::make_unique<light_environment>();}); 
     factory.Register("prop_static", []() { return std::make_unique<prop_static>(); });
     factory.Register("prop_generic", []() { return std::make_unique<Entity>(); });
     factory.Register("player", []() { return std::make_unique<Entity>(); });
@@ -525,8 +530,8 @@ public:
 
     uint32_t BuildDynamicLights(DynamicLightPOD* outLights, uint32_t maxLights) const override {
         if (!outLights || maxLights == 0 || !m_world) return 0;
-        uint32_t capped = std::min<uint32_t>(maxLights, 8);
-        World::DynamicLightData raw[8];
+        uint32_t capped = std::min<uint32_t>(maxLights, 16);
+        World::DynamicLightData raw[16];
         glm::vec3 eyePos = m_world->GetPlayer().GetEyePos();
         uint32_t count = m_world->CollectDynamicLights(raw, capped, eyePos);
         for (uint32_t i = 0; i < count; ++i) {
